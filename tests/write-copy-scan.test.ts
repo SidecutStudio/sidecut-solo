@@ -743,6 +743,8 @@ test('flags "brief" used for an agent or writer prompt, while leaving ordinary u
     "Check the subagent's brief before running it.",
     'Give each worker the same brief.',
     'The task brief names the required checks.',
+    'Pass a narrow brief to the reviewer agent.',
+    'Write a brief for the agent before it starts.',
   ]) {
     const { out } = await scan([], `${line}\n`);
     expect(out, line).toContain('  agent-brief  ');
@@ -751,6 +753,8 @@ test('flags "brief" used for an agent or writer prompt, while leaving ordinary u
   }
 
   for (const ok of [
+    'Wait a brief moment while the agent runs.',
+    'Lawyers file a brief with the court, and the agent reads it.',
     'Give the agent a brief summary first.',
     'In brief, the agent checks the build locally.',
     'It was tested on the same briefs as the others.',

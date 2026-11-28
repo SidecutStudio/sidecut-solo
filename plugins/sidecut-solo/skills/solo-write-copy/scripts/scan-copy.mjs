@@ -123,12 +123,26 @@ const VANITY_COUNT =
   /\b(?:(?:over|more than|nearly|almost|around|about)\s+)?(?:(?:[2-9]\d*|1\d+)(?:,\d{3})*\+?|dozens of|hundreds of|thousands of|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty)\s+(?:[a-z-]+\s+){0,2}(?:tests?|prs?|pull requests?|skills?|tools?)\b/i;
 const CLAUSE_JOIN =
   /;|:(?=\s+\S+(?:\s+\S+){2,})|,\s+(?:and|or|but|so|yet|which|who|where|when|while|because|since|although|though|unless|until|before|after|once)\b/gi;
-const AGENT_SUBJECT = /\b(?:agents?|writers?|subagents?|workers?|models?)\b/i;
-const BRIEF_VERB =
-  /\bbrief(?:s|ed|ing)?\s+(?:the\s+|an?\s+|each\s+|every\s+|another\s+|any\s+|other\s+)?(?:agents?|writers?|subagents?|workers?|models?)\b/i;
-const BRIEF_NOUN = /\b(?:agents?|writers?|subagents?|workers?|models?|task)(?:'s|s')?\s+briefs?\b/i;
-const BRIEF_ADJ_NOUN =
-  /\bbrief\s+(?:summary|overview|note|notes|look|check|guide|description|intro|introduction|example|pause|wait|delay|reply|answer|message|history|list|line|tour|visit|stop|chat)\b/gi;
+const BRIEF_ROLE =
+  '(?:agents?|writers?|subagents?|workers?|models?|reviewers?|refuters?|investigators?|verifiers?)';
+const BRIEF_END =
+  '(?=\\s*(?:[,.;:!?)[\\]"\'”’]|$|(?:to|for|with|on|in|about|before|after|when|where|while|that|which|and|or|so|because)\\b))';
+const BRIEF_VERB = new RegExp(
+  `\\bbrief(?:s|ed|ing)?\\s+(?:the\\s+|an?\\s+|each\\s+|every\\s+|another\\s+|any\\s+|other\\s+)?${BRIEF_ROLE}\\b`,
+  'i',
+);
+const BRIEF_NOUN = new RegExp(
+  `\\b(?:${BRIEF_ROLE.slice(3, -1)}|task)(?:'s|s')?\\s+briefs?\\b`,
+  'i',
+);
+const BRIEF_FOR_ROLE = new RegExp(
+  `\\bbriefs?\\s+(?:for|to)\\s+(?:(?:the|an?|each|every|another|any|other)\\s+)*(?:[a-z-]+\\s+){0,2}${BRIEF_ROLE}\\b`,
+  'i',
+);
+const BRIEF_GIVEN = new RegExp(
+  `\\b(?:give|gave|giving|send|sent|sending|hand|handed|handing|pass|passed|passing|write|wrote|writing)\\s+(?:the\\s+|an?\\s+|each\\s+|every\\s+)?${BRIEF_ROLE}\\s+(?:the\\s+|an?\\s+|one\\s+|this\\s+|that\\s+|same\\s+|own\\s+){1,2}(?:[a-z-]+\\s+)?briefs?${BRIEF_END}`,
+  'i',
+);
 // A line that starts a new block: a list item, heading, table row or quote.
 const BLOCK_START = /^[ \t]*(?:[-*+] |\d+[.)] |#|\||>)/;
 // The underline of a Setext heading, or a horizontal rule.
@@ -529,10 +543,12 @@ function labelsOf(clean) {
 }
 
 function hasAgentBrief(text) {
-  if (BRIEF_VERB.test(text) || BRIEF_NOUN.test(text)) return true;
-  if (!AGENT_SUBJECT.test(text)) return false;
-  const cleaned = text.replace(/\bin brief\b/gi, '').replace(BRIEF_ADJ_NOUN, '');
-  return /\bbriefs?\b/i.test(cleaned);
+  return (
+    BRIEF_VERB.test(text) ||
+    BRIEF_NOUN.test(text) ||
+    BRIEF_FOR_ROLE.test(text) ||
+    BRIEF_GIVEN.test(text)
+  );
 }
 
 // Counts mid-sentence clause joins, ignoring the final ", and/or item" of an Oxford-comma list.
