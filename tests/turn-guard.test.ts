@@ -428,7 +428,7 @@ describe('solo automerge and wait-merge', () => {
   });
 
   // `gate` needs another job: GitHub creates its check run only once that job is done.
-  const gateRuns = (...replies: ('absent' | 'running' | 'failure')[]): Rule => ({
+  const gateRuns = (...replies: ('absent' | 'running' | 'success' | 'failure')[]): Rule => ({
     args: ['api', '--paginate', '--slurp'],
     replies: replies.map((state) => ({
       stdout: [
@@ -500,6 +500,58 @@ describe('solo automerge and wait-merge', () => {
       expect(JSON.parse(done.stdout).status).toBe('merged');
       expect(posted(calls())).toBe(true);
     });
+
+  test('a check that passes between two polls ends in solo merge, not a refusal', () => {
+    const repo = soloRepo();
+    const head = git(repo, ['rev-parse', 'HEAD']);
+    reviewed(repo, head);
+    const blocked = { stdout: rest(head, false) };
+    const calls = fakeGh([
+      { args: ['api', PR], replies: [blocked, blocked, { stdout: rest(head, false, 'clean') }] },
+      gateRuns('absent', 'success'),
+      workflows(head, 'in_progress'),
+      ...ruleset,
+      handOff,
+      statuses,
+    ]);
+    const done = automerge(repo, '--timeout', '30');
+    expect(done.stderr).toBe('');
+    expect(JSON.parse(done.stdout)).toMatchObject({ status: 'ready-to-merge', head });
+    expect(JSON.parse(done.stdout).next).toContain('solo merge 461');
+    expect(posted(calls())).toBe(false);
+    expect(existsSync(handoffs(repo))).toBe(false);
+  });
+
+  test('one failed read does not lose the wait', () => {
+    const repo = soloRepo();
+    const head = git(repo, ['rev-parse', 'HEAD']);
+    reviewed(repo, head);
+    const open = { stdout: rest(head, false) };
+    const calls = fakeGh([
+      {
+        args: ['api', PR],
+        replies: [{ code: 1, stderr: 'gh: Bad Gateway (HTTP 502)' }, open],
+      },
+      gateRuns('running'),
+      label,
+      statuses,
+    ]);
+    const done = automerge(repo, '--no-wait', '--label', 'automerge');
+    expect(done.stderr).toContain('HTTP 502');
+    expect(posted(calls())).toBe(false);
+    fakeGh([
+      {
+        args: ['api', PR],
+        replies: [{ code: 1, stderr: 'gh: Bad Gateway (HTTP 502)' }, open],
+      },
+      gateRuns('running'),
+      label,
+      statuses,
+      labels(),
+    ]);
+    const waited = automerge(repo, '--label', 'automerge', '--timeout', '5');
+    expect(JSON.parse(waited.stdout)).toMatchObject({ status: 'not-handed-off' });
+  });
 
   test('an uncreated check that then fails, or --no-wait, hands nothing off', () => {
     const repo = soloRepo();

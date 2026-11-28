@@ -235,12 +235,16 @@ function readChecks(repo: string, pr: string, require: string[]) {
  */
 async function createdChecks(repo: string, pr: string, options: AutomergeOptions, until: number) {
   const interval = options.intervalS * 1000;
+  let failures = 0;
   for (;;) {
     try {
       const read = readChecks(repo, pr, options.require);
+      failures = 0;
+      const view = read.seen.pr as { state?: string; mergeStateStatus?: string };
       const blocked =
         options.problems.length > 0 ||
-        (read.seen.pr as { state?: string }).state !== 'OPEN' ||
+        view.state !== 'OPEN' ||
+        view.mergeStateStatus === 'DIRTY' ||
         !loadReview(repo, read.seen.head) ||
         read.seen.required_checks.some((check) =>
           ['fail', 'cancel', 'skipping'].includes(String(check.bucket)),
@@ -248,9 +252,12 @@ async function createdChecks(repo: string, pr: string, options: AutomergeOptions
       if (blocked || !read.awaited.length || !options.wait || Date.now() + interval > until)
         return read;
     } catch (error) {
-      // A push mid-read is read again; the new head then has no review and is refused.
-      if (!/head changed/.test((error as Error).message) || Date.now() + interval > until)
-        throw error;
+      // One bad answer mustn't lose a long wait. A push mid-read is read again; the new head then
+      // has no review and is refused.
+      const passing = /head changed|GitHub query failed|check data unavailable/.test(
+        (error as Error).message,
+      );
+      if (!options.wait || !passing || ++failures > 5 || Date.now() + interval > until) throw error;
     }
     await sleep(interval);
   }
@@ -309,12 +316,19 @@ export async function automerge(repo: string, pr: string, options: AutomergeOpti
   // gh turns --auto into an immediate merge when GitHub would merge the PR now; that is a merge, so
   // it goes through solo merge and its gates. A label workflow decides for itself.
   const state = String((seen.pr as { mergeStateStatus?: string }).mergeStateStatus ?? '');
-  if (!options.label && ['CLEAN', 'UNSTABLE', 'HAS_HOOKS'].includes(state))
+  // With every required check passed and the PR clean there is nothing left to wait for, so a check
+  // that passed between two polls ends in solo merge rather than a refusal.
+  const ready =
+    !options.label &&
+    state === 'CLEAN' &&
+    seen.required_checks.length > 0 &&
+    seen.required_checks.every((check) => check.bucket === 'pass');
+  if (!ready && !options.label && ['CLEAN', 'UNSTABLE', 'HAS_HOOKS'].includes(state))
     reasons.push(
       `GitHub would merge this PR at once (${state.toLowerCase()}), since nothing makes it wait for the required checks: merge it with solo merge once they pass`,
     );
   // GitHub works mergeability out in the background; until it has, gh's own read may say clean.
-  else if (!options.label && !['BLOCKED', 'BEHIND'].includes(state))
+  else if (!ready && !options.label && !['BLOCKED', 'BEHIND'].includes(state))
     reasons.push(
       `GitHub reports this PR as ${state.toLowerCase() || 'unknown'}, not blocked on its checks: if it is still working that out (unknown), run solo automerge again in a moment; otherwise fix what it reports first`,
     );
@@ -342,6 +356,13 @@ export async function automerge(repo: string, pr: string, options: AutomergeOpti
   if (reasons.length) throw new WorkflowError(`Automerge blocked: ${reasons.join('; ')}`);
   const api = prApi(pr);
   const number = prNumber(pr);
+  if (ready)
+    return {
+      pr: number,
+      head: seen.head,
+      status: 'ready-to-merge' as const,
+      next: `Nothing to hand off: every required check passed on this head and GitHub reports it clean. Run solo merge ${number} now; the same permission covers it, so don't ask again.`,
+    };
   const made = options.label
     ? // REST, not GraphQL, which some hosts refuse.
       spawn(

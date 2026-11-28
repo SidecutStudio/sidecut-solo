@@ -4145,17 +4145,22 @@ function readChecks(repo, pr, require2) {
 }
 async function createdChecks(repo, pr, options, until) {
   const interval = options.intervalS * 1e3;
+  let failures = 0;
   for (; ; ) {
     try {
       const read2 = readChecks(repo, pr, options.require);
-      const blocked = options.problems.length > 0 || read2.seen.pr.state !== "OPEN" || !loadReview(repo, read2.seen.head) || read2.seen.required_checks.some(
+      failures = 0;
+      const view = read2.seen.pr;
+      const blocked = options.problems.length > 0 || view.state !== "OPEN" || view.mergeStateStatus === "DIRTY" || !loadReview(repo, read2.seen.head) || read2.seen.required_checks.some(
         (check) => ["fail", "cancel", "skipping"].includes(String(check.bucket))
       );
       if (blocked || !read2.awaited.length || !options.wait || Date.now() + interval > until)
         return read2;
     } catch (error) {
-      if (!/head changed/.test(error.message) || Date.now() + interval > until)
-        throw error;
+      const passing = /head changed|GitHub query failed|check data unavailable/.test(
+        error.message
+      );
+      if (!options.wait || !passing || ++failures > 5 || Date.now() + interval > until) throw error;
     }
     await sleep(interval);
   }
@@ -4187,11 +4192,12 @@ async function automerge(repo, pr, options) {
       `${awaited.join(", ")} ${awaited.length > 1 ? "aren't" : "isn't"} created yet while a workflow run on this head is still going: run solo automerge again without --no-wait, with a --timeout long enough for the run, and it hands off once there`
     );
   const state = String(seen.pr.mergeStateStatus ?? "");
-  if (!options.label && ["CLEAN", "UNSTABLE", "HAS_HOOKS"].includes(state))
+  const ready = !options.label && state === "CLEAN" && seen.required_checks.length > 0 && seen.required_checks.every((check) => check.bucket === "pass");
+  if (!ready && !options.label && ["CLEAN", "UNSTABLE", "HAS_HOOKS"].includes(state))
     reasons.push(
       `GitHub would merge this PR at once (${state.toLowerCase()}), since nothing makes it wait for the required checks: merge it with solo merge once they pass`
     );
-  else if (!options.label && !["BLOCKED", "BEHIND"].includes(state))
+  else if (!ready && !options.label && !["BLOCKED", "BEHIND"].includes(state))
     reasons.push(
       `GitHub reports this PR as ${state.toLowerCase() || "unknown"}, not blocked on its checks: if it is still working that out (unknown), run solo automerge again in a moment; otherwise fix what it reports first`
     );
@@ -4214,6 +4220,13 @@ async function automerge(repo, pr, options) {
   if (reasons.length) throw new WorkflowError(`Automerge blocked: ${reasons.join("; ")}`);
   const api = prApi(pr);
   const number = prNumber(pr);
+  if (ready)
+    return {
+      pr: number,
+      head: seen.head,
+      status: "ready-to-merge",
+      next: `Nothing to hand off: every required check passed on this head and GitHub reports it clean. Run solo merge ${number} now; the same permission covers it, so don't ask again.`
+    };
   const made = options.label ? (
     // REST, not GraphQL, which some hosts refuse.
     spawn(
