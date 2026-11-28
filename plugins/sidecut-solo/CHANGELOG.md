@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.43.3] - 2026-11-28
+
+### Fixed
+
+- `solo automerge` no longer refuses a required check that GitHub hasn't created yet, such as a `gate` job waiting on other jobs: while a workflow run on that commit is still going, it waits for the check to appear and then hands the pull request off, or goes straight on to merging if GitHub auto-merge has nothing left to wait for. You don't have to say merge again.
+- Required checks set by a repository ruleset now count, not only classic branch protection, so GitHub auto-merge can be handed off while those checks are still running.
+
 ## [0.43.2] - 2026-11-28
 
 ### Changed

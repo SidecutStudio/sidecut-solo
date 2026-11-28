@@ -427,6 +427,189 @@ describe('solo automerge and wait-merge', () => {
     expect(calls().some((call) => call[0] === 'pr' && call[1] === 'merge')).toBe(false);
   });
 
+  // `gate` needs another job: GitHub creates its check run only once that job is done.
+  const gateRuns = (...replies: ('absent' | 'running' | 'success' | 'failure')[]): Rule => ({
+    args: ['api', '--paginate', '--slurp'],
+    replies: replies.map((state) => ({
+      stdout: [
+        {
+          check_runs:
+            state === 'absent'
+              ? []
+              : [
+                  {
+                    name: 'gate',
+                    status: state === 'running' ? 'in_progress' : 'completed',
+                    conclusion: state === 'running' ? null : state,
+                  },
+                ],
+        },
+      ],
+    })),
+  });
+  const workflows = (head: string, status: string): Rule => ({
+    args: ['api', `repos/{owner}/{repo}/actions/runs?head_sha=${head}&per_page=100`],
+    replies: [{ stdout: { workflow_runs: [{ status: 'completed' }, { status }] } }],
+  });
+  // The studio's repos require checks through a ruleset, with no classic branch protection.
+  const ruleset: Rule[] = [
+    {
+      args: ['api', 'repos/{owner}/{repo}/branches/main/protection/required_status_checks'],
+      replies: [{ code: 1, stderr: 'gh: Branch not protected (HTTP 404)' }],
+    },
+    {
+      args: ['api', 'repos/{owner}/{repo}/rules/branches/main?per_page=100'],
+      replies: [
+        {
+          stdout: [
+            { type: 'deletion' },
+            {
+              type: 'required_status_checks',
+              parameters: { required_status_checks: [{ context: 'gate' }] },
+            },
+          ],
+        },
+      ],
+    },
+  ];
+  const posted = (calls: string[][]) =>
+    calls.some((call) => call.includes('--auto') || call.includes('POST'));
+  const label: Rule = { args: ['api', '--method', 'POST'], replies: [{ stdout: [] }] };
+
+  for (const via of [[], ['--label', 'automerge']])
+    test(`waits for a required check GitHub has not created yet, then hands off ${via.join(' ')}`, () => {
+      const repo = soloRepo();
+      const head = git(repo, ['rev-parse', 'HEAD']);
+      reviewed(repo, head);
+      const open = { stdout: rest(head, false) };
+      const calls = fakeGh([
+        {
+          args: ['api', PR],
+          replies: [open, open, open, open, open, open, { stdout: rest(head, true) }],
+        },
+        gateRuns('absent', 'absent', 'running'),
+        workflows(head, 'in_progress'),
+        ...ruleset,
+        handOff,
+        label,
+        statuses,
+        labels('automerge'),
+      ]);
+      const done = automerge(repo, '--timeout', '30', ...via);
+      expect(done.stderr).toBe('');
+      expect(JSON.parse(done.stdout).status).toBe('merged');
+      expect(posted(calls())).toBe(true);
+    });
+
+  test('a check that passes between two polls ends in solo merge, not a refusal', () => {
+    const repo = soloRepo();
+    const head = git(repo, ['rev-parse', 'HEAD']);
+    reviewed(repo, head);
+    const blocked = { stdout: rest(head, false) };
+    const calls = fakeGh([
+      { args: ['api', PR], replies: [blocked, blocked, { stdout: rest(head, false, 'clean') }] },
+      gateRuns('absent', 'success'),
+      workflows(head, 'in_progress'),
+      ...ruleset,
+      handOff,
+      statuses,
+    ]);
+    const done = automerge(repo, '--timeout', '30');
+    expect(done.stderr).toBe('');
+    expect(JSON.parse(done.stdout)).toMatchObject({ status: 'ready-to-merge', head });
+    expect(JSON.parse(done.stdout).next).toContain('solo merge 461');
+    expect(posted(calls())).toBe(false);
+    expect(existsSync(handoffs(repo))).toBe(false);
+  });
+
+  test('one failed read does not lose the wait', () => {
+    const repo = soloRepo();
+    const head = git(repo, ['rev-parse', 'HEAD']);
+    reviewed(repo, head);
+    const open = { stdout: rest(head, false) };
+    const calls = fakeGh([
+      {
+        args: ['api', PR],
+        replies: [{ code: 1, stderr: 'gh: Bad Gateway (HTTP 502)' }, open],
+      },
+      gateRuns('running'),
+      label,
+      statuses,
+    ]);
+    const done = automerge(repo, '--no-wait', '--label', 'automerge');
+    expect(done.stderr).toContain('HTTP 502');
+    expect(posted(calls())).toBe(false);
+    fakeGh([
+      {
+        args: ['api', PR],
+        replies: [{ code: 1, stderr: 'gh: Bad Gateway (HTTP 502)' }, open],
+      },
+      gateRuns('running'),
+      label,
+      statuses,
+      labels(),
+    ]);
+    const waited = automerge(repo, '--label', 'automerge', '--timeout', '5');
+    expect(JSON.parse(waited.stdout)).toMatchObject({ status: 'not-handed-off' });
+  });
+
+  test('an uncreated check that then fails, or --no-wait, hands nothing off', () => {
+    const repo = soloRepo();
+    const head = git(repo, ['rev-parse', 'HEAD']);
+    reviewed(repo, head);
+    const rules = (...states: Parameters<typeof gateRuns>): Rule[] => [
+      { args: ['api', PR], replies: [{ stdout: rest(head, false) }] },
+      gateRuns(...states),
+      workflows(head, 'queued'),
+      ...ruleset,
+      handOff,
+      label,
+      statuses,
+    ];
+    let calls = fakeGh(rules('absent', 'failure'));
+    const failed = automerge(repo, '--timeout', '30', '--label', 'automerge');
+    expect(failed.stderr).toContain('gate (fail)');
+    expect(posted(calls())).toBe(false);
+    calls = fakeGh(rules('absent'));
+    const now = automerge(repo, '--no-wait', '--label', 'automerge');
+    expect(now.code).toBe(2);
+    expect(now.stderr).toContain("gate isn't created yet");
+    expect(posted(calls())).toBe(false);
+    calls = fakeGh(rules('absent'));
+    expect(automerge(repo, '--timeout', '1').stderr).toContain("gate isn't created yet");
+    expect(posted(calls())).toBe(false);
+  });
+
+  test('refuses a missing check once every workflow run on the head has finished', () => {
+    const repo = soloRepo();
+    const head = git(repo, ['rev-parse', 'HEAD']);
+    reviewed(repo, head);
+    const calls = fakeGh([
+      { args: ['api', PR], replies: [{ stdout: rest(head, false) }] },
+      gateRuns('absent'),
+      workflows(head, 'completed'),
+      label,
+      statuses,
+    ]);
+    const done = automerge(repo, '--label', 'automerge', '--timeout', '30');
+    expect(done.stderr).toContain('gate (missing)');
+    expect(posted(calls())).toBe(false);
+  });
+
+  test('auto-merge counts the checks a ruleset requires', () => {
+    const repo = soloRepo();
+    const head = git(repo, ['rev-parse', 'HEAD']);
+    reviewed(repo, head);
+    fakeGh([
+      { args: ['api', PR], replies: [{ stdout: rest(head, false) }] },
+      gateRuns('running'),
+      ...ruleset,
+      handOff,
+      statuses,
+    ]);
+    expect(automerge(repo, '--no-wait').stderr).toBe('');
+  });
+
   test("a handoff the turn guard caught outside Solo is Solo's once solo automerge runs", () => {
     const repo = soloRepo();
     const home = scratch();

@@ -1,7 +1,11 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { collectChecks, gate } from '../../plugins/sidecut-solo/server/src/helper/lib/delivery.ts';
+import {
+  collectChecks,
+  gate,
+  protectedChecks,
+} from '../../plugins/sidecut-solo/server/src/helper/lib/delivery.ts';
 import { cleanReview, cli, evidence, fakeGh, makeRepo, type Rule } from './fixture.ts';
 import { NO_STATUSES, PR, PROTECTION, provider, restPr, runs } from './gh-replies.ts';
 
@@ -141,6 +145,10 @@ describe('REST check data', () => {
       { args: ['api', PR], replies: [{ stdout: restPr('abc') }] },
       { args: ['api', PROTECTION], replies: [{ stdout: { contexts: ['tests'], checks: [] } }] },
       {
+        args: ['api', 'repos/{owner}/{repo}/rules/branches/main?per_page=100'],
+        replies: [{ stdout: [] }],
+      },
+      {
         args: ['api', '--paginate', '--slurp'],
         replies: [{ stdout: runs(['tests', 'success'], ['lint', 'failure']) }],
       },
@@ -154,6 +162,26 @@ describe('REST check data', () => {
     expect(gate('abc', result, true, cleanReview('abc')).allowed).toBe(true);
   });
 
+  test('rulesets name required checks too, and a plan without either has none', () => {
+    const { repo } = makeRepo();
+    const rules = 'repos/{owner}/{repo}/rules/branches/main?per_page=100';
+    const upgrade = { code: 1, stderr: 'gh: Upgrade to GitHub Pro (HTTP 403)' };
+    const required = { required_status_checks: [{ context: 'gate' }] };
+    fakeGh([
+      { args: ['api', PROTECTION], replies: [upgrade] },
+      {
+        args: ['api', rules],
+        replies: [{ stdout: [{ type: 'required_status_checks', parameters: required }] }],
+      },
+    ]);
+    expect(protectedChecks(repo, '1', 'main')).toEqual(['gate']);
+    fakeGh([
+      { args: ['api', PROTECTION], replies: [upgrade] },
+      { args: ['api', rules], replies: [upgrade] },
+    ]);
+    expect(protectedChecks(repo, '1', 'main')).toEqual([]);
+  });
+
   test('an unprotected branch with no local list blocks the gate', () => {
     const { repo } = makeRepo();
     fakeGh([
@@ -161,6 +189,10 @@ describe('REST check data', () => {
       {
         args: ['api', PROTECTION],
         replies: [{ code: 1, stderr: 'gh: Branch not protected (HTTP 404)' }],
+      },
+      {
+        args: ['api', 'repos/{owner}/{repo}/rules/branches/main?per_page=100'],
+        replies: [{ stdout: [] }],
       },
       { args: ['api', '--paginate', '--slurp'], replies: [{ stdout: runs(['tests', 'success']) }] },
       NO_STATUSES,

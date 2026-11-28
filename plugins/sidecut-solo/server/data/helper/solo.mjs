@@ -3010,20 +3010,31 @@ function commitChecks(repo, pr, sha) {
 }
 function protectedChecks(repo, pr, base) {
   const api = prApi(pr);
-  const path = `${api.repoPath}/branches/${encodeURIComponent(base)}/protection/required_status_checks`;
-  let required;
-  try {
-    required = gh(repo, ["api", ...api.host, path]);
-  } catch (error) {
-    if (/HTTP 404/.test(error.message)) return [];
-    throw error;
-  }
+  const branch = encodeURIComponent(base);
+  const read2 = (path) => {
+    try {
+      return gh(repo, ["api", ...api.host, `${api.repoPath}/${path}`]);
+    } catch (error) {
+      if (/HTTP 404|Upgrade to GitHub/.test(error.message)) return void 0;
+      throw error;
+    }
+  };
+  const classic = read2(`branches/${branch}/protection/required_status_checks`);
+  const listed = read2(`rules/branches/${branch}?per_page=100`);
+  const rules = Array.isArray(listed) ? listed : [];
   return [
     .../* @__PURE__ */ new Set([
-      ...required?.contexts ?? [],
-      ...(required?.checks ?? []).map((check) => check.context)
+      ...classic?.contexts ?? [],
+      ...(classic?.checks ?? []).map((check) => check.context),
+      ...rules.filter((rule) => rule?.type === "required_status_checks").flatMap((rule) => rule.parameters?.required_status_checks ?? []).map((check) => check.context)
     ])
   ];
+}
+function runsUnfinished(repo, pr, sha) {
+  const api = prApi(pr);
+  const path = `${api.repoPath}/actions/runs?head_sha=${sha}&per_page=100`;
+  const listed = gh(repo, ["api", ...api.host, path]);
+  return (listed?.workflow_runs ?? []).some((run2) => run2.status !== "completed");
 }
 function collectChecks(repo, pr, require2 = [], reviewedHead) {
   validatePr(pr);
@@ -4125,14 +4136,46 @@ async function waitMerge(repo, pr, require2, timeoutS, intervalS) {
   }
   return result;
 }
+function readChecks(repo, pr, require2) {
+  const missing = (read2) => read2.required_checks.filter((check) => check.bucket === "missing").map((check) => String(check.name));
+  const seen = collectChecks(repo, pr, require2);
+  if (!missing(seen).length) return { seen, awaited: [] };
+  if (runsUnfinished(repo, pr, seen.head)) return { seen, awaited: missing(seen) };
+  return { seen: collectChecks(repo, pr, require2), awaited: [] };
+}
+async function createdChecks(repo, pr, options, until) {
+  const interval = options.intervalS * 1e3;
+  let failures = 0;
+  for (; ; ) {
+    try {
+      const read2 = readChecks(repo, pr, options.require);
+      failures = 0;
+      const view = read2.seen.pr;
+      const blocked = options.problems.length > 0 || view.state !== "OPEN" || view.mergeStateStatus === "DIRTY" || !loadReview(repo, read2.seen.head) || read2.seen.required_checks.some(
+        (check) => ["fail", "cancel", "skipping"].includes(String(check.bucket))
+      );
+      if (blocked || !read2.awaited.length || !options.wait || Date.now() + interval > until)
+        return read2;
+    } catch (error) {
+      const passing = /head changed|GitHub query failed|check data unavailable/.test(
+        error.message
+      );
+      if (!options.wait || !passing || ++failures > 5 || Date.now() + interval > until) throw error;
+    }
+    await sleep(interval);
+  }
+}
 async function automerge(repo, pr, options) {
   validatePr(pr);
+  if (!(options.timeoutS > 0) || !(options.intervalS > 0))
+    throw new WorkflowError("--timeout and --interval must be positive numbers of seconds");
   if (options.label !== void 0 && !MERGE_LABEL.test(options.label))
     throw new WorkflowError(
       `automerge: ${options.label} doesn't look like a merge label (automerge, auto-merge); the turn guard reads only those`
     );
   const reasons = [...options.problems];
-  const seen = collectChecks(repo, pr, options.require);
+  const until = Date.now() + options.timeoutS * 1e3;
+  const { seen, awaited } = await createdChecks(repo, pr, options, until);
   const view = seen.pr;
   if (view.state !== "OPEN") reasons.push(`PR ${pr} is ${String(view.state).toLowerCase()}`);
   const review = loadReview(repo, seen.head);
@@ -4144,12 +4187,17 @@ async function automerge(repo, pr, options) {
   } else reasons.push(...reviewProblems(review));
   const unfit = seen.required_checks.filter((check) => !["pass", "pending"].includes(String(check.bucket))).map((check) => `${String(check.name)} (${String(check.bucket)})`);
   if (unfit.length) reasons.push(`required checks not passed or running: ${unfit.join(", ")}`);
+  if (awaited.length)
+    reasons.push(
+      `${awaited.join(", ")} ${awaited.length > 1 ? "aren't" : "isn't"} created yet while a workflow run on this head is still going: run solo automerge again without --no-wait, with a --timeout long enough for the run, and it hands off once there`
+    );
   const state = String(seen.pr.mergeStateStatus ?? "");
-  if (!options.label && ["CLEAN", "UNSTABLE", "HAS_HOOKS"].includes(state))
+  const ready = !options.label && state === "CLEAN" && seen.required_checks.length > 0 && seen.required_checks.every((check) => check.bucket === "pass");
+  if (!ready && !options.label && ["CLEAN", "UNSTABLE", "HAS_HOOKS"].includes(state))
     reasons.push(
       `GitHub would merge this PR at once (${state.toLowerCase()}), since nothing makes it wait for the required checks: merge it with solo merge once they pass`
     );
-  else if (!options.label && !["BLOCKED", "BEHIND"].includes(state))
+  else if (!ready && !options.label && !["BLOCKED", "BEHIND"].includes(state))
     reasons.push(
       `GitHub reports this PR as ${state.toLowerCase() || "unknown"}, not blocked on its checks: if it is still working that out (unknown), run solo automerge again in a moment; otherwise fix what it reports first`
     );
@@ -4172,6 +4220,13 @@ async function automerge(repo, pr, options) {
   if (reasons.length) throw new WorkflowError(`Automerge blocked: ${reasons.join("; ")}`);
   const api = prApi(pr);
   const number = prNumber(pr);
+  if (ready)
+    return {
+      pr: number,
+      head: seen.head,
+      status: "ready-to-merge",
+      next: `Nothing to hand off: every required check passed on this head and GitHub reports it clean. Run solo merge ${number} now; the same permission covers it, so don't ask again.`
+    };
   const made = options.label ? (
     // REST, not GraphQL, which some hosts refuse.
     spawn(
@@ -4223,9 +4278,10 @@ async function automerge(repo, pr, options) {
       status: "handed-off",
       next: `Run solo wait-merge ${number} now; the turn guard holds the turn until something waits on it.`
     };
+  const left = Math.max(options.intervalS, (until - Date.now()) / 1e3);
   return {
     ...handed,
-    ...await waitMerge(repo, pr, options.require, options.timeoutS, options.intervalS)
+    ...await waitMerge(repo, pr, options.require, left, options.intervalS)
   };
 }
 
