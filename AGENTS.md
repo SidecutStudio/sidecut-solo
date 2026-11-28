@@ -56,7 +56,7 @@ dogfood/            scrubbed example records; the full history is in the private
 - Reuse current-task permission. After `check` and `secrets` pass on main, Release publishes the manifest version if it has no release yet, so a merge of a version bump has publication effect `automatic`. You give standing permission for that release with merge permission here: pass `--publication-authorized`.
 - Confirm requested merges, tags, releases, archives, checksums, deployments and installed updates separately before claiming completion.
 - Keep the cloud-only dependency bootstrap. It is a repository integration rather than an installed plugin file.
-- CI runs `check` and `secrets` on GitHub-hosted Linux, and `gate` is the required check. Keep actions and downloaded tools pinned.
+- CI runs on GitHub-hosted Linux, and `solo-workflow.toml` names the required checks. Keep actions and downloaded tools pinned.
 - Keep usage logging, the local dashboard and helper refusal reporting available.
 - Never store prompts, commands, secret values or account credentials in usage logs. Check the receiver's allowlist before changing recorded fields.
 - Historical dogfood and session records live in the private sidecut-evals repo (`records/`); keep them unchanged there. `evals/` is generated from the same repo: edit the cases there and sync, and `evals-source.json` makes `npm run check` fail on an edit here. `dogfood/` here holds only scrubbed examples with placeholder names. Save new records there only when requested, and distinguish observations from attribution.

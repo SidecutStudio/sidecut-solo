@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.43.2] - 2026-11-28
+
+### Changed
+
+- Browser testing and design review now walk the states where layout breaks (open menus, long text, empty and error states, hover-only controls at touch widths, right-to-left) and measure overlap and clipped text between neighbouring elements.
+
 ## [0.43.1] - 2026-11-28
 
 ### Changed
