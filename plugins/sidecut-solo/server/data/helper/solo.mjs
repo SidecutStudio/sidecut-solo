@@ -3010,20 +3010,31 @@ function commitChecks(repo, pr, sha) {
 }
 function protectedChecks(repo, pr, base) {
   const api = prApi(pr);
-  const path = `${api.repoPath}/branches/${encodeURIComponent(base)}/protection/required_status_checks`;
-  let required;
-  try {
-    required = gh(repo, ["api", ...api.host, path]);
-  } catch (error) {
-    if (/HTTP 404/.test(error.message)) return [];
-    throw error;
-  }
+  const branch = encodeURIComponent(base);
+  const read2 = (path) => {
+    try {
+      return gh(repo, ["api", ...api.host, `${api.repoPath}/${path}`]);
+    } catch (error) {
+      if (/HTTP 404|Upgrade to GitHub/.test(error.message)) return void 0;
+      throw error;
+    }
+  };
+  const classic = read2(`branches/${branch}/protection/required_status_checks`);
+  const listed = read2(`rules/branches/${branch}?per_page=100`);
+  const rules = Array.isArray(listed) ? listed : [];
   return [
     .../* @__PURE__ */ new Set([
-      ...required?.contexts ?? [],
-      ...(required?.checks ?? []).map((check) => check.context)
+      ...classic?.contexts ?? [],
+      ...(classic?.checks ?? []).map((check) => check.context),
+      ...rules.filter((rule) => rule?.type === "required_status_checks").flatMap((rule) => rule.parameters?.required_status_checks ?? []).map((check) => check.context)
     ])
   ];
+}
+function runsUnfinished(repo, pr, sha) {
+  const api = prApi(pr);
+  const path = `${api.repoPath}/actions/runs?head_sha=${sha}&per_page=100`;
+  const listed = gh(repo, ["api", ...api.host, path]);
+  return (listed?.workflow_runs ?? []).some((run2) => run2.status !== "completed");
 }
 function collectChecks(repo, pr, require2 = [], reviewedHead) {
   validatePr(pr);
@@ -4037,6 +4048,17 @@ function takeLabelOff(repo, pr, label) {
     repo
   );
 }
+function readChecks(repo, pr, require2) {
+  const missing = (read2) => read2.required_checks.filter((check) => check.bucket === "missing").map((check) => String(check.name));
+  let seen = collectChecks(repo, pr, require2);
+  const running = missing(seen).length > 0 && runsUnfinished(repo, pr, seen.head);
+  if (missing(seen).length && !running) seen = collectChecks(repo, pr, require2);
+  return {
+    seen,
+    awaited: running ? missing(seen) : [],
+    absent: running ? [] : missing(seen)
+  };
+}
 var sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 async function waitMerge(repo, pr, require2, timeoutS, intervalS) {
   validatePr(pr);
@@ -4053,25 +4075,30 @@ async function waitMerge(repo, pr, require2, timeoutS, intervalS) {
   let result;
   try {
     while (!result) {
-      let seen;
+      let checks;
       try {
-        seen = collectChecks(repo, pr, require2);
+        checks = readChecks(repo, pr, require2);
       } catch (error) {
         if (!/head changed/.test(error.message)) throw error;
         await sleep(intervalS * 1e3);
         continue;
       }
+      const { seen, absent } = checks;
+      const failed = seen.required_checks.filter((check) => ["fail", "cancel", "skipping"].includes(String(check.bucket))).map((check) => String(check.name)).concat(absent);
       const view = seen.pr;
       const base = { pr: prNumber(pr), head: seen.head };
       const handedHead = read(path).head;
       if (view.state === "MERGED") {
         done();
         const moved = typeof handedHead === "string" && handedHead !== seen.head;
+        const unchecked = failed.length ? `It merged without these required checks passing: ${failed.join(", ")}. Tell the user, and check the merged code, before the steps after the merge.` : "";
+        const unreviewed = moved ? `It merged at ${seen.head.slice(0, 12)}, not the reviewed ${handedHead.slice(0, 12)}: review ${handedHead.slice(0, 12)}..${seen.head.slice(0, 12)} now and tell the user what merged unreviewed and what you found, before the steps after the merge.` : "";
         result = {
           ...base,
-          status: moved ? "merged-unreviewed" : "merged",
+          status: moved ? "merged-unreviewed" : unchecked ? "merged-unchecked" : "merged",
           ...view.mergeCommit?.oid ? { merge_commit: view.mergeCommit.oid } : {},
-          next: moved ? `It merged at ${seen.head.slice(0, 12)}, not the reviewed ${handedHead.slice(0, 12)}: review ${handedHead.slice(0, 12)}..${seen.head.slice(0, 12)} now and tell the user what merged unreviewed and what you found, before the steps after the merge.` : "Carry on with the steps after the merge: confirm the merged head, then every requested release, deployment and cleanup."
+          ...unchecked ? { failed_checks: failed } : {},
+          next: [unreviewed, unchecked].filter(Boolean).join(" ") || "Carry on with the steps after the merge: confirm the merged head, then every requested release, deployment and cleanup."
         };
       } else if (view.state === "CLOSED") {
         done();
@@ -4097,13 +4124,12 @@ async function waitMerge(repo, pr, require2, timeoutS, intervalS) {
           next: "Nothing will merge it: the PR has no merge label and no auto-merge. Merge through solo merge, or hand it off with solo automerge."
         };
       } else {
-        const failed = seen.required_checks.filter((check) => ["fail", "cancel"].includes(String(check.bucket))).map((check) => String(check.name));
         if (failed.length)
           result = {
             ...base,
             status: "check-failed",
             failed_checks: failed,
-            next: "Take the PR off automerge before pushing a fix (gh pr merge PR --disable-auto, or remove the label), so the unreviewed fix cannot merge. Then repair the check (Deliver Change, ci-repair), review the fix and run solo automerge again."
+            next: `${absent.length ? `No workflow run on this head is still going, so ${absent.join(", ")} will never report. ` : ""}Take the PR off automerge before pushing a fix (gh pr merge PR --disable-auto, or remove the label), so the unreviewed fix cannot merge. Then repair the check (Deliver Change, ci-repair), review the fix and run solo automerge again.`
           };
         else if (Date.now() + intervalS * 1e3 > deadline)
           result = {
@@ -4132,7 +4158,7 @@ async function automerge(repo, pr, options) {
       `automerge: ${options.label} doesn't look like a merge label (automerge, auto-merge); the turn guard reads only those`
     );
   const reasons = [...options.problems];
-  const seen = collectChecks(repo, pr, options.require);
+  const { seen, awaited, absent } = readChecks(repo, pr, options.require);
   const view = seen.pr;
   if (view.state !== "OPEN") reasons.push(`PR ${pr} is ${String(view.state).toLowerCase()}`);
   const review = loadReview(repo, seen.head);
@@ -4142,8 +4168,17 @@ async function automerge(repo, pr, options) {
       below ? unreviewedCommits(below.head, below.after, seen.head) : `no review is saved for the PR head ${seen.head}: review it and record it with \`solo review --reviewed-head ${seen.head} --level <level> ...\``
     );
   } else reasons.push(...reviewProblems(review));
-  const unfit = seen.required_checks.filter((check) => !["pass", "pending"].includes(String(check.bucket))).map((check) => `${String(check.name)} (${String(check.bucket)})`);
-  if (unfit.length) reasons.push(`required checks not passed or running: ${unfit.join(", ")}`);
+  const unfit = seen.required_checks.filter(
+    (check) => !["pass", "pending"].includes(String(check.bucket)) && !awaited.includes(String(check.name))
+  );
+  if (unfit.length)
+    reasons.push(
+      `required checks not passed or running: ${unfit.map((check) => `${String(check.name)} (${String(check.bucket)})`).join(", ")}`
+    );
+  if (absent.length)
+    reasons.push(
+      `no workflow run on this head is still going, so ${absent.join(", ")} will never report (just pushed? run solo automerge again in a moment)`
+    );
   const state = String(seen.pr.mergeStateStatus ?? "");
   if (!options.label && ["CLEAN", "UNSTABLE", "HAS_HOOKS"].includes(state))
     reasons.push(
@@ -4154,13 +4189,19 @@ async function automerge(repo, pr, options) {
       `GitHub reports this PR as ${state.toLowerCase() || "unknown"}, not blocked on its checks: if it is still working that out (unknown), run solo automerge again in a moment; otherwise fix what it reports first`
     );
   const prBase = seen.pr.baseRefName;
-  if (!options.label && options.require.length && prBase) {
-    const enforced = protectedChecks(repo, pr, prBase);
-    const early = seen.required_checks.filter((check) => !enforced.includes(String(check.name)) && check.bucket !== "pass").map((check) => String(check.name));
-    if (early.length)
-      reasons.push(
-        `branch protection doesn't require ${early.join(", ")}, so auto-merge wouldn't wait for ${early.length > 1 ? "them" : "it"}: hand it off once ${early.length > 1 ? "they pass" : "it passes"}, or merge with solo merge`
-      );
+  if (options.require.length && prBase) {
+    const loose = seen.required_checks.filter(
+      (check) => !unfit.includes(check) && (options.label ? awaited.includes(String(check.name)) : check.bucket !== "pass")
+    );
+    if (loose.length) {
+      const enforced = protectedChecks(repo, pr, prBase);
+      const early = loose.map((check) => String(check.name)).filter((n) => !enforced.includes(n));
+      const them = early.length > 1;
+      if (early.length)
+        reasons.push(
+          `neither branch protection nor a ruleset on ${prBase} requires ${early.join(", ")}, so the merge wouldn't wait for ${them ? "them" : "it"}: hand it off once ${them ? "they pass" : "it passes"}, or merge with solo merge`
+        );
+    }
   }
   if (options.base && prBase && prBase !== options.base) {
     const below = openPrs(repo, pr)?.find((item) => item.sameRepo && item.head === prBase);
@@ -4216,7 +4257,12 @@ async function automerge(repo, pr, options) {
     at: now(),
     blocks: 0
   });
-  const handed = { pr: number, head: seen.head, via };
+  const handed = {
+    pr: number,
+    head: seen.head,
+    via,
+    ...awaited.length ? { awaited_checks: awaited } : {}
+  };
   if (!options.wait)
     return {
       ...handed,

@@ -246,28 +246,50 @@ function commitChecks(repo: string, pr: string, sha: string): Json[] {
   return [...runs, ...statuses];
 }
 
-/** Check names branch protection requires on `base`; none when the branch isn't protected. */
+/**
+ * Check names GitHub itself holds a merge for on `base`: branch protection's and those of every
+ * ruleset in force there. None when the branch has neither, or the plan offers neither.
+ */
 export function protectedChecks(repo: string, pr: string, base: string): string[] {
   const api = prApi(pr);
-  const path = `${api.repoPath}/branches/${encodeURIComponent(base)}/protection/required_status_checks`;
-  let required: Json;
-  try {
-    required = gh(repo, ['api', ...api.host, path]);
-  } catch (error) {
-    if (/HTTP 404/.test((error as Error).message)) return [];
-    throw error;
-  }
+  const branch = encodeURIComponent(base);
+  const read = (path: string): Json => {
+    try {
+      return gh(repo, ['api', ...api.host, `${api.repoPath}/${path}`]);
+    } catch (error) {
+      if (/HTTP 404|Upgrade to GitHub/.test((error as Error).message)) return undefined;
+      throw error;
+    }
+  };
+  const classic = read(`branches/${branch}/protection/required_status_checks`);
+  const listed = read(`rules/branches/${branch}?per_page=100`);
+  const rules: Json[] = Array.isArray(listed) ? listed : [];
   return [
     ...new Set<string>([
-      ...(required?.contexts ?? []),
-      ...(required?.checks ?? []).map((check: Json) => check.context),
+      ...(classic?.contexts ?? []),
+      ...(classic?.checks ?? []).map((check: Json) => check.context),
+      ...rules
+        .filter((rule) => rule?.type === 'required_status_checks')
+        .flatMap((rule) => rule.parameters?.required_status_checks ?? [])
+        .map((check: Json) => check.context),
     ]),
   ];
 }
 
 /**
- * Required checks come from branch protection, or from `require` on unprotected repos (free
- * private GitHub repos have none). Missing names fail the gate. Everything goes through the REST
+ * Whether a workflow run on this commit hasn't finished. GitHub creates a job's check run only once
+ * the jobs it `needs` are done, so until then a required check can be missing and still on its way.
+ */
+export function runsUnfinished(repo: string, pr: string, sha: string): boolean {
+  const api = prApi(pr);
+  const path = `${api.repoPath}/actions/runs?head_sha=${sha}&per_page=100`;
+  const listed = gh(repo, ['api', ...api.host, path]);
+  return (listed?.workflow_runs ?? []).some((run: Json) => run.status !== 'completed');
+}
+
+/**
+ * Required checks come from `require`, or else from branch protection and rulesets (free private
+ * GitHub repos have neither). Missing names fail the gate. Everything goes through the REST
  * API: GraphQL, which `gh pr` uses, is refused in some hosts, such as Claude Code on the web.
  * With `reviewedHead`, a PR whose head is no longer that commit fails instead of reporting checks.
  */
