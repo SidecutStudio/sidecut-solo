@@ -541,7 +541,18 @@ describe('solo automerge and wait-merge', () => {
 
   const wait = (repo: string) =>
     cli([
-      ...['--repo', repo, 'wait-merge', '461', '--require-check', 'gate', '--interval', '0.05'],
+      ...[
+        '--repo',
+        repo,
+        'wait-merge',
+        '461',
+        '--require-check',
+        'gate',
+        '--interval',
+        '0.05',
+        '--timeout',
+        '5',
+      ],
     ]);
 
   test('a wait gives up on a check that will never report, or that was skipped', () => {
