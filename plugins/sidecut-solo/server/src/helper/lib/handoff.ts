@@ -1,7 +1,9 @@
 // Merges handed to automerge. `solo automerge` is the one way to hand a PR to a merge label or
 // GitHub's auto-merge: it checks the saved review of the PR head, the user's permission and the
 // required checks, makes the handoff, writes solo-handoffs/pr-<n>.json under the Git common
-// directory for this worktree, and waits. `solo wait-merge` waits on its own: it marks itself as the
+// directory for this worktree, and waits. A required check GitHub hasn't created yet, such as a job
+// waiting on the jobs it needs, is waited for before the handoff: GitHub counts a skipped job as
+// passed, so nothing is handed off until the check is there to be judged. `solo wait-merge` waits on its own: it marks itself as the
 // record's waiter until the end of the wait it announces, polls the PR, and returns when it merges,
 // closes, stops being handed off, a required check fails or the wait runs out. The Stop hook trusts
 // the record and GitHub's own PR state; it never reads shell commands.
@@ -82,33 +84,12 @@ function takeLabelOff(repo: string, pr: string, label: string) {
   );
 }
 
-/**
- * The PR's required checks, with the missing ones split: `awaited` while a workflow run on the head
- * can still report them, `absent` once none can.
- */
-function readChecks(repo: string, pr: string, require: string[]) {
-  const missing = (read: ReturnType<typeof collectChecks>) =>
-    read.required_checks
-      .filter((check) => check.bucket === 'missing')
-      .map((check) => String(check.name));
-  let seen = collectChecks(repo, pr, require);
-  const running = missing(seen).length > 0 && runsUnfinished(repo, pr, seen.head);
-  // A run that finished between the two reads reported after the first one: read again.
-  if (missing(seen).length && !running) seen = collectChecks(repo, pr, require);
-  return {
-    seen,
-    awaited: running ? missing(seen) : [],
-    absent: running ? [] : missing(seen),
-  };
-}
-
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 export type WaitResult = {
   status:
     | 'merged'
     | 'merged-unreviewed'
-    | 'merged-unchecked'
     | 'closed'
     | 'not-handed-off'
     | 'head-moved'
@@ -148,21 +129,15 @@ export async function waitMerge(
   let result: WaitResult | undefined;
   try {
     while (!result) {
-      let checks: ReturnType<typeof readChecks>;
+      let seen: ReturnType<typeof collectChecks>;
       try {
-        checks = readChecks(repo, pr, require);
+        seen = collectChecks(repo, pr, require);
       } catch (error) {
         // A push mid-read is retried on the next poll; anything else is a real refusal.
         if (!/head changed/.test((error as Error).message)) throw error;
         await sleep(intervalS * 1000);
         continue;
       }
-      const { seen, absent } = checks;
-      // GitHub counts a skipped required check as passed, so skipped is as bad as failed here.
-      const failed = seen.required_checks
-        .filter((check) => ['fail', 'cancel', 'skipping'].includes(String(check.bucket)))
-        .map((check) => String(check.name))
-        .concat(absent);
       const view = seen.pr as { state?: string; mergeCommit?: { oid?: string } };
       const base = { pr: prNumber(pr), head: seen.head };
       const handedHead = read(path).head;
@@ -170,20 +145,13 @@ export async function waitMerge(
         done();
         // A push after the handoff that merged before a poll saw it went in unreviewed.
         const moved = typeof handedHead === 'string' && handedHead !== seen.head;
-        const unchecked = failed.length
-          ? `It merged without these required checks passing: ${failed.join(', ')}. Tell the user, and check the merged code, before the steps after the merge.`
-          : '';
-        const unreviewed = moved
-          ? `It merged at ${seen.head.slice(0, 12)}, not the reviewed ${handedHead.slice(0, 12)}: review ${handedHead.slice(0, 12)}..${seen.head.slice(0, 12)} now and tell the user what merged unreviewed and what you found, before the steps after the merge.`
-          : '';
         result = {
           ...base,
-          status: moved ? 'merged-unreviewed' : unchecked ? 'merged-unchecked' : 'merged',
+          status: moved ? 'merged-unreviewed' : 'merged',
           ...(view.mergeCommit?.oid ? { merge_commit: view.mergeCommit.oid } : {}),
-          ...(unchecked ? { failed_checks: failed } : {}),
-          next:
-            [unreviewed, unchecked].filter(Boolean).join(' ') ||
-            'Carry on with the steps after the merge: confirm the merged head, then every requested release, deployment and cleanup.',
+          next: moved
+            ? `It merged at ${seen.head.slice(0, 12)}, not the reviewed ${handedHead.slice(0, 12)}: review ${handedHead.slice(0, 12)}..${seen.head.slice(0, 12)} now and tell the user what merged unreviewed and what you found, before the steps after the merge.`
+            : 'Carry on with the steps after the merge: confirm the merged head, then every requested release, deployment and cleanup.',
         };
       } else if (view.state === 'CLOSED') {
         done();
@@ -214,12 +182,15 @@ export async function waitMerge(
           next: 'Nothing will merge it: the PR has no merge label and no auto-merge. Merge through solo merge, or hand it off with solo automerge.',
         };
       } else {
+        const failed = seen.required_checks
+          .filter((check) => ['fail', 'cancel'].includes(String(check.bucket)))
+          .map((check) => String(check.name));
         if (failed.length)
           result = {
             ...base,
             status: 'check-failed',
             failed_checks: failed,
-            next: `${absent.length ? `No workflow run on this head is still going, so ${absent.join(', ')} will never report. ` : ''}Take the PR off automerge before pushing a fix (gh pr merge PR --disable-auto, or remove the label), so the unreviewed fix cannot merge. Then repair the check (Deliver Change, ci-repair), review the fix and run solo automerge again.`,
+            next: 'Take the PR off automerge before pushing a fix (gh pr merge PR --disable-auto, or remove the label), so the unreviewed fix cannot merge. Then repair the check (Deliver Change, ci-repair), review the fix and run solo automerge again.',
           };
         else if (Date.now() + intervalS * 1000 > deadline)
           result = {
@@ -243,6 +214,48 @@ export async function waitMerge(
   return result;
 }
 
+/**
+ * The PR's required checks, and the missing ones a workflow run on the head can still report.
+ */
+function readChecks(repo: string, pr: string, require: string[]) {
+  const missing = (read: ReturnType<typeof collectChecks>) =>
+    read.required_checks
+      .filter((check) => check.bucket === 'missing')
+      .map((check) => String(check.name));
+  const seen = collectChecks(repo, pr, require);
+  if (!missing(seen).length) return { seen, awaited: [] };
+  if (runsUnfinished(repo, pr, seen.head)) return { seen, awaited: missing(seen) };
+  // A run that finished between the two reads reported after the first one: read again.
+  return { seen: collectChecks(repo, pr, require), awaited: [] };
+}
+
+/**
+ * Reads the checks, and again every interval while a required check is still on its way to being
+ * created and nothing else already blocks the handoff.
+ */
+async function createdChecks(repo: string, pr: string, options: AutomergeOptions, until: number) {
+  const interval = options.intervalS * 1000;
+  for (;;) {
+    try {
+      const read = readChecks(repo, pr, options.require);
+      const blocked =
+        options.problems.length > 0 ||
+        (read.seen.pr as { state?: string }).state !== 'OPEN' ||
+        !loadReview(repo, read.seen.head) ||
+        read.seen.required_checks.some((check) =>
+          ['fail', 'cancel', 'skipping'].includes(String(check.bucket)),
+        );
+      if (blocked || !read.awaited.length || !options.wait || Date.now() + interval > until)
+        return read;
+    } catch (error) {
+      // A push mid-read is read again; the new head then has no review and is refused.
+      if (!/head changed/.test((error as Error).message) || Date.now() + interval > until)
+        throw error;
+    }
+    await sleep(interval);
+  }
+}
+
 export type AutomergeOptions = {
   /** A label a merge workflow acts on; without one, GitHub's auto-merge. */
   label?: string;
@@ -257,17 +270,21 @@ export type AutomergeOptions = {
 };
 
 /**
- * Hands a PR to automerge once its head has a clean saved review and the user allowed the merge,
- * records the handoff for this worktree, and waits for it unless told not to.
+ * Hands a PR to automerge once its head has a clean saved review, the user allowed the merge and
+ * every required check exists, records the handoff for this worktree, and waits for it unless told
+ * not to.
  */
 export async function automerge(repo: string, pr: string, options: AutomergeOptions) {
   validatePr(pr);
+  if (!(options.timeoutS > 0) || !(options.intervalS > 0))
+    throw new WorkflowError('--timeout and --interval must be positive numbers of seconds');
   if (options.label !== undefined && !MERGE_LABEL.test(options.label))
     throw new WorkflowError(
       `automerge: ${options.label} doesn't look like a merge label (automerge, auto-merge); the turn guard reads only those`,
     );
   const reasons = [...options.problems];
-  const { seen, awaited, absent } = readChecks(repo, pr, options.require);
+  const until = Date.now() + options.timeoutS * 1000;
+  const { seen, awaited } = await createdChecks(repo, pr, options, until);
   const view = seen.pr as { state?: string };
   if (view.state !== 'OPEN') reasons.push(`PR ${pr} is ${String(view.state).toLowerCase()}`);
   const review = loadReview(repo, seen.head);
@@ -279,19 +296,15 @@ export async function automerge(repo: string, pr: string, options: AutomergeOpti
         : `no review is saved for the PR head ${seen.head}: review it and record it with \`solo review --reviewed-head ${seen.head} --level <level> ...\``,
     );
   } else reasons.push(...reviewProblems(review));
-  // Each required check has to be passed, running or still on its way: a failed one won't merge,
-  // and one that will never report would leave automerge waiting on nothing or merging without it.
-  const unfit = seen.required_checks.filter(
-    (check) =>
-      !['pass', 'pending'].includes(String(check.bucket)) && !awaited.includes(String(check.name)),
-  );
-  if (unfit.length)
+  // Each required check has to be there, passed or still running: a failed one won't merge, and
+  // one missing would leave automerge waiting on nothing or merging without it.
+  const unfit = seen.required_checks
+    .filter((check) => !['pass', 'pending'].includes(String(check.bucket)))
+    .map((check) => `${String(check.name)} (${String(check.bucket)})`);
+  if (unfit.length) reasons.push(`required checks not passed or running: ${unfit.join(', ')}`);
+  if (awaited.length)
     reasons.push(
-      `required checks not passed or running: ${unfit.map((check) => `${String(check.name)} (${String(check.bucket)})`).join(', ')}`,
-    );
-  if (absent.length)
-    reasons.push(
-      `no workflow run on this head is still going, so ${absent.join(', ')} will never report (just pushed? run solo automerge again in a moment)`,
+      `${awaited.join(', ')} ${awaited.length > 1 ? "aren't" : "isn't"} created yet while a workflow run on this head is still going: run solo automerge again without --no-wait, with a --timeout long enough for the run, and it hands off once there`,
     );
   // gh turns --auto into an immediate merge when GitHub would merge the PR now; that is a merge, so
   // it goes through solo merge and its gates. A label workflow decides for itself.
@@ -306,23 +319,17 @@ export async function automerge(repo: string, pr: string, options: AutomergeOpti
       `GitHub reports this PR as ${state.toLowerCase() || 'unknown'}, not blocked on its checks: if it is still working that out (unknown), run solo automerge again in a moment; otherwise fix what it reports first`,
     );
   const prBase = (seen.pr as { baseRefName?: string }).baseRefName;
-  // GitHub holds a merge only for the checks its rules require. Auto-merge waits for nothing else,
-  // and no one waits for a check that isn't there yet, so those must have passed unless required.
-  if (options.require.length && prBase) {
-    const loose = seen.required_checks.filter(
-      (check) =>
-        !unfit.includes(check) &&
-        (options.label ? awaited.includes(String(check.name)) : check.bucket !== 'pass'),
-    );
-    if (loose.length) {
-      const enforced = protectedChecks(repo, pr, prBase);
-      const early = loose.map((check) => String(check.name)).filter((n) => !enforced.includes(n));
-      const them = early.length > 1;
-      if (early.length)
-        reasons.push(
-          `neither branch protection nor a ruleset on ${prBase} requires ${early.join(', ')}, so the merge wouldn't wait for ${them ? 'them' : 'it'}: hand it off once ${them ? 'they pass' : 'it passes'}, or merge with solo merge`,
-        );
-    }
+  // GitHub auto-merge waits only for the checks branch protection requires; one Solo requires on
+  // top of those has to have passed already.
+  if (!options.label && options.require.length && prBase) {
+    const enforced = protectedChecks(repo, pr, prBase);
+    const early = seen.required_checks
+      .filter((check) => !enforced.includes(String(check.name)) && check.bucket !== 'pass')
+      .map((check) => String(check.name));
+    if (early.length)
+      reasons.push(
+        `branch protection doesn't require ${early.join(', ')}, so auto-merge wouldn't wait for ${early.length > 1 ? 'them' : 'it'}: hand it off once ${early.length > 1 ? 'they pass' : 'it passes'}, or merge with solo merge`,
+      );
   }
   // A stacked PR merges into the branch below it, not the base: merge the stack bottom up.
   if (options.base && prBase && prBase !== options.base) {
@@ -379,20 +386,17 @@ export async function automerge(repo: string, pr: string, options: AutomergeOpti
     at: now(),
     blocks: 0,
   });
-  const handed = {
-    pr: number,
-    head: seen.head,
-    via,
-    ...(awaited.length ? { awaited_checks: awaited } : {}),
-  };
+  const handed = { pr: number, head: seen.head, via };
   if (!options.wait)
     return {
       ...handed,
       status: 'handed-off' as const,
       next: `Run solo wait-merge ${number} now; the turn guard holds the turn until something waits on it.`,
     };
+  // Waiting for checks to be created comes out of the same timeout.
+  const left = Math.max(options.intervalS, (until - Date.now()) / 1000);
   return {
     ...handed,
-    ...(await waitMerge(repo, pr, options.require, options.timeoutS, options.intervalS)),
+    ...(await waitMerge(repo, pr, options.require, left, options.intervalS)),
   };
 }

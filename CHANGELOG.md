@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- `solo automerge` no longer refuses a required check that GitHub hasn't created yet, such as a `gate` job waiting on other jobs: it hands the pull request off and waits while a workflow run on that commit is still going and GitHub's own rules require the check. `solo wait-merge` now stops when a check will never report or was skipped, and reports a merge that went in without a required check passing.
+- `solo automerge` no longer refuses a required check that GitHub hasn't created yet, such as a `gate` job waiting on other jobs: while a workflow run on that commit is still going, it waits for the check to appear and then hands the pull request off. You don't have to say merge again.
 - Required checks set by a repository ruleset now count, not only classic branch protection, so GitHub auto-merge can be handed off while those checks are still running.
 
 ## [0.43.2] - 2026-11-28
