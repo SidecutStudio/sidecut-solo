@@ -476,11 +476,11 @@ describe('solo automerge and wait-merge', () => {
     calls.some((call) => call.includes('--auto') || call.includes('POST'));
   const label: Rule = { args: ['api', '--method', 'POST'], replies: [{ stdout: [] }] };
 
-  test('waits for a required check GitHub has not created yet, then hands off', () => {
-    const repo = soloRepo();
-    const head = git(repo, ['rev-parse', 'HEAD']);
-    reviewed(repo, head);
-    for (const via of [[], ['--label', 'automerge']]) {
+  for (const via of [[], ['--label', 'automerge']])
+    test(`waits for a required check GitHub has not created yet, then hands off ${via.join(' ')}`, () => {
+      const repo = soloRepo();
+      const head = git(repo, ['rev-parse', 'HEAD']);
+      reviewed(repo, head);
       const open = { stdout: rest(head, false) };
       const calls = fakeGh([
         {
@@ -499,8 +499,7 @@ describe('solo automerge and wait-merge', () => {
       expect(done.stderr).toBe('');
       expect(JSON.parse(done.stdout).status).toBe('merged');
       expect(posted(calls())).toBe(true);
-    }
-  });
+    });
 
   test('an uncreated check that then fails, or --no-wait, hands nothing off', () => {
     const repo = soloRepo();
