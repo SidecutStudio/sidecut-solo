@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.43.4] - 2026-11-28
+
+### Changed
+
+- `solo-write-copy` now reads the repo's voice file and any named reference pages before writing (asking once on new page or product copy if none exist), creates `VOICE.md` on the user's first verdict when the repo has none, ships fill-in templates for homepage and listing copy, points READMEs and technical docs to write directly from the code using a plain runnable shape, delivers rewrites as plain text in a before-and-after table alongside the rendered result, and uses "prompt" rather than "brief" for agent instructions (`solo-review-code` uses "prompt" for the reviewer agent too).
+- `scan-copy.mjs` now flags machinery words in the first screen (`worktree`, `MCP`, `manifest`, `CI`, `trace`, `harness`, `orchestration`, `pipeline`, `workflow`, `lifecycle`), sentences stacking three or more clauses, counts of tests, PRs, skills or tools, and `brief` when written or sent as an agent or writer prompt.
+
 ## [0.43.3] - 2026-11-28
 
 ### Fixed
