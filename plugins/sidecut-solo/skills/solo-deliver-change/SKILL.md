@@ -1,6 +1,6 @@
 ---
 name: solo-deliver-change
-description: "Delivers authorized work through project checks, merge and cleanup. Use when asked to merge a PR, ship a change or resume delivery. Not for a review verdict (use solo-review-code)."
+description: "Delivers authorized work through project checks, merge and cleanup. Use when asked to merge a PR, ship a change, resume delivery, or clean up merged branches and old worktrees. Not for a review verdict (use solo-review-code)."
 argument-hint: "[PR number or branch]"
 allowed-tools:
   - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" config *)
@@ -21,7 +21,7 @@ allowed-tools:
 
 Before project work, run `solo config` for the target checkout. If `setup_needed` is true, pause and invoke `solo-configure-project` for first-run setup. Follow `server/data/settings.md` from the loaded plugin root.
 
-Bring the requested work to a verified end state while preserving everything the task does not own.
+Bring the requested work to a verified end state while preserving everything the task does not own. When the request is only to clean up merged branches or old worktrees, go straight to Clean up task resources.
 
 ## Steps
 

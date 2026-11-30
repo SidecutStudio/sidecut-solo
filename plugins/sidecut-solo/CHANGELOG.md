@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.45.1] - 2026-11-30
+
+### Fixed
+
+- `solo-deliver-change` now says it handles a request to clean up merged branches or old worktrees, and goes straight to its cleanup steps for one. `solo-list-work` no longer says it isn't for cleanup. In agy test runs, an agent asked to clean up merged branches opened neither skill and missed a squash-merged branch that `solo merged` detects.
+
 ## [0.45.0] - 2026-11-30
 
 ### Removed
