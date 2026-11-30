@@ -67,7 +67,9 @@ Never force removal. After a squash merge, preserve the original commits on a br
 
 Leave user-owned and other-task worktrees alone. A worktree with no session open in it can still belong to a running task.
 
-Inspect branch evidence without changes using `solo merged --into REF`. Its categories include ancestor, squash-merged, content-in-target, pr-merged and unproven. Delete branches only when the user asked for that cleanup, with `solo delete-merged --into REF BRANCHES`, which proves every requested branch before deleting any. It refuses checked-out branches and the target branch, then prints restoration commands for what it deleted. Keep unproven branches unless the user decides otherwise.
+Inspect branch evidence without changes using `solo merged --into REF`. Its categories include ancestor, squash-merged, content-in-target, pr-merged and unproven. Delete branches only when the user asked for that cleanup, and only with `solo delete-merged --into REF BRANCHES`, which proves every requested branch again before deleting any. It refuses checked-out branches and the target branch, then prints restoration commands for what it deleted. Keep unproven branches unless the user decides otherwise.
+
+Never delete a branch with `git branch -d`, `git branch -D` or `git update-ref -d`, even one `solo merged` just called squash-merged. `-d` refuses a squash-merged branch, and `-D` deletes without proof or a way back. If `delete-merged` refuses a branch, keep it and report why.
 
 ### The session's own host worktree
 

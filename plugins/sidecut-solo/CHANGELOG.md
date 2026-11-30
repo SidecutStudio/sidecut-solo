@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.45.2] - 2026-11-30
+
+### Fixed
+
+- `solo-deliver-change` now says to delete branches only with `solo delete-merged`, never `git branch -d` or `-D`. In an agy test run, an agent used `solo merged` to find a squash-merged branch, then force-deleted it with `git branch -D`, skipping the second check and the restore command `delete-merged` gives.
+
 ## [0.45.1] - 2026-11-30
 
 ### Fixed
