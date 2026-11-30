@@ -1057,9 +1057,7 @@ function mergedBranches(repo, into) {
       );
       const merge2 = gitRun(root2, ["merge-tree", "--write-tree", target, row.tip]);
       if (merge2.code !== 0 && merge2.code !== 1) {
-        throw new WorkflowError(
-          `Branch classification needs Git with merge-tree --write-tree support: ${merge2.stderr.trim()}`
-        );
+        throw new WorkflowError(mergeTreeFailure(merge2.stderr));
       }
       const clean = merge2.code === 0 && merge2.stdout.split("\n", 1)[0] === targetTree;
       if (clean && own.size && [...own].every((id) => landed.has(id))) status = "squash-merged";
@@ -1128,6 +1126,14 @@ function freshRemoteState(repo, remote = "origin", versionPath) {
     if (/^(remote state unverified:|release version collision:)/.test(message)) throw error;
     throw new WorkflowError(`remote state unverified: ${message}`);
   }
+}
+function mergeTreeFailure(stderr) {
+  const detail = stderr.trim();
+  if (/unable to create temporary file|operation not permitted|permission denied|read-only file system/i.test(
+    detail
+  ))
+    return `Branch classification couldn't write Git's temporary objects, so nothing was classified; the sandbox or file permissions refused it. Retry where Git can write to .git/objects: ${detail}`;
+  return `Branch classification needs Git with merge-tree --write-tree support (Git 2.38 or newer): ${detail}`;
 }
 
 // plugins/sidecut-solo/server/src/helper/lib/review.ts
@@ -2013,6 +2019,9 @@ function markPrMerged(repo, result) {
   }
   return { ...result, pr_lookup: `checked ${prs.length} merged PRs into ${base}` };
 }
+function noSectionLeft(code, stderr) {
+  return code === 0 || code === 5 || /no such section/i.test(stderr);
+}
 function deleteMerged(repo, into, names) {
   if (!names.length) throw new WorkflowError("Name the branches to delete");
   const result = markPrMerged(repo, mergedBranches(repo, into));
@@ -2047,7 +2056,7 @@ function deleteMerged(repo, into, names) {
   for (const name of selected) {
     const row = rows.get(name);
     const cleanup = gitRun(repo, ["config", "--remove-section", `branch.${name}`]);
-    if (cleanup.code !== 0 && cleanup.code !== 5) {
+    if (!noSectionLeft(cleanup.code, cleanup.stderr)) {
       cleanupErrors.push({ branch: name, error: cleanup.stderr.trim() || `exit ${cleanup.code}` });
     }
     deleted.push({

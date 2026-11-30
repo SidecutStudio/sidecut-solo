@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.45.4] - 2026-11-30
+
+### Fixed
+
+- `solo delete-merged` no longer lists "no such section" under `cleanup_errors` for a deleted branch that had no Git config of its own. Newer Git exits 128 there instead of 5, so every successful deletion looked like a failed cleanup.
+- `solo merged` and `delete-merged` now say when Git couldn't write its temporary objects, as in a sandbox that refuses them, instead of blaming the Git version. A Git without `merge-tree --write-tree` is told it needs 2.38 or newer.
+
 ## [0.45.3] - 2026-11-30
 
 ### Changed
