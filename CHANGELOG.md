@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.45.3] - 2026-11-30
+
+### Changed
+
+- Moved to Agentskills 2.21.0.
+
+### Fixed
+
+- Skill descriptions now name the jobs their skills handle: `solo-configure-project` says it sets up Solo, `solo-plan-change` that it resumes a plan, and `solo-build-change` that it builds from a mockup. `solo-build-change`, `solo-diagnose-problem` and `solo-configure-project` name the skill to use for what they exclude.
+- `solo-deliver-change` now says to push only with `solo push` and merge only with `solo merge` or `solo automerge`, never `git push`, `gh pr merge`, a GitHub API call or the web merge button, and `solo-build-change` says to push with `solo push`. Until now only the merge-guard hook stopped a raw merge, and hooks don't run where an agent loads just the skills.
+
 ## [0.45.2] - 2026-11-30
 
 ### Fixed

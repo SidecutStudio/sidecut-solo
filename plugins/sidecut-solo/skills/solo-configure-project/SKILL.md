@@ -1,6 +1,6 @@
 ---
 name: solo-configure-project
-description: "Maintains Solo settings and repository instruction wiring. Use when configuring checks, merge policy, worktrees or project agent profiles. Not for product code, dependency installation or CI edits."
+description: "Maintains Solo settings and repository instruction wiring. Use when setting up Solo or configuring checks, merge policy, worktrees or project agent profiles. Not for product code, dependency installation or CI edits (use solo-build-change)."
 argument-hint: "[setting to change]"
 allowed-tools:
   - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" config *)

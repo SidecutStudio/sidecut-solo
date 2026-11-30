@@ -1,6 +1,6 @@
 ---
 name: solo-build-change
-description: "Implements a requested change and checks its behavior. Use when a feature, bug fix or small edit is clear. Not for diagnosing an unknown cause or merging work."
+description: "Implements a requested change and checks its behavior. Use when a feature, bug fix or small edit is clear, or built from a mockup. Not for diagnosing an unknown cause (use solo-diagnose-problem) or merging work (use solo-deliver-change)."
 argument-hint: "[change to make]"
 allowed-tools:
   - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" config *)
@@ -102,6 +102,8 @@ Rerun the focused checks after simplifying. If a removal changes behavior, it wa
 ## Rules
 
 Resolve the plugin root and run `solo COMMAND` via `server/data/helper-launcher.md` from the loaded plugin root.
+
+Push the task branch with `solo push`, not `git push`, so the remote tip is confirmed.
 
 Change protected generated files through their source and documented generator. Include generated output with the source change.
 
