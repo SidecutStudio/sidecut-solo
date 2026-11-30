@@ -1,6 +1,6 @@
 ---
 name: solo-diagnose-problem
-description: "Investigates a failure or performance problem using evidence. Use when the cause is unknown or an error needs explanation. Not for edits or unfinished-work status."
+description: "Investigates a failure or performance problem using evidence. Use when the cause is unknown or an error needs explanation. Not for edits (use solo-build-change) or unfinished-work status (use solo-list-work)."
 argument-hint: "[symptom or question]"
 allowed-tools:
   - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" config *)

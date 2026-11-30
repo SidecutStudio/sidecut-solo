@@ -1,6 +1,6 @@
 ---
 name: solo-plan-change
-description: "Turns a settled change into ordered steps with checks. Use when the user requests a plan or authorized work needs sequencing. Not for choosing an approach (use solo-choose-approach)."
+description: "Turns a settled change into ordered steps with checks. Use when the user requests a plan, wants to resume one, or authorized work needs sequencing. Not for choosing an approach (use solo-choose-approach)."
 argument-hint: "[change or existing plan]"
 allowed-tools:
   - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" config *)
