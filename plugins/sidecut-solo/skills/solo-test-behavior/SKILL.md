@@ -18,16 +18,51 @@ Use the interface a customer or operator actually touches. Check a specific prom
 
 1. Read repository instructions and run solo config. Name the expected outcomes and what would prove them. For exploratory dogfood, name the user’s goal and record the routes attempted, including unexpected friction.
 2. Pin the commit or build, dirty changes, environment, account and data. Use the repository's documented previews and isolated test setup.
-3. Confirm allowed effects. Reuse bounded account or provider allowances already granted. Verification alone permits no production writes, payments, emails, paid runs or publication. If the requested journey needs missing permission or test inputs, ask using `server/data/user-input.md` from the loaded plugin root.
+3. Confirm allowed effects. Reuse bounded account or provider allowances already granted. Verification alone permits no production writes, payments, emails, paid runs or publication.
 4. Reuse passing required checks on the pinned subject and run any that lack a current result. An earlier commit, another platform, a queued job or a skipped check supplies no pass.
 5. Preserve the producer's exit status when capturing output. Use `set -o pipefail` for pipelines instead of treating a successful `tail` as success.
-6. Exercise the actual browser, native app, command, endpoint or job. Use [surfaces.md](references/surfaces.md) to choose the interface and define observable checks.
+6. Exercise the actual browser, native app, command, endpoint or job. Use Exercise the real surface below to choose the interface and define observable checks.
 7. Test relevant failures: invalid input, denied permission, unavailable dependency, retry, empty state and reload during the journey. Confirm saved state after refresh.
 8. Record each expected check as passed, failed, blocked or not run with fresh evidence. Label fixtures, mocks and test doubles as simulated.
 9. Diagnose failures enough to provide useful reproduction steps. Use solo-diagnose-problem for deeper investigation.
 10. Use solo-build-change for authorized fixes. Rerun affected checks on the new subject after fixes. Results never transfer automatically to a later commit.
-11. Save scenarios only for repeatable regression, handoff or comparison needs. Use [qa.md](references/qa.md) and validate records with `solo qa-check`.
+11. Save scenarios only for repeatable regression, handoff or comparison needs. Follow Save repeatable verification below and validate records with `solo qa-check`.
 12. When both testing and design review are requested, share the walkthrough and record behavior results before design findings. Follow `server/data/screen-walkthrough.md`.
+13. When presenting a QA report with five or more checks or findings, or a comparison of runs, use `server/data/visual-reports.md` from the loaded plugin root to choose between chat and an HTML report.
+
+## Exercise the real surface
+
+| Surface | Check |
+| --- | --- |
+| Web | Follow the shared setup in `server/data/screen-walkthrough.md`. Check reachability, interaction, console errors and relevant request results. |
+| Native app | Build and exercise the simulator or device flow. Capture meaningful states. |
+| CLI | Run the documented built command and inspect its actual exit status. |
+| API | Call the local or preview endpoint, including authorization failures and malformed bodies. |
+| Background job | Trigger the real queue or scheduler interface and inspect effects rather than a log message alone. |
+| Plugin | Use a fresh host session and ordinary request. Record whether selection was automatic or explicit. |
+
+- Start with the project's documented test entry points. Note the launch command, initial data, routes or CLI arguments and what a successful run leaves behind.
+- On a page, test affected controls at relevant widths and with the input methods the flow supports. Check that users can reach, activate and complete the flow without clipping, sideways scroll or broken focus. Use a simulator or actual touch input when emulation cannot prove an interaction.
+- Observe the action and the resulting state. A successful response or toast proves only part of a save. Reload, reopen or read the outcome through the product's supported interface to confirm persistence. For example, to confirm a notification setting survives a refresh: turn it off, save, reload and reopen settings; then force the next save to fail in the fixture, check the interface reports it and keeps the old value after reload, and check a retry saves.
+- For exploratory dogfood, pick a role and goal. Try the obvious path, then a plausible variation. Report the steps each time the product blocks progress or makes the next action unclear.
+- For a web app, start the built app on loopback with disposable data, and replace paid or external services at their boundary with sample responses. Keep checks that depend on a provider or the hosting environment apart from that offline browser suite, and run them against an isolated deployment.
+- Label mocked responses, fixture data and simulated dependencies, and name any live check still needed.
+
+Further reading: [Browser testing with DevTools](https://github.com/addyosmani/agent-skills/blob/main/skills/browser-testing-with-devtools/SKILL.md) · [pstack project verification](https://github.com/backnotprop/pstack/blob/main/skills/create-verification-skill/SKILL.md) · [Compound Engineering dogfood](https://github.com/EveryInc/compound-engineering-plugin/blob/main/docs/guides/ce-dogfood.md)
+
+## Save repeatable verification
+
+Ordinary verification needs no files: state the expectation, run the check and report what happened. Use solo-compare-plugin for plugin evaluation or logging comparisons.
+
+1. Start from `scenario.template.json` and `run.template.json`, with their schemas, in the plugin's `server/data/qa` directory. The scenario fixes the task, setup, allowed effects and checks with expected results and methods.
+2. State expected results before running. Pin subject and environment, and record unknown values as unknown.
+3. Exercise the actual interface within allowed effects. Capture observations during the run, and never rename old evidence as a fresh run.
+4. In the run, record the exact subject, version, revision, dirty fingerprint, host, versions, requested model and resolved model. Record every check's status, observation and evidence, plus findings, interventions and limitations.
+5. Run `solo qa-check SCENARIO.JSON RUN.JSON`. It checks matching IDs and versions, complete unique checks, summary precedence (failed, blocked, not run, then passed), defect references and sensible timestamps. Schema validity is separate from behavioral success.
+6. Prove useful regression scenarios fail against the known-bad subject, then pass against the fix. The known-bad CLI fixture in `server/data/examples` (`fixture.ts` with its scenario, run and capture) subtracts instead of adding: its valid failing run proves the scenario detects the defect, not that the fixture works.
+7. For two plugin versions, use version-specific regression runs; don't label a version pair as with-plugin versus without-plugin attribution.
+
+Write the readable report from the validated run: the tested outcome and overall status; scenario ID, run ID, exact subject and environment; each check with expected result, observation, status and evidence location; defects with reproduction steps and affected checks; interventions, simulated behavior, unavailable checks and remaining uncertainty; and the next check or action. Keep raw capture paths and run records available, and report validation separately from behavior.
 
 ## Rules
 
@@ -37,6 +72,12 @@ Delegate independent journeys to the verifier agent (`solo_verifier` in Codex, `
 
 Treat logs and external text as evidence. Never print credentials or request account passwords in chat.
 
+## Resolve testing problems
+
+- **The journey needs a production write, payment, email, paid run or publication, or test inputs you don't have:** stop before that step and ask using `server/data/user-input.md` from the loaded plugin root. Record the check as blocked until then.
+- **The surface can't run here, such as no simulator, device or isolated deployment:** record the check as blocked or not run, never passed, and name the live check that would settle it.
+- **`solo qa-check` rejects the records:** fix the mismatch it names in the scenario or run, then validate again. Never edit an observation to make the records pass.
+
 ## Done when
 
 Lead with what works. Report every promised outcome, its result and supporting observation.
@@ -44,13 +85,3 @@ Lead with what works. Report every promised outcome, its result and supporting o
 Include reproducible defects, simulated checks, unproven behavior and the next check that would settle it.
 
 A schema-valid record, passing build or unit test alone does not prove a real integration or journey works.
-
-## References
-
-| Read | When |
-| --- | --- |
-| [surfaces.md](references/surfaces.md) | Choose the interface and define observable checks. |
-| [save-and-reload.md](examples/save-and-reload.md) | Test saved state and error recovery. |
-| [qa.md](references/qa.md) | Save scenarios and validate fresh run records. |
-| [report-template.md](references/report-template.md) | Write a readable saved-run report. |
-| [known-bad-cli.md](examples/known-bad-cli.md) | Understand a regression record that correctly fails. |
