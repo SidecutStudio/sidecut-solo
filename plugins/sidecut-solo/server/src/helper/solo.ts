@@ -1,11 +1,9 @@
 // Sidecut Solo helpers: settings, Git state, task records, bounded commands, CI checks, merging
 // and cleanup. Every command prints JSON (or text for `report` and `qa`). No autonomous scheduler.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 // The working directory identifies the caller's project; installed assets resolve from import.meta.
 import { cwd } from 'node:process';
-import { dashboardPage } from './dashboard/page.ts';
-import { summarize } from './dashboard/summary.ts';
 import { codexAgents } from './lib/agents.ts';
 import { HOST_SCOPES, PUBLICATION_EFFECTS, resolveAuthorization } from './lib/authorization.ts';
 import { DEFAULTS, load, MERGE_METHODS } from './lib/config.ts';
@@ -38,16 +36,6 @@ import {
 } from './lib/reviews.ts';
 import { defaultTask, Store, type Task } from './lib/state.ts';
 import { userFacing } from './lib/surface.ts';
-import {
-  logRefusal,
-  readJsonl,
-  readRefusals,
-  readSkillRuns,
-  shareLine,
-  soloReport,
-  type UsageRecord,
-  usageFile,
-} from './lib/usage.ts';
 
 type Option = {
   kind: 'string' | 'flag' | 'list';
@@ -230,21 +218,6 @@ const COMMANDS: Record<string, Spec> = {
   'qa-compare': {
     help: 'Compare with/without-plugin runs',
     positionals: ['scenario', 'with', 'without'],
-  },
-  usage: {
-    help: "Solo's skills from Claude Code's usage export or the skill hook log, plus the helper's own refusals",
-    options: {
-      days: { kind: 'string', about: 'how far back to look (default 7)' },
-      share: {
-        kind: 'flag',
-        about: 'print only one line of skill run counts to paste somewhere yourself; sends nothing',
-      },
-      html: {
-        kind: 'string',
-        about: 'also save the usage dashboard as a self-contained HTML file',
-      },
-      json: { kind: 'flag', about: 'print the report and the dashboard summary as JSON instead' },
-    },
   },
   'codex-agents': {
     help: "Show or install Solo's agent profiles in this project's .codex/agents/",
@@ -469,20 +442,6 @@ function brief(repo: string, settings: ReturnType<typeof load>['config']): strin
   ].join(' ');
 }
 
-const VERSION = (() => {
-  try {
-    return (
-      (
-        json(join(pluginRoot, '.codex-plugin', 'plugin.json')) as {
-          version?: string;
-        }
-      ).version ?? '?'
-    );
-  } catch {
-    return '?';
-  }
-})();
-
 async function main(argv: string[]): Promise<number> {
   const leading: Globals = {};
   while (argv[0] === '--repo' || argv[0] === '--task') {
@@ -612,39 +571,6 @@ async function main(argv: string[]): Promise<number> {
       return qaCommand(command, [positional(0), positional(1)]);
     case 'qa-compare':
       return qaCommand(command, [positional(0), positional(1), positional(2)]);
-    case 'usage': {
-      const days = Number((args.days as string) ?? 7);
-      if (!(days > 0)) throw new WorkflowError('--days must be a positive number');
-      const records = readJsonl<UsageRecord>(usageFile());
-      const refusals = readRefusals();
-      const runs = readSkillRuns();
-      const since = new Date(Date.now() - days * 86_400_000);
-      if (args.share) {
-        if (args.json || args.html !== undefined)
-          throw new WorkflowError('usage: give --share alone, without --json or --html');
-        console.log(shareLine(records, runs, since, days, VERSION));
-        return 0;
-      }
-      if (args.json) {
-        if (args.html !== undefined)
-          throw new WorkflowError('usage: give --json or --html, not both');
-        const output = {
-          report: soloReport(records, refusals, since, new Date(), runs),
-          summary: summarize(records, refusals, since, new Date(), runs),
-        };
-        console.log(JSON.stringify(output));
-        return 0;
-      }
-      console.log(soloReport(records, refusals, since, new Date(), runs));
-      if (typeof args.html === 'string') {
-        writeFileSync(
-          args.html,
-          dashboardPage(summarize(records, refusals, since, new Date(), runs)),
-        );
-        console.log(`\nDashboard saved to ${args.html}`);
-      }
-      return 0;
-    }
     case 'codex-agents':
       result = codexAgents(repo, Boolean(args.install));
       break;
@@ -786,7 +712,6 @@ if (import.meta.main) {
     while (/^--(repo|task)(=|$)/.test(argv[at] ?? ''))
       at += (argv[at] as string).includes('=') ? 1 : 2;
     const name = argv[at] ?? '';
-    logRefusal(COMMANDS[name] ? name : '?', message, VERSION);
     console.error(`Blocked: ${message}`);
     if (name === 'merge')
       console.error(

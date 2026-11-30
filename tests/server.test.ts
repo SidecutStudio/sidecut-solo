@@ -43,14 +43,11 @@ beforeAll(async () => {
   writeFileSync(join(repo, 'solo-workflow.toml'), 'base_branch = "main"\n');
   git('add', '.');
   git('commit', '-qm', 'start');
-  writeFileSync(join(home, 'usage.jsonl'), '');
   proc = spawn(process.execPath, [BUNDLE], {
     cwd: home,
     stdio: 'pipe',
     env: {
       ...process.env,
-      CLAUDE_USAGE_FILE: join(home, 'usage.jsonl'),
-      SOLO_HELPER_LOG: join(home, 'helper.jsonl'),
     },
   });
   (async () => {
@@ -85,12 +82,10 @@ test('every tool is read-only and says so', async () => {
     name: string;
     annotations: Record<string, boolean>;
     outputSchema?: object;
-    _meta?: { ui?: { resourceUri?: string } };
   }[];
   expect(tools.map((t) => t.name).sort()).toEqual([
     'get_pr_checks',
     'get_settings',
-    'get_usage',
     'get_user_facing_changes',
     'get_work_state',
     'list_merged_branches',
@@ -101,9 +96,6 @@ test('every tool is read-only and says so', async () => {
     expect(typeof tool.annotations.openWorldHint).toBe('boolean');
     expect(tool.outputSchema).toBeDefined();
   }
-  expect(tools.find((t) => t.name === 'get_usage')?._meta?.ui?.resourceUri).toBe(
-    'ui://solo/usage.html',
-  );
 });
 
 test('get_work_state reads the project, not the server folder', async () => {
@@ -151,17 +143,6 @@ test('a helper refusal comes back as one sentence', async () => {
   const out = await call('list_merged_branches', { repo, into: 'no-such-branch' });
   expect(out.isError).toBe(true);
   expect(out.content[0]?.text).not.toContain('Blocked:');
-});
-
-test('get_usage returns a report and a summary the dashboard can draw', async () => {
-  const out = await call('get_usage', { days: 7 });
-  expect(out.isError).toBeFalsy();
-  expect(typeof out.structuredContent?.report).toBe('string');
-  expect(out.structuredContent?.summary).toHaveProperty('totals');
-  const { result } = await request('resources/read', { uri: 'ui://solo/usage.html' });
-  const [view] = (result?.contents ?? []) as { mimeType: string; text: string }[];
-  expect(view?.mimeType).toBe('text/html;profile=mcp-app');
-  expect(view?.text).toContain('function render(S)');
 });
 
 test('started in its own folder, as Codex does, it asks for the project instead of guessing', async () => {

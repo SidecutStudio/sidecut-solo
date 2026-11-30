@@ -68,7 +68,6 @@ The `solo` skill routes each request to the right step, or you can name one:
 | `solo-research-topic` | Finds outside facts with current sources. |
 | `solo-review-code` | Reviews code for defects and delivery risks. |
 | `solo-review-design` | Reviews rendered screens for concrete design improvements. |
-| `solo-show-usage` | Shows which skills, tools and agents ran, what they cost and whether usage is still being recorded. |
 | `solo-test-behavior` | Tests what a product does through its real interface. |
 | `solo-write-copy` | Writes words people read so they're specific, sound like their author and carry no AI-writing tells. |
 
@@ -102,50 +101,18 @@ For writing, set `voice_guide` to a path or keep a `VOICE.md` at the repo root. 
 Solo is mostly instructions. The parts that execute are:
 
 - **The helper**, `server/data/helper/solo`: a small shell launcher that runs the bundled Node.js file (`solo.mjs`) with no dependencies to install. It reads Git and GitHub with your existing sign-in and does the pushes, merges and deletions the skills ask for, after its own checks.
-- **A read-only MCP server** with views of settings, work state, PR checks, merged branches, user-facing changes and usage.
+- **A read-only MCP server** with views of settings, work state, PR checks, merged branches and user-facing changes.
 - **Hooks.** In projects with Solo settings, a merge guard sends every merge through the helper, and a turn guard keeps the session going until a PR it handed to automerge has merged, reading GitHub so a handoff made by hand is caught too. They guard against mistakes and aren't a security boundary. Another writes the skill log below.
 
 Codex runs hooks only after you trust them.
 
-Nothing is sent anywhere. These records stay in files on your machine:
+Nothing is sent anywhere. This record stays in a file on your machine:
 
 | Record | File | Holds | Turn off |
 | --- | --- | --- | --- |
 | Skill log, on by default | `~/.sidecut/skill-log.jsonl` | Time, plugin, skill and host for each Solo skill run | `SIDECUT_SKILL_LOG=0` or `DO_NOT_TRACK=1`; off in CI |
-| Helper refusals | `~/.local/state/solo-workflow/helper.jsonl` | Time, Solo version, command name and a short reason with arguments, names and paths removed | `SOLO_HELPER_LOG=off`, or set it to another path |
-| Usage receiver, off unless you start it | `~/.local/state/claude-usage/usage.jsonl` | Allowlisted Claude Code and Codex telemetry fields | Don't run it |
 
-`tests/skill-log.test.ts` fails if the skill log ever stores an argument, output or path. Ask "show my Solo usage" and the `solo-show-usage` skill summarizes these files. Its helper command, `sh <plugin folder>/server/data/helper/solo usage --share`, prints one line of version and run counts for you to paste wherever you like.
-
-The optional receiver adds a local dashboard of what ran and what it cost. Run it from a checkout of this repo:
-
-```bash
-node scripts/usage.ts serve
-```
-
-Then point Claude Code's telemetry at it in your own `~/.claude/settings.json` and start a new session:
-
-```json
-{
-  "env": {
-    "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
-    "OTEL_METRICS_EXPORTER": "otlp",
-    "OTEL_LOGS_EXPORTER": "otlp",
-    "OTEL_EXPORTER_OTLP_PROTOCOL": "http/json",
-    "OTEL_EXPORTER_OTLP_ENDPOINT": "http://127.0.0.1:4318",
-    "OTEL_LOG_TOOL_DETAILS": "1"
-  }
-}
-```
-
-For Codex, add this to your own `~/.codex/config.toml`:
-
-```toml
-[otel]
-exporter = { otlp-http = { endpoint = "http://127.0.0.1:4318/v1/logs", protocol = "json" } }
-```
-
-The dashboard is at `http://127.0.0.1:4318/`. The receiver keeps event names, session IDs, the repository's name, skill, plugin, marketplace, tool, MCP server and agent names and versions, models, effort, durations, outcomes and error types, token counts and Claude Code's cost. It drops prompts, commands, tool inputs and outputs, emails and account IDs on arrival, before anything is written. `CLAUDE_USAGE_PORT` changes its port from `4318`. Codex reports tokens but no cost, so cost covers Claude Code only. If the receiver isn't running, sessions carry on without recording.
+`tests/skill-log.test.ts` fails if the skill log ever stores an argument, output or path. To see which skills ran, install [Sidecut Agentskills](https://github.com/SidecutStudio/sidecut-agentskills) and ask "show my skill usage": its `agentskills-show-usage` skill reads this log for every Sidecut plugin.
 
 ## Develop
 

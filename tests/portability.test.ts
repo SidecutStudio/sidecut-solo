@@ -38,10 +38,8 @@ const SCANNED = [
 /** Built from sources this test reads, third-party notices, history and binary files. */
 const SKIPPED = [
   `${plugin}/server/index.mjs`,
-  `${plugin}/server/usage.html`,
   `${plugin}/server/data/helper/solo.mjs`,
   `${plugin}/server/THIRD_PARTY_LICENSES.txt`,
-  `${plugin}/server/THIRD_PARTY_VIEW_LICENSES.txt`,
   `${plugin}/codex/agents/`,
   'tests/portability.test.ts',
 ];

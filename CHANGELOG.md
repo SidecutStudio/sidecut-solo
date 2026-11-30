@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.45.0] - 2026-11-30
+
+### Removed
+
+- `solo-show-usage`, the `solo usage` helper command, the `get_usage` MCP tool, the usage dashboard and the optional usage receiver (`scripts/usage.ts`). To see which skills ran, use Sidecut Agentskills' `agentskills-show-usage`, which reads the same skill log for every Sidecut plugin. Solo's own report of helper refusals, costs and tokens is gone, and the helper no longer writes refusals to `helper.jsonl`.
+- `solo retired-names` now points a project that still names `solo-show-usage` to `agentskills-show-usage`.
+
 ## [0.44.0] - 2026-11-30
 
 ### Changed

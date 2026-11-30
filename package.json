@@ -8,14 +8,13 @@
     "test": "vitest run",
     "types": "tsc --noEmit",
     "package": "node scripts/package.ts",
-    "check": "biome check . && tsc --noEmit && npm run style && npm test && knip && node scripts/package.ts --verify && node scripts/codex-agents.ts --check && node scripts/build-server.ts --check && node scripts/dashboard.ts --check && node scripts/build-helper.ts --check && sidecut-version --check",
-    "build": "node scripts/build-server.ts && node scripts/dashboard.ts && node scripts/codex-agents.ts && node scripts/build-helper.ts",
+    "check": "biome check . && tsc --noEmit && npm run style && npm test && knip && node scripts/package.ts --verify && node scripts/codex-agents.ts --check && node scripts/build-server.ts --check && node scripts/build-helper.ts --check && sidecut-version --check",
+    "build": "node scripts/build-server.ts && node scripts/codex-agents.ts && node scripts/build-helper.ts",
     "style": "sidecut-check",
     "eval": "node scripts/eval.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
-    "@modelcontextprotocol/ext-apps": "2.0.4",
     "@modelcontextprotocol/server": "2.4.0",
     "@types/node": "26.6.11",
     "esbuild": "0.28.2",
@@ -28,7 +27,7 @@
     "yaml": "2.9.1",
     "zod": "4.6.7"
   },
-  "version": "0.44.0",
+  "version": "0.45.0",
   "sidecut": {
     "keep": {
       "knip.json": "Knip's settings for the unused-code step in npm run check.",

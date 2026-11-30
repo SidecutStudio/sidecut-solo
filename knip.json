@@ -5,7 +5,6 @@
     "scripts/*.ts",
     "tests/**/*.test.ts",
     "plugins/sidecut-solo/server/src/index.ts",
-    "plugins/sidecut-solo/server/src/usage-view.ts",
     "plugins/sidecut-solo/server/data/examples/*.ts"
   ],
   "project": ["plugins/**/*.{ts,js}", "scripts/**/*.ts", "tests/**/*.ts"],

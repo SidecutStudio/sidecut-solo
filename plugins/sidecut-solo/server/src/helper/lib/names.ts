@@ -6,7 +6,60 @@ import { basename, join } from 'node:path';
 import { repoRoot } from './config.ts';
 import { git } from './git.ts';
 import { pluginRoot } from './paths.ts';
-import { SOLO_SKILL_ALIASES } from './usage.ts';
+
+/** Current Solo skills, for the `solo-workflow-*` names they replaced. */
+const SOLO_SKILLS = [
+  'solo',
+  'solo-choose-approach',
+  'solo-research-topic',
+  'solo-plan-change',
+  'solo-build-change',
+  'solo-diagnose-problem',
+  'solo-list-work',
+  'solo-review-code',
+  'solo-review-design',
+  'solo-test-behavior',
+  'solo-deliver-change',
+  'solo-configure-project',
+  'solo-maintain-context',
+  'solo-prevent-mistake',
+  'solo-compare-plugin',
+  'solo-write-copy',
+];
+
+/** Old skill names and what to use now. */
+const SOLO_SKILL_ALIASES = new Map([
+  ['solo-review-change', 'solo-review-code'],
+  ['solo-workflow-review-change', 'solo-review-code'],
+  ['solo-verify-change', 'solo-test-behavior'],
+  ['solo-workflow-verify-change', 'solo-test-behavior'],
+  ['solo-finish-change', 'solo-deliver-change'],
+  ['solo-workflow-finish-change', 'solo-deliver-change'],
+  ['solo-workflow', 'solo'],
+  ...SOLO_SKILLS.filter((name) => name !== 'solo').map((name): [string, string] => [
+    name.replace(/^solo-/, 'solo-workflow-'),
+    name,
+  ]),
+  ['solo-decide', 'solo-choose-approach'],
+  ['solo-research', 'solo-research-topic'],
+  ['solo-plan', 'solo-plan-change'],
+  ['solo-build', 'solo-build-change'],
+  ['solo-troubleshoot', 'solo-diagnose-problem'],
+  ['solo-status', 'solo-list-work'],
+  ['solo-review', 'solo-review-code'],
+  ['solo-design-review', 'solo-review-design'],
+  ['solo-verify', 'solo-test-behavior'],
+  ['solo-finish', 'solo-deliver-change'],
+  ['solo-setup', 'solo-configure-project'],
+  ['solo-improve-workflow', 'solo-prevent-mistake'],
+  ['solo-workflow-improve-workflow', 'solo-prevent-mistake'],
+  ['solo-check-status', 'solo-list-work'],
+  ['solo-workflow-check-status', 'solo-list-work'],
+  ['solo-dogfood', 'solo-compare-plugin'],
+  // Retired in 0.45.0: Sidecut Agentskills reads every plugin's skill log.
+  ['solo-show-usage', 'agentskills-show-usage'],
+  ['solo-workflow-show-usage', 'agentskills-show-usage'],
+]);
 
 /** Earlier skill names with no `solo-` prefix, from before the 0.10 rename. */
 const BARE_SKILLS: Record<string, string> = {

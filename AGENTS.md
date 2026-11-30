@@ -21,7 +21,7 @@ Sidecut Solo is an engineering workflow plugin for AI coding agents. Preserve it
 | `npm run types` | Check TypeScript types. |
 | `npm run package` | Build the local installable archive without publishing. |
 | `npm run check` | Run formatting, types, style, tests, package and generated-output checks. |
-| `npm run build` | Build the MCP server, dashboard, role profiles and helper bundle (`solo.mjs`). |
+| `npm run build` | Build the MCP server, role profiles and helper bundle (`solo.mjs`). |
 | `npm run style` | Check the Sidecut plugin standard. |
 | `npm run eval` | Run behavioural evals with Claude Code (explicit, may use model credits). |
 
@@ -54,18 +54,17 @@ dogfood/            scrubbed example records; the full history is in the private
 - Use Node.js 24 and npm; preserve the pinned tools. Keep `package-lock.json` as the only package lockfile.
 - Keep runtime source under `plugins/sidecut-solo/server/src/`. The installed helper launcher is `server/data/helper/solo` and has no runtime dependencies.
 - Resolve installed files from the loaded plugin root. Keep MCP operations read-only, with fixed argument arrays and existing tool outputs.
-- When renaming a skill, add the old name to `SOLO_SKILL_ALIASES` in `server/src/helper/lib/usage.ts`; when renaming the plugin, its repository or the helper path, add the old one to `server/src/helper/lib/names.ts`. `solo retired-names` then reports them in every project.
+- When renaming a skill, or retiring a skill, add the old name and what to use now to `SOLO_SKILL_ALIASES`, and when renaming the plugin, its repository or the helper path, add the old one; all of these are in `server/src/helper/lib/names.ts`. `solo retired-names` then reports them in every project.
 - Keep skill procedures in their owning folders. Name other skills instead of linking across their supporting files.
 - Change specialist instructions in `plugins/sidecut-solo/agents/`, then regenerate packaged and project Codex profiles. Never hand-edit protected generated TOML.
-- Rebuild bundles, notices, dashboard output and profiles after changing their sources. Commit generated output with its source change.
+- Rebuild bundles, notices and profiles after changing their sources. Commit generated output with its source change.
 - Follow [RELEASING.md](RELEASING.md) for versioning, artifacts and the marketplace handoff. Keep the copied README and LICENSE aligned for installed-content changes.
 - Preserve all required checks in `solo-workflow.toml`. Every check must pass on the exact reviewed current PR head before merging.
 - Use solo-deliver-change for delivery. Missing, skipped, cancelled, queued or failed checks never count as success.
 - Preserve unrelated work, unique commits and files. Remove only task-created resources whose content is proven preserved.
 - Reuse current-task permission. After `check` and `secrets` pass on main, Release publishes the manifest version if it has no release yet, so a merge of a version bump has publication effect `automatic`. You give standing permission for that release with merge permission here: pass `--publication-authorized`.
 - Confirm requested merges, tags, releases, archives, checksums, deployments and installed updates separately before claiming completion.
-- Keep usage logging, the local dashboard and helper refusal reporting available.
-- Never store prompts, commands, secret values or account credentials in usage logs. Check the receiver's allowlist before changing recorded fields.
+- Keep `hooks/post-tool-use-skill-log.mjs` identical to the Agentskills template; `agentskills-show-usage` reads its log. Solo keeps no usage report of its own.
 - Historical dogfood and session records live in the private sidecut-evals repo (`records/`); keep them unchanged there. `evals/` is generated from the same repo: edit the cases there and sync, and `evals-source.json` makes `npm run check` fail on an edit here. `dogfood/` here holds only scrubbed examples with placeholder names. Save new records there only when requested, and distinguish observations from attribution.
 - Keep personal overrides in ignored `solo-workflow.local.toml`. Never write global host configuration through project setup.
 - Use Sidecut Studio attribution and `https://sidecut.dev`. After publication, reconcile the shared marketplace bundle as described in `RELEASING.md`.

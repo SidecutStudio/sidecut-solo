@@ -45,7 +45,6 @@ Run the launcher's `--help` and each command's `--help` for exact options. Host 
 | `codex-agents` | Inspect or install project agent profiles |
 | `docs-check` | Find doc paths, links, anchors, scripts and Solo names that no longer match the repository |
 | `retired-names` | Find instructions, marketplace files and hooks that still name a retired Solo plugin, repository, helper or skill |
-| `usage` | Inspect available skill usage evidence and helper refusals |
 
 If the helper cannot run, report helper blocked. Read settings and Git directly for diagnosis, but do not perform automatic merge or cleanup without the helper.
 
