@@ -824,7 +824,7 @@ describe('named skills', () => {
       '/sidecut-solo:solo-compare-plugin',
       '```',
       'Path skills/sidecut-solo:solo-diagnose-problem/SKILL.md',
-      'Double ``/sidecut-solo:solo-show-usage`` code, and a longer close:',
+      'Double ``/sidecut-solo:solo-maintain-context`` code, and a longer close:',
       '```',
       '/sidecut-solo:solo-list-work',
       '````',

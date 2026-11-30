@@ -1,8 +1,5 @@
-import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { expect, test } from 'vitest';
-import { runCommand } from '../process.ts';
-import { cli, makeRepo, scratch } from './fixture.ts';
+import { cli, makeRepo } from './fixture.ts';
 
 test('each command has --help listing its options, and unknown options point to it', () => {
   const { repo } = makeRepo();
@@ -37,41 +34,4 @@ test('each command has --help listing its options, and unknown options point to 
   const bad = cli(['--repo', repo, 'merge', '1', '--head', 'x']);
   expect(bad.code).toBe(2);
   expect(bad.stderr).toContain('unknown option --head; `merge --help` lists its options');
-});
-
-test('refusals go to the local helper log without paths or values, and usage groups them', () => {
-  const { repo } = makeRepo();
-  const log = join(scratch(), 'helper.jsonl');
-  const env = {
-    ...process.env,
-    SOLO_HELPER_LOG: log,
-    CLAUDE_USAGE_FILE: join(scratch(), 'none.jsonl'),
-  };
-  const run = (args: string[]) =>
-    runCommand(
-      [
-        process.execPath,
-        join(import.meta.dirname, '../../plugins/sidecut-solo/server/data/helper/solo.mjs'),
-        ...args,
-      ],
-      {
-        env,
-      },
-    );
-  run(['--repo', repo, '--task', 'secret-name', 'resume']);
-  run(['--repo', repo, 'merge', '1', '--head', 'abc1234def']);
-  run(['--repo', repo, 'merge', '2', '--head', 'abc1234def']);
-  const rows = readFileSync(log, 'utf8')
-    .trim()
-    .split('\n')
-    .map((line) => JSON.parse(line));
-  expect(rows.map((r) => r.command)).toEqual(['resume', 'merge', 'merge']);
-  const text = JSON.stringify(rows);
-  for (const leaked of [repo, 'secret-name', 'abc1234def']) expect(text).not.toContain(leaked);
-  const out = run(['usage']).stdout.toString();
-  expect(out).toContain('No Claude Code or Codex usage export');
-  expect(out).toContain('Helper refusals (3');
-  expect(out).toContain('2  merge: merge: unknown option --head');
-  writeFileSync(log, '');
-  expect(run(['usage', '--days', '1']).stdout.toString()).toContain('none recorded');
 });

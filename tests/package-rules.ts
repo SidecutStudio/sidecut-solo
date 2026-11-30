@@ -56,8 +56,8 @@ const MCP_TOOL: Record<string, string> = {
 };
 const mcpTool = (tool: string) => `mcp__plugin_sidecut-solo_solo__${tool}`;
 // Every Solo MCP tool is read-only, so a skill that names one in backticks pre-approves it too, as
-// sidecut-check's SKILL_ALLOWED_MCP_MISSING requires. get_usage has no helper command of its own.
-const NAMED_TOOLS = [...Object.values(MCP_TOOL), 'get_usage'];
+// sidecut-check's SKILL_ALLOWED_MCP_MISSING requires.
+const NAMED_TOOLS = Object.values(MCP_TOOL);
 const BRAND = /^#[0-9A-F]{6}$/;
 
 function frontmatter(text: string): Record<string, unknown> | null {

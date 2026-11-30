@@ -1,917 +1,18 @@
 import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
 
 // plugins/sidecut-solo/server/src/helper/solo.ts
-import { readFileSync as readFileSync12, writeFileSync as writeFileSync3 } from "node:fs";
-import { join as join14 } from "node:path";
+import { readFileSync as readFileSync11 } from "node:fs";
+import { join as join13 } from "node:path";
 import { cwd } from "node:process";
 
-// plugins/sidecut-solo/server/src/helper/dashboard/page.ts
-var CSS = `
-/* Zinc greys, an indigo accent, 6px cards with a small shadow, 12px semibold uppercase labels. */
-:root {
-  --bg: oklch(98.5% 0 0); --card: #fff; --text: oklch(21% .006 285.885);
-  --muted: oklch(55.2% .016 285.938); --faint: oklch(70.5% .015 286.067);
-  --line: oklch(92% .004 286.32); --grid: oklch(96.7% .001 286.375);
-  --accent: oklch(51.1% .262 276.966); --hover: oklch(96.7% .001 286.375);
-  --bar-a: oklch(96.2% .018 272.314); --bar-b: oklch(98% .016 73.684);
-  --good: oklch(69.6% .17 162.48); --bad: oklch(57.7% .245 27.325);
-  --radius: .375rem; --shadow: 0 1px 3px 0 rgba(0, 0, 0, .1), 0 1px 2px -1px rgba(0, 0, 0, .1);
-  --font: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
-  color-scheme: light;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: oklch(14.1% .005 285.823); --card: oklch(21% .006 285.885);
-    --text: oklch(96.7% .001 286.375); --muted: oklch(70.5% .015 286.067);
-    --faint: oklch(55.2% .016 285.938); --line: oklch(27.4% .006 286.033);
-    --grid: oklch(25% .006 286.033); --accent: oklch(67.3% .182 276.935);
-    --hover: oklch(27.4% .006 286.033); --bar-a: oklch(51.1% .262 276.966 / .22);
-    --bar-b: oklch(64.6% .222 41.116 / .16); --shadow: 0 0 0 1px oklch(27.4% .006 286.033);
-    color-scheme: dark;
-  }
-}
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 var(--font);
-  -webkit-font-smoothing: antialiased; }
-.wrap { max-width: 1120px; margin: 0 auto; padding: 32px 24px 64px; }
-header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
-.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; }
-.mark { width: 22px; height: 22px; border-radius: 6px; background: var(--accent);
-  display: grid; place-items: center; color: #fff; font-size: 13px; font-weight: 800; }
-.live { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; }
-.live i { width: 8px; height: 8px; border-radius: 50%; background: var(--good); }
-.range { margin-left: auto; display: flex; gap: 4px; background: var(--card); padding: 3px;
-  border-radius: var(--radius); box-shadow: var(--shadow); }
-.range a, .range span { padding: 5px 11px; border-radius: 6px; color: var(--muted);
-  text-decoration: none; font-size: 13.5px; font-weight: 500; }
-.range a:hover { background: var(--hover); color: var(--text); }
-.range .on { background: var(--accent); color: #fff; }
-.card { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); }
-.kpis { display: grid; grid-template-columns: repeat(6, 1fr); padding: 8px; gap: 0; }
-.kpi { all: unset; cursor: pointer; padding: 12px 14px; border-radius: 6px; position: relative; }
-.kpi + .kpi::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px;
-  width: 1px; background: var(--line); }
-.kpi:hover { background: var(--hover); }
-.kpi.on { background: var(--hover); }
-.kpi.on .label { color: var(--accent); }
-.kpi:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.label { font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase;
-  color: var(--text); }
-.big { font-size: 1.5rem; font-weight: 700; letter-spacing: -.01em; margin-top: 4px;
-  font-variant-numeric: tabular-nums; }
-.chart { padding: 8px 20px 12px; position: relative; }
-.chart svg { display: block; width: 100%; height: 300px; overflow: visible; }
-.chart text { fill: var(--faint); font-size: 11px; font-family: var(--font); }
-.tip { position: absolute; pointer-events: none; background: var(--text); color: var(--bg);
-  padding: 7px 10px; border-radius: 6px; font-size: 12.5px; white-space: nowrap;
-  transform: translate(-50%, -110%); opacity: 0; transition: opacity .1s; }
-.tip b { display: block; font-size: 14px; }
-.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 20px; }
-.panel { padding: 20px; min-width: 0; }
-.tabs { display: flex; gap: 18px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
-.tab { all: unset; cursor: pointer; font-size: 12px; font-weight: 600; letter-spacing: .05em;
-  text-transform: uppercase; color: var(--muted); padding: 4px 0 11px; margin-bottom: -1px;
-  border-bottom: 2px solid transparent; }
-.tab:hover { color: var(--text); }
-.tab.on { color: var(--text); border-color: var(--text); }
-.tab:focus-visible { outline: 2px solid var(--accent); }
-.head, .row { display: flex; align-items: center; gap: 12px; font-size: 13px; }
-.head { color: var(--muted); padding: 2px 0 8px; }
-.head span:first-child, .row .name { flex: 1; min-width: 0; }
-.row { position: relative; height: 34px; margin-bottom: 2px; }
-.row .bar { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: var(--bar-a); }
-.panel.b .row .bar { background: var(--bar-b); }
-.row .name { position: relative; padding: 0 8px; white-space: nowrap; overflow: hidden;
-  text-overflow: ellipsis; font-size: 14px; }
-.row .name small { color: var(--muted); margin-left: 8px; font-size: 12px; }
-.row .num { position: relative; font-variant-numeric: tabular-nums; font-size: 14px;
-  min-width: 56px; text-align: right; }
-.row .num.bad { color: var(--bad); }
-.empty { color: var(--muted); font-size: 14px; padding: 24px 8px; }
-.solo { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 20px; }
-.solo div { padding: 16px 20px; }
-.solo div + div { border-left: 1px solid var(--line); }
-.solo p { margin: 6px 0 0; font-size: 14px; }
-footer { color: var(--muted); font-size: 12.5px; margin-top: 24px; line-height: 1.6; }
-@media (max-width: 860px) {
-  .kpis { grid-template-columns: repeat(3, 1fr); }
-  .kpi:nth-child(4)::before { display: none; }
-  .grid2, .solo { grid-template-columns: 1fr; }
-  .solo div + div { border-left: 0; border-top: 1px solid var(--line); }
-}
-@media (max-width: 520px) {
-  .wrap { padding: 20px 16px 48px; }
-  .kpis { grid-template-columns: repeat(2, 1fr); }
-  .kpi::before { display: none; }
-  .range { margin-left: 0; }
-  .chart svg { height: 220px; }
-}
-`;
-var SCRIPT = `
-function render(S) {
-for (const id of ['kpis', 'panel-a', 'panel-b']) document.getElementById(id).replaceChildren();
-const METRICS = [
-  ['sessions', 'Sessions', 'n'], ['cost', 'Est. cost', 'usd'], ['skills', 'Skill runs', 'n'],
-  ['hours', 'Active time', 'h'], ['prs', 'Pull requests', 'n'], ['commits', 'Commits', 'n'],
-];
-const short = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1) + 'k' :
-  n >= 1000 ? n.toLocaleString('en-US') : String(Math.round(n * 10) / 10);
-const fmt = (n, kind) => kind === 'usd' ? '$' + (n >= 1e4 ? short(n) : n >= 1000 ? Math.round(n).toLocaleString('en-US') : n.toFixed(2)) :
-  kind === 'h' ? (n < 10 ? n.toFixed(1) : Math.round(n)) + 'h' : kind === 'min' ? n.toFixed(1) + ' min' : short(n);
-const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text; return e; };
-const NS = 'http://www.w3.org/2000/svg';
-const svgEl = (tag, attrs) => { const e = document.createElementNS(NS, tag);
-  for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
-const dayLabel = (d) => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
-
-let metric = 'cost';
-const kpis = document.getElementById('kpis');
-for (const [key, label, kind] of METRICS) {
-  const b = el('button', 'kpi'); b.dataset.key = key; b.setAttribute('aria-pressed', 'false');
-  b.append(el('div', 'label', label), el('div', 'big', fmt(S.totals[key], kind)));
-  b.onclick = () => { metric = key; draw(); };
-  kpis.append(b);
-}
-
-const svg = document.getElementById('chart');
-const tip = document.getElementById('tip');
-function niceMax(v) { if (v <= 0) return 1; const p = 10 ** Math.floor(Math.log10(v));
-  return [1, 2, 2.5, 5, 10].map((m) => m * p).find((m) => m >= v); }
-function draw() {
-  for (const b of kpis.children) { const on = b.dataset.key === metric;
-    b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
-  const kind = METRICS.find((m) => m[0] === metric)[2];
-  const W = svg.clientWidth || 1000, H = svg.clientHeight || 300, L = 44, R = 8, T = 10, B = 26;
-  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.replaceChildren();
-  const pts = S.days.map((d) => d[metric]);
-  const max = niceMax(Math.max(...pts, 0));
-  const x = (i) => L + (pts.length < 2 ? (W - L - R) / 2 : (i * (W - L - R)) / (pts.length - 1));
-  const y = (v) => T + (H - T - B) * (1 - v / max);
-  for (let g = 0; g <= 4; g++) { const v = (max * g) / 4, yy = y(v);
-    svg.append(svgEl('line', { x1: L, x2: W - R, y1: yy, y2: yy, stroke: 'var(--grid)' }));
-    const t = svgEl('text', { x: L - 8, y: yy + 4, 'text-anchor': 'end' }); t.textContent = (kind === 'usd' ? '$' : '') + short(v) + (kind === 'h' ? 'h' : '');
-    svg.append(t); }
-  const every = Math.max(1, Math.ceil(pts.length / 7));
-  const lastFits = (pts.length - 1) % every === 0 || (pts.length - 1) % every > every / 2;
-  S.days.forEach((d, i) => { if (i % every && !(i === pts.length - 1 && lastFits)) return;
-    const t = svgEl('text', { x: x(i), y: H - 6, 'text-anchor': 'middle' }); t.textContent = dayLabel(d.day); svg.append(t); });
-  const defs = svgEl('defs', {}); const grad = svgEl('linearGradient', { id: 'fill', x1: 0, y1: 0, x2: 0, y2: 1 });
-  grad.append(svgEl('stop', { offset: '0', 'stop-color': 'var(--accent)', 'stop-opacity': '.18' }),
-    svgEl('stop', { offset: '1', 'stop-color': 'var(--accent)', 'stop-opacity': '0' }));
-  defs.append(grad); svg.append(defs);
-  const line = pts.map((v, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1)).join(' ');
-  if (pts.length) {
-    svg.append(svgEl('path', { d: line + ' L' + x(pts.length - 1) + ' ' + y(0) + ' L' + x(0) + ' ' + y(0) + ' Z', fill: 'url(#fill)' }));
-    svg.append(svgEl('path', { d: line, fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2, 'stroke-linejoin': 'round' }));
-  }
-  const guide = svgEl('line', { y1: T, y2: H - B, stroke: 'var(--line)', opacity: 0 });
-  const dot = svgEl('circle', { r: 4, fill: 'var(--accent)', stroke: 'var(--card)', 'stroke-width': 2, opacity: 0 });
-  svg.append(guide, dot);
-  svg.onmousemove = (e) => { const r = svg.getBoundingClientRect(), mx = ((e.clientX - r.left) / r.width) * W;
-    const i = Math.max(0, Math.min(pts.length - 1, Math.round(((mx - L) / (W - L - R)) * (pts.length - 1))));
-    const px = x(i), py = y(pts[i]);
-    guide.setAttribute('x1', px); guide.setAttribute('x2', px); guide.setAttribute('opacity', 1);
-    dot.setAttribute('cx', px); dot.setAttribute('cy', py); dot.setAttribute('opacity', 1);
-    tip.replaceChildren(el('span', '', dayLabel(S.days[i].day)), el('b', '', fmt(pts[i], kind)));
-    tip.style.left = (px / W) * r.width + 20 + 'px'; tip.style.top = (py / H) * r.height + 8 + 'px'; tip.style.opacity = 1; };
-  svg.onmouseleave = () => { tip.style.opacity = 0; guide.setAttribute('opacity', 0); dot.setAttribute('opacity', 0); };
-}
-draw(); onresize = draw;
-
-const PANELS = {
-  a: [['skills', 'Skills', 'Skill', 'Runs', 'n'], ['runtime', 'Run time', 'Skill', 'Median', 'min'],
-      ['costBySkill', 'Cost by skill', 'Active skill', 'Cost', 'usd'], ['hosts', 'Hosts', 'Host', 'Sessions', 'n']],
-  b: [['tools', 'MCP tools', 'Tool', 'Calls', 'n'], ['agents', 'Subagents', 'Agent', 'Runs', 'n'],
-      ['costByModel', 'Models', 'Model', 'Cost', 'usd'], ['tokensByModel', 'Tokens', 'Model', 'Tokens', 'n'],
-      ['refusals', 'Refusals', 'Helper refusal', 'Times', 'n']],
-};
-for (const side of ['a', 'b']) {
-  const root = document.getElementById('panel-' + side), tabs = el('div', 'tabs'), body = el('div');
-  tabs.setAttribute('role', 'tablist'); root.append(tabs, body);
-  const show = (idx) => {
-    const [key, , col, unit, kind] = PANELS[side][idx];
-    [...tabs.children].forEach((t, i) => { t.classList.toggle('on', i === idx); t.setAttribute('aria-selected', String(i === idx)); });
-    const rows = S.lists[key], head = el('div', 'head');
-    const hasFail = key === 'tools';
-    head.append(el('span', '', col)); if (hasFail) head.append(el('span', 'num', 'Failed')); head.append(el('span', 'num', unit));
-    body.replaceChildren(head);
-    if (!rows.length) { body.append(el('div', 'empty', key === 'refusals' ? 'No helper refusals in this range.' : 'Nothing recorded in this range.')); return; }
-    const top = rows[0].value || 1;
-    for (const r of rows.slice(0, 10)) {
-      const row = el('div', 'row'); const bar = el('div', 'bar'); bar.style.width = Math.max(2, (r.value / top) * 75) + '%';
-      const name = el('div', 'name', r.name); if (r.detail) name.append(el('small', '', r.detail)); name.title = r.name + (r.detail ? ' \u2014 ' + r.detail : '');
-      row.append(bar, name);
-      if (hasFail) row.append(el('div', 'num' + (r.failed ? ' bad' : ''), short(r.failed || 0)));
-      row.append(el('div', 'num', fmt(r.value, kind)));
-      body.append(row);
-    }
-    if (rows.length > 10) body.append(el('div', 'head', '+ ' + (rows.length - 10) + ' more'));
-  };
-  PANELS[side].forEach(([, label], i) => { const t = el('button', 'tab', label); t.setAttribute('role', 'tab'); t.onclick = () => show(i); tabs.append(t); });
-  show(0);
-}
-document.getElementById('solo-sessions').textContent = S.solo.sessions;
-document.getElementById('solo-router').textContent = S.solo.routerOnly;
-document.getElementById('solo-never').textContent = S.solo.neverStarted.join(', ') || 'none';
-}
-`;
-var RANGES = [7, 14, 30, 90];
-function shell(range, status, tail2) {
-  return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Solo usage</title><style>${CSS}</style></head>
-<body><div class="wrap">
-<header><div class="brand"><span class="mark" aria-hidden="true">S</span>Solo usage</div>
-<div class="live"><i aria-hidden="true"></i>${status}</div>
-<nav class="range" aria-label="Time range">${range}</nav></header>
-<section class="card"><div class="kpis" id="kpis"></div>
-<div class="chart"><svg id="chart" role="img" aria-label="Daily totals for the selected number"></svg><div class="tip" id="tip"></div></div></section>
-<div class="grid2"><section class="card panel a" id="panel-a"></section><section class="card panel b" id="panel-b"></section></div>
-<section class="card solo" aria-label="Sidecut Solo">
-<div><div class="label">Sessions using Solo</div><div class="big" id="solo-sessions"></div></div>
-<div><div class="label">Only the router started</div><div class="big" id="solo-router"></div></div>
-<div><div class="label">Solo skills never started</div><p id="solo-never"></p></div></section>
-<footer>From Claude Code's and Codex's usage export, the skill hook log and the helper's refusal log on this machine. Cost is Claude Code's own estimate; Codex sends tokens but no cost.
-Run time counts from a skill starting to the next skill or a 30-minute idle gap: agent time, not yours.
-The desktop app reports typed commands as claude-proactive, so \u201Chow a skill started\u201D doesn't separate typed from automatic there. In Codex, explicit means asked for and implicit means picked up by the agent.</footer>
-</div>
-${tail2}</body></html>
-`;
-}
-var span = (iso) => iso.slice(0, 10);
-function dashboardPage(summary2, options = {}) {
-  const range = options.live ? RANGES.map(
-    (d) => d === options.days ? `<span class="on">${d} days</span>` : `<a href="?days=${d}">${d} days</a>`
-  ).join("") : `<span>${span(summary2.since)} to ${span(summary2.until)}</span>`;
-  const json2 = JSON.stringify(summary2).replace(/</g, "\\u003c");
-  return shell(
-    range,
-    options.live ? "Live from your usage export" : "Saved snapshot",
-    `<script type="application/json" id="data">${json2}</script>
-<script>${SCRIPT}
-render(JSON.parse(document.getElementById('data').textContent));</script>`
-  );
-}
-
-// plugins/sidecut-solo/server/src/helper/lib/usage.ts
-import { appendFileSync, existsSync as existsSync2, mkdirSync, readdirSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname as dirname2, join as join2 } from "node:path";
-
-// plugins/sidecut-solo/server/src/helper/lib/paths.ts
-import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
-var root = import.meta.dirname;
-while (!existsSync(join(root, ".codex-plugin", "plugin.json"))) {
-  const parent = dirname(root);
-  if (parent === root) throw new Error("Solo plugin root not found");
-  root = parent;
-}
-var pluginRoot = root;
-
-// plugins/sidecut-solo/server/src/helper/lib/usage.ts
-var hostOf = (r) => r.host ?? "claude-code";
-var isSkillRun = (r) => r.name === "skill_activated" || r.name === "skill_invocation";
-function skillOf(r) {
-  const name = r.attrs["skill.name"] ?? "?";
-  const plugin = r.attrs["skill.plugin_id"]?.split(/[@:]/)[0];
-  return plugin && !name.includes(":") ? `${plugin}:${name}` : name;
-}
-var triggerOf = (r) => r.attrs.invocation_trigger ?? r.attrs["skill.invocation_type"] ?? "unknown";
-function mcpToolOf(r) {
-  if (r.name !== "tool_result") return void 0;
-  if (r.attrs.mcp_server_name) return [r.attrs.mcp_server_name, r.attrs.mcp_tool_name ?? "?"];
-  const server = r.attrs.mcp_server;
-  if (!server) return void 0;
-  const tool = r.attrs.tool_name ?? "?";
-  return [server, tool.startsWith(`mcp__${server}__`) ? tool.slice(server.length + 7) : tool];
-}
-function tokensOf(r) {
-  const model = r.attrs.model ?? "?";
-  if (r.name === "claude_code.token.usage") {
-    const n = r.value ?? 0;
-    const type = r.attrs.type;
-    if (type === "input" || type === "cacheCreation")
-      return { model, input: n, output: 0, cached: 0 };
-    if (type === "output") return { model, input: 0, output: n, cached: 0 };
-    if (type === "cacheRead") return { model, input: n, output: 0, cached: n };
-    return void 0;
-  }
-  if (r.name === "sse_event" && r.attrs["event.kind"] === "response.completed") {
-    const n = (key) => Number(r.attrs[key] ?? 0) || 0;
-    return {
-      model,
-      input: n("input_token_count"),
-      output: n("output_token_count"),
-      cached: n("cached_token_count")
-    };
-  }
-  return void 0;
-}
-function logOnlyRuns(records, runs, since) {
-  const exported = new Set(
-    records.filter((r) => isSkillRun(r) && new Date(r.time) >= since).map(hostOf)
-  );
-  return runs.filter((r) => new Date(r.time) >= since && !exported.has(r.host));
-}
-var HOST_NAMES = {
-  "claude-code": "Claude Code",
-  codex: "Codex",
-  antigravity: "Antigravity"
-};
-var hostName = (host) => HOST_NAMES[host] ?? host;
-var hostCost = (host, cost) => host === "claude-code" || cost > 0 ? `$${cost.toFixed(2)}` : "no cost sent";
-var usageFile = () => process.env.CLAUDE_USAGE_FILE ?? join2(homedir(), ".local/state/claude-usage/usage.jsonl");
-var skillLogFile = () => process.env.SIDECUT_SKILL_LOG_FILE ?? join2(homedir(), ".sidecut", "skill-log.jsonl");
-function readSkillRuns(path = skillLogFile()) {
-  return readJsonl(path).flatMap((row) => {
-    if (typeof row?.skill !== "string" || typeof row.time !== "string") return [];
-    const skill = canonicalSoloSkill(`${row.plugin}:${row.skill}`);
-    return skill ? [{ ...row, skill }] : [];
-  });
-}
-var helperLog = () => process.env.SOLO_HELPER_LOG ?? join2(homedir(), ".local/state/solo-workflow/helper.jsonl");
-var helperLogOff = () => helperLog() === "off";
-function readJsonl(path) {
-  if (!existsSync2(path)) return [];
-  return readFileSync(path, "utf8").split("\n").filter(Boolean).flatMap((line) => {
-    try {
-      return [JSON.parse(line)];
-    } catch {
-      return [];
-    }
-  });
-}
-function readRefusals() {
-  return helperLogOff() ? [] : readJsonl(helperLog());
-}
-function count(map, key, make) {
-  const found = map.get(key);
-  if (found) return found;
-  const made = make();
-  map.set(key, made);
-  return made;
-}
-var IDLE_MS = 30 * 6e4;
-function skillMinutes(records) {
-  const bySession = /* @__PURE__ */ new Map();
-  for (const r of records) {
-    const id = r.attrs["session.id"];
-    if (id) count(bySession, id, () => []).push(r);
-  }
-  const out = /* @__PURE__ */ new Map();
-  for (const rows of bySession.values()) {
-    rows.sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
-    rows.forEach((r, i) => {
-      if (!isSkillRun(r)) return;
-      const start = Date.parse(r.time);
-      let end = start;
-      for (const next of rows.slice(i + 1)) {
-        const at = Date.parse(next.time);
-        if (isSkillRun(next) || at - end > IDLE_MS) {
-          if (isSkillRun(next) && at - end <= IDLE_MS) end = at;
-          break;
-        }
-        end = at;
-      }
-      const minutes = (end - start) / 6e4;
-      if (Number.isFinite(minutes) && minutes >= 0)
-        count(out, skillOf(r), () => []).push(minutes);
-    });
-  }
-  return out;
-}
-var median = (xs) => {
-  const s = [...xs].sort((a, b) => a - b);
-  const m = Math.floor(s.length / 2);
-  return s.length % 2 ? s[m] ?? 0 : ((s[m - 1] ?? 0) + (s[m] ?? 0)) / 2;
-};
-function report(records, since) {
-  const recent = records.filter((record) => new Date(record.time) >= since);
-  const sessions = new Set(recent.map((r) => r.attrs["session.id"]).filter(Boolean));
-  const skills = /* @__PURE__ */ new Map();
-  const tools = /* @__PURE__ */ new Map();
-  const agents = /* @__PURE__ */ new Map();
-  const cost = /* @__PURE__ */ new Map();
-  const tokens = /* @__PURE__ */ new Map();
-  const hosts = /* @__PURE__ */ new Map();
-  let total = 0;
-  for (const record of recent) {
-    const { name, attrs, value } = record;
-    const host = count(hosts, hostOf(record), () => ({
-      sessions: /* @__PURE__ */ new Set(),
-      skills: 0,
-      tools: 0,
-      tokens: 0,
-      cost: 0
-    }));
-    if (attrs["session.id"]) host.sessions.add(attrs["session.id"]);
-    const used = tokensOf(record);
-    if (used) {
-      const row = count(tokens, used.model, () => ({ ...used, input: 0, output: 0, cached: 0 }));
-      row.input += used.input;
-      row.output += used.output;
-      row.cached += used.cached;
-      host.tokens += used.input + used.output;
-    }
-    if (name === "tool_result") host.tools++;
-    const mcp = mcpToolOf(record);
-    if (isSkillRun(record)) {
-      host.skills++;
-      const row = count(skills, skillOf(record), () => ({}));
-      const trigger = triggerOf(record);
-      row[trigger] = (row[trigger] ?? 0) + 1;
-    } else if (mcp) {
-      const row = count(tools, `${mcp[0]} ${mcp[1]}`, () => ({
-        calls: 0,
-        failed: 0,
-        ms: 0
-      }));
-      row.calls++;
-      if (attrs.success === "false") row.failed++;
-      row.ms += Number(attrs.duration_ms ?? 0);
-    } else if (name === "subagent_completed") {
-      const row = count(agents, attrs.agent_type ?? "?", () => ({ runs: 0, ms: 0 }));
-      row.runs++;
-      row.ms += Number(attrs.duration_ms ?? 0);
-    } else if (name === "claude_code.cost.usage" && value) {
-      total += value;
-      host.cost += value;
-      const key = attrs["skill.name"] ?? "(no skill)";
-      cost.set(key, (cost.get(key) ?? 0) + value);
-    }
-  }
-  const sorted = (map, by) => [...map].sort((a, b) => by(b[1]) - by(a[1]));
-  const usd = (n) => `$${n.toFixed(2)}`;
-  const big = (n) => Math.round(n).toLocaleString("en-US");
-  const costNote = hosts.has("codex") ? " (Claude Code only: Codex sends no cost)" : "";
-  const lines = [
-    `Since ${since.toISOString().slice(0, 10)}: ${sessions.size} sessions, ${usd(total)} estimated cost${costNote}`,
-    "",
-    "Hosts (sessions, skill runs, tool calls, tokens, cost)",
-    ...sorted(hosts, (row) => row.sessions.size).map(
-      ([host, row]) => `  ${hostName(host)}  ${row.sessions.size} sessions, ${row.skills} skill runs, ${row.tools} tool calls, ${big(row.tokens)} tokens, ${hostCost(host, row.cost)}`
-    ),
-    "",
-    "Skills (runs by how they started)",
-    ...sorted(skills, (row) => Object.values(row).reduce((a, b) => a + b, 0)).map(
-      ([skill, row]) => `  ${skill}  ${Object.entries(row).map(([trigger, n]) => `${trigger} ${n}`).join(", ")}`
-    ),
-    "",
-    "Skill run time (median and longest minutes, runs)",
-    ...[...skillMinutes(recent)].sort((a, b) => b[1].length - a[1].length).map(
-      ([skill, mins]) => `  ${skill}  median ${median(mins).toFixed(1)} min, longest ${Math.max(...mins).toFixed(1)} min, ${mins.length} runs`
-    ),
-    "",
-    "MCP tools (calls, failures, average time)",
-    ...sorted(tools, (row) => row.calls).map(
-      ([tool, row]) => `  ${tool}  ${row.calls} calls, ${row.failed} failed, ${Math.round(row.ms / row.calls)} ms`
-    ),
-    "",
-    "Subagents (runs, average time)",
-    ...sorted(agents, (row) => row.runs).map(
-      ([agent, row]) => `  ${agent}  ${row.runs} runs, ${Math.round(row.ms / row.runs / 1e3)} s`
-    ),
-    "",
-    "Tokens by model (input, output, of which cached input)",
-    ...sorted(tokens, (row) => row.input + row.output).map(
-      ([model, row]) => `  ${model}  ${big(row.input)} input, ${big(row.output)} output, ${big(row.cached)} cached`
-    ),
-    "",
-    "Cost by active skill",
-    ...sorted(cost, (n) => n).map(([skill, n]) => `  ${skill}  ${usd(n)}`)
-  ];
-  return lines.join("\n");
-}
-var vocabulary;
-function helperWords() {
-  if (vocabulary) return vocabulary;
-  const words = /* @__PURE__ */ new Set();
-  const files = [join2(pluginRoot, "server", "src", "helper", "solo.ts")];
-  try {
-    for (const name of readdirSync(join2(pluginRoot, "server", "src", "helper", "lib")))
-      if (name.endsWith(".ts"))
-        files.push(join2(pluginRoot, "server", "src", "helper", "lib", name));
-  } catch {
-  }
-  for (const file of files) {
-    try {
-      for (const word of readFileSync(file, "utf8").toLowerCase().match(/[a-z]+/g) ?? [])
-        words.add(word);
-    } catch {
-    }
-  }
-  vocabulary = words;
-  return words;
-}
-function refusalReason(message) {
-  const known = helperWords();
-  const first = (message.split("\n")[0] ?? "").replace(/\b(git|gh)\b[ :].*$/, "$1 \u2026 failed");
-  return first.replace(/'[^']*'|"[^"]*"|`[^`]*`/g, "\u2026").split(/\s+/).map((word) => {
-    const bare = /^([A-Za-z]{1,20})[.,;:!?)]*$/.exec(word)?.[1];
-    if (bare && known.has(bare.toLowerCase())) return word;
-    if (/^--[a-z][a-z-]*[.,;:]*$|^[(:;,.—-]$|^…$/.test(word)) return word;
-    return "\u2026";
-  }).join(" ").replace(/…(?: …)+/g, "\u2026").slice(0, 160);
-}
-function logRefusal(command, message, version) {
-  if (helperLogOff()) return;
-  const path = helperLog();
-  try {
-    mkdirSync(dirname2(path), { recursive: true });
-    const row = {
-      time: (/* @__PURE__ */ new Date()).toISOString(),
-      version,
-      command,
-      reason: refusalReason(message)
-    };
-    appendFileSync(path, `${JSON.stringify(row)}
-`);
-  } catch {
-  }
-}
-var SOLO_SKILLS = [
-  "solo",
-  "solo-choose-approach",
-  "solo-research-topic",
-  "solo-plan-change",
-  "solo-build-change",
-  "solo-diagnose-problem",
-  "solo-list-work",
-  "solo-review-code",
-  "solo-review-design",
-  "solo-test-behavior",
-  "solo-deliver-change",
-  "solo-configure-project",
-  "solo-maintain-context",
-  "solo-prevent-mistake",
-  "solo-compare-plugin",
-  "solo-show-usage",
-  "solo-write-copy"
-];
-function lastRecorded(records, now2) {
-  let newest = Number.NEGATIVE_INFINITY;
-  for (const r of records) {
-    const time = new Date(r.time).getTime();
-    if (Number.isFinite(time) && time <= now2.getTime() && time > newest) newest = time;
-  }
-  if (!Number.isFinite(newest)) return "Last recorded: no event with a valid past time";
-  const hours = (now2.getTime() - newest) / 36e5;
-  const when = new Date(newest).toISOString().slice(0, 16).replace("T", " ");
-  if (hours <= 24) return `Last recorded ${when} UTC`;
-  const days = Math.round(hours / 24);
-  return `Last recorded ${when} UTC, ${days} ${days === 1 ? "day" : "days"} ago: recording may have stopped, so check that the usage receiver is running`;
-}
-var SOLO_SKILL_ALIASES = new Map([
-  ["solo-review-change", "solo-review-code"],
-  ["solo-workflow-review-change", "solo-review-code"],
-  ["solo-verify-change", "solo-test-behavior"],
-  ["solo-workflow-verify-change", "solo-test-behavior"],
-  ["solo-finish-change", "solo-deliver-change"],
-  ["solo-workflow-finish-change", "solo-deliver-change"],
-  ["solo-workflow", "solo"],
-  ...SOLO_SKILLS.filter((name) => name !== "solo").map((name) => [
-    name.replace(/^solo-/, "solo-workflow-"),
-    name
-  ]),
-  ["solo-decide", "solo-choose-approach"],
-  ["solo-research", "solo-research-topic"],
-  ["solo-plan", "solo-plan-change"],
-  ["solo-build", "solo-build-change"],
-  ["solo-troubleshoot", "solo-diagnose-problem"],
-  ["solo-status", "solo-list-work"],
-  ["solo-review", "solo-review-code"],
-  ["solo-design-review", "solo-review-design"],
-  ["solo-verify", "solo-test-behavior"],
-  ["solo-finish", "solo-deliver-change"],
-  ["solo-setup", "solo-configure-project"],
-  ["solo-improve-workflow", "solo-prevent-mistake"],
-  ["solo-workflow-improve-workflow", "solo-prevent-mistake"],
-  ["solo-check-status", "solo-list-work"],
-  ["solo-workflow-check-status", "solo-list-work"],
-  ["solo-dogfood", "solo-compare-plugin"]
-]);
-function canonicalSoloSkill(name) {
-  const prefix = ["solo-workflow:", "sidecut-solo-workflow:", "sidecut-solo:"].find(
-    (p) => name.startsWith(p)
-  );
-  if (!prefix) return void 0;
-  const skill = name.slice(prefix.length);
-  return SOLO_SKILL_ALIASES.get(skill) ?? skill;
-}
-function skillLogSection(runs, since, title = "Skill log") {
-  const window = runs.filter((r) => new Date(r.time) >= since);
-  if (!window.length)
-    return [
-      `Skill log: no Solo skill runs in ${skillLogFile()}. The plugin's hook records one line per skill run (time, plugin, skill, host) unless SIDECUT_SKILL_LOG=0, DO_NOT_TRACK=1 or a CI variable is set; it needs no receiver and sends nothing.`
-    ];
-  const bySkill = /* @__PURE__ */ new Map();
-  for (const r of window) {
-    const hosts = count(bySkill, r.skill, () => /* @__PURE__ */ new Map());
-    hosts.set(r.host, (hosts.get(r.host) ?? 0) + 1);
-  }
-  const total = (hosts) => [...hosts.values()].reduce((a, b) => a + b, 0);
-  const unused = SOLO_SKILLS.filter((s) => !bySkill.has(s));
-  return [
-    `${title} (${window.length} runs, from ${skillLogFile()})`,
-    ...[...bySkill].sort((a, b) => total(b[1]) - total(a[1])).map(
-      ([skill, hosts]) => `  ${skill}  ${[...hosts].map(([host, n]) => `${host} ${n}`).join(", ")}`
-    ),
-    `  skills that never started: ${unused.join(", ") || "none"}`
-  ];
-}
-function shareLine(records, runs, since, days, version) {
-  const counts = /* @__PURE__ */ new Map();
-  for (const r of records) {
-    if (!isSkillRun(r) || new Date(r.time) < since) continue;
-    const skill = canonicalSoloSkill(skillOf(r));
-    if (skill) counts.set(skill, (counts.get(skill) ?? 0) + 1);
-  }
-  for (const r of logOnlyRuns(records, runs, since))
-    counts.set(r.skill, (counts.get(r.skill) ?? 0) + 1);
-  const ran = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  const period = `last ${days} ${days === 1 ? "day" : "days"}`;
-  if (!ran.length) return `Sidecut Solo ${version}, ${period}: no skill runs recorded`;
-  return `Sidecut Solo ${version}, ${period}: ${ran.map(([skill, n]) => `${skill} ${n}`).join(", ")}`;
-}
-function soloReport(records, refusals, since, now2 = /* @__PURE__ */ new Date(), runs = []) {
-  const recent = records.filter((r) => new Date(r.time) >= since);
-  const lines = [];
-  if (!records.length) {
-    lines.push(
-      `No Claude Code or Codex usage export at ${usageFile()}. The usage receiver in the Sidecut Solo source repository (its README, "See your own usage") writes it, with tools, tokens, Claude Code's costs and how each skill started; the plugin doesn't install it.`
-    );
-    lines.push("", ...skillLogSection(runs, since));
-  } else {
-    lines.push(lastRecorded(records, now2), report(recent, since), "");
-    const bySession = /* @__PURE__ */ new Map();
-    for (const r of recent) {
-      const skill = canonicalSoloSkill(skillOf(r));
-      if (!isSkillRun(r) || skill === void 0) continue;
-      count(bySession, r.attrs["session.id"] ?? "?", () => []).push(skill);
-    }
-    const extra = logOnlyRuns(records, runs, since);
-    const ran = new Set([...bySession.values()].flat().concat(extra.map((r) => r.skill)));
-    const unused = SOLO_SKILLS.filter((s) => !ran.has(s));
-    const routerOnly = [...bySession.values()].filter((s) => s.every((n) => n === "solo"));
-    lines.push(
-      "Sidecut Solo",
-      `  sessions using Solo: ${bySession.size}`,
-      `  skills that never started: ${unused.join(", ") || "none"}`,
-      `  sessions where only the router started (it may have done the work itself): ${routerOnly.length}`,
-      "  how a skill started: user-slash is a typed command in the terminal; the desktop app reports typed",
-      "  commands as claude-proactive too, so there it does not separate typed from automatic.",
-      "  In Codex, explicit means asked for and implicit means picked up by the agent."
-    );
-    if (extra.length)
-      lines.push(
-        "",
-        ...skillLogSection(extra, since, "Skill log for hosts the export doesn't cover")
-      );
-  }
-  if (helperLogOff()) {
-    lines.push("", "Helper refusals: not recorded, the log is off (SOLO_HELPER_LOG=off)");
-    return lines.join("\n");
-  }
-  const window = refusals.filter((r) => new Date(r.time) >= since);
-  const grouped = /* @__PURE__ */ new Map();
-  for (const r of window)
-    grouped.set(`${r.command}: ${r.reason}`, (grouped.get(`${r.command}: ${r.reason}`) ?? 0) + 1);
-  lines.push(
-    "",
-    `Helper refusals (${window.length}, from ${helperLog()})`,
-    ...[...grouped].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([reason, n]) => `  ${n}  ${reason}`)
-  );
-  if (!window.length) lines.push("  none recorded");
-  return lines.join("\n");
-}
-
-// plugins/sidecut-solo/server/src/helper/dashboard/summary.ts
-var METRICS = ["sessions", "cost", "skills", "hours", "prs", "commits"];
-var zero = () => Object.fromEntries(METRICS.map((m) => [m, 0]));
-var dayOf = (time) => {
-  const d = new Date(time);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
-var median2 = (xs) => {
-  const s = [...xs].sort((a, b) => a - b);
-  const m = Math.floor(s.length / 2);
-  return s.length % 2 ? s[m] ?? 0 : ((s[m - 1] ?? 0) + (s[m] ?? 0)) / 2;
-};
-function bump(map, name, value, failed = 0) {
-  const row = map.get(name) ?? { name, value: 0, failed: 0 };
-  row.value += value;
-  row.failed = (row.failed ?? 0) + failed;
-  map.set(name, row);
-  return row;
-}
-var serverName = (name) => /^[0-9a-f]{8}-[0-9a-f]{4}-/.test(name) ? `connector ${name.slice(0, 8)}` : name;
-var whole = (n) => Math.round(n).toLocaleString("en-US");
-var ranked = (map) => [...map.values()].sort((a, b) => b.value - a.value);
-function summarize(records, refusals, since, until = /* @__PURE__ */ new Date(), runs = []) {
-  const recent = records.filter((r) => {
-    const t = new Date(r.time);
-    return t >= since && t <= until;
-  });
-  let first = until.getTime();
-  for (const r of recent) first = Math.min(first, Date.parse(r.time));
-  const start = new Date(Math.max(since.getTime(), first));
-  const days = /* @__PURE__ */ new Map();
-  const last = dayOf(until.toISOString());
-  for (const d = new Date(start); dayOf(d.toISOString()) <= last; d.setDate(d.getDate() + 1))
-    days.set(dayOf(d.toISOString()), zero());
-  const sessionsByDay = /* @__PURE__ */ new Map();
-  const allSessions = /* @__PURE__ */ new Set();
-  const skills = /* @__PURE__ */ new Map();
-  const costBySkill = /* @__PURE__ */ new Map();
-  const costByModel = /* @__PURE__ */ new Map();
-  const tools = /* @__PURE__ */ new Map();
-  const agents = /* @__PURE__ */ new Map();
-  const tokens = /* @__PURE__ */ new Map();
-  const hosts = /* @__PURE__ */ new Map();
-  const hostRow = (host) => {
-    const found = hosts.get(host);
-    if (found) return found;
-    const made = { sessions: /* @__PURE__ */ new Set(), skills: 0, tools: 0, tokens: 0, cost: 0 };
-    hosts.set(host, made);
-    return made;
-  };
-  const soloSessions = /* @__PURE__ */ new Map();
-  for (const r of recent) {
-    const day = dayOf(r.time);
-    const today = days.get(day) ?? zero();
-    days.set(day, today);
-    const session = r.attrs["session.id"];
-    if (session) {
-      allSessions.add(session);
-      const set = sessionsByDay.get(day) ?? /* @__PURE__ */ new Set();
-      set.add(session);
-      sessionsByDay.set(day, set);
-    }
-    const value = r.value ?? 0;
-    const host = hostRow(hostOf(r));
-    if (session) host.sessions.add(session);
-    const used = tokensOf(r);
-    if (used) {
-      const row = tokens.get(used.model) ?? {
-        name: used.model,
-        value: 0,
-        input: 0,
-        output: 0,
-        cached: 0
-      };
-      row.value += used.input + used.output;
-      row.input += used.input;
-      row.output += used.output;
-      row.cached += used.cached;
-      tokens.set(used.model, row);
-      host.tokens += used.input + used.output;
-    }
-    if (isSkillRun(r)) {
-      today.skills++;
-      host.skills++;
-      const name = skillOf(r);
-      const row = skills.get(name) ?? { name, value: 0, triggers: {} };
-      row.value++;
-      const trigger = triggerOf(r);
-      row.triggers[trigger] = (row.triggers[trigger] ?? 0) + 1;
-      skills.set(name, row);
-      const skill = canonicalSoloSkill(name);
-      if (skill !== void 0) {
-        const list = soloSessions.get(session ?? "?") ?? [];
-        list.push(skill);
-        soloSessions.set(session ?? "?", list);
-      }
-    }
-    switch (r.name) {
-      case "tool_result": {
-        host.tools++;
-        const mcp = mcpToolOf(r);
-        if (!mcp) break;
-        const name = `${serverName(mcp[0])} \xB7 ${mcp[1]}`;
-        const row = tools.get(name) ?? { name, value: 0, failed: 0, ms: 0 };
-        row.value++;
-        if (r.attrs.success === "false") row.failed = (row.failed ?? 0) + 1;
-        row.ms += Number(r.attrs.duration_ms ?? 0);
-        tools.set(name, row);
-        break;
-      }
-      case "subagent_completed": {
-        const name = r.attrs.agent_type ?? "?";
-        const row = agents.get(name) ?? { name, value: 0, ms: 0 };
-        row.value++;
-        row.ms += Number(r.attrs.duration_ms ?? 0);
-        agents.set(name, row);
-        break;
-      }
-      case "claude_code.cost.usage":
-        today.cost += value;
-        host.cost += value;
-        bump(costBySkill, r.attrs["skill.name"] ?? "(no skill)", value);
-        bump(costByModel, r.attrs.model ?? "?", value);
-        break;
-      case "claude_code.active_time.total":
-        today.hours += value / 3600;
-        break;
-      case "claude_code.pull_request.count":
-        today.prs += value;
-        break;
-      case "claude_code.commit.count":
-        today.commits += value;
-        break;
-    }
-  }
-  const extra = logOnlyRuns(
-    records,
-    runs.filter((r) => new Date(r.time) <= until),
-    since
-  );
-  for (const run2 of extra) {
-    const today = days.get(dayOf(run2.time)) ?? zero();
-    days.set(dayOf(run2.time), today);
-    today.skills++;
-    hostRow(run2.host).skills++;
-    const name = `sidecut-solo:${run2.skill}`;
-    const row = skills.get(name) ?? { name, value: 0, triggers: {} };
-    row.value++;
-    const trigger = `${run2.host} skill log`;
-    row.triggers[trigger] = (row.triggers[trigger] ?? 0) + 1;
-    skills.set(name, row);
-  }
-  for (const [day, set] of sessionsByDay) {
-    const row = days.get(day);
-    if (row) row.sessions = set.size;
-  }
-  const series = [...days].sort((a, b) => a[0].localeCompare(b[0])).map(([day, row]) => ({ day, ...row }));
-  const totals = zero();
-  for (const row of series) for (const m of METRICS) totals[m] += row[m];
-  totals.sessions = allSessions.size;
-  const minutes = skillMinutes(recent);
-  const window = refusals.filter((r) => {
-    const t = new Date(r.time);
-    return t >= since && t <= until;
-  });
-  const refusalRows = /* @__PURE__ */ new Map();
-  for (const r of window) bump(refusalRows, `${r.command}: ${r.reason}`, 1);
-  const ran = new Set([...soloSessions.values()].flat().concat(extra.map((r) => r.skill)));
-  return {
-    since: start.toISOString(),
-    until: until.toISOString(),
-    totals,
-    days: series,
-    lists: {
-      skills: [...skills.values()].sort((a, b) => b.value - a.value).map(({ name, value, triggers }) => ({
-        name,
-        value,
-        detail: Object.entries(triggers).sort((a, b) => b[1] - a[1]).map(([t, n]) => `${t} ${n}`).join(" \xB7 ")
-      })),
-      runtime: [...minutes].map(([name, mins]) => ({
-        name,
-        value: median2(mins),
-        detail: `longest ${Math.max(...mins).toFixed(0)} min \xB7 ${mins.length} runs`
-      })).sort((a, b) => b.value - a.value),
-      costBySkill: ranked(costBySkill).map(({ name, value }) => ({ name, value })),
-      costByModel: ranked(costByModel).map(({ name, value }) => ({ name, value })),
-      tokensByModel: [...tokens.values()].sort((a, b) => b.value - a.value).map(({ name, value, input, output, cached }) => ({
-        name,
-        value,
-        detail: `${whole(input)} in \xB7 ${whole(output)} out \xB7 ${whole(cached)} cached`
-      })),
-      hosts: [...hosts].sort((a, b) => b[1].sessions.size - a[1].sessions.size).map(([host, row]) => ({
-        name: hostName(host),
-        value: row.sessions.size,
-        detail: `${row.skills} skill runs \xB7 ${row.tools} tool calls \xB7 ${whole(row.tokens)} tokens \xB7 ${hostCost(host, row.cost)}`
-      })),
-      tools: [...tools.values()].sort((a, b) => b.value - a.value).map(({ name, value, failed, ms }) => ({
-        name,
-        value,
-        failed,
-        detail: `${Math.round(ms / value)} ms avg`
-      })),
-      agents: [...agents.values()].sort((a, b) => b.value - a.value).map(({ name, value, ms }) => ({
-        name,
-        value,
-        detail: `${Math.round(ms / value / 1e3)} s avg`
-      })),
-      refusals: ranked(refusalRows).map(({ name, value }) => ({ name, value }))
-    },
-    solo: {
-      sessions: soloSessions.size,
-      neverStarted: SOLO_SKILLS.filter((s) => !ran.has(s)),
-      routerOnly: [...soloSessions.values()].filter((s) => s.every((n) => n === "solo")).length
-    }
-  };
-}
-
 // plugins/sidecut-solo/server/src/helper/lib/agents.ts
-import { existsSync as existsSync5, mkdirSync as mkdirSync2, readdirSync as readdirSync3, readFileSync as readFileSync4, writeFileSync } from "node:fs";
-import { join as join5 } from "node:path";
+import { existsSync as existsSync4, mkdirSync, readdirSync as readdirSync2, readFileSync as readFileSync3, writeFileSync } from "node:fs";
+import { join as join4 } from "node:path";
 
 // plugins/sidecut-solo/server/src/helper/lib/config.ts
-import { existsSync as existsSync4, lstatSync as lstatSync2, readFileSync as readFileSync3, realpathSync as realpathSync2 } from "node:fs";
-import { homedir as homedir2 } from "node:os";
-import { join as join4, resolve as resolve2 } from "node:path";
+import { existsSync as existsSync2, lstatSync as lstatSync2, readFileSync as readFileSync2, realpathSync as realpathSync2 } from "node:fs";
+import { homedir } from "node:os";
+import { join as join2, resolve as resolve2 } from "node:path";
 
 // node_modules/smol-toml/dist/error.js
 function getLineColFromPtr(string, ptr) {
@@ -1675,14 +776,14 @@ var HAS_WELLFORMED = !!"".isWellFormed;
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
-  existsSync as existsSync3,
+  existsSync,
   lstatSync,
-  readdirSync as readdirSync2,
-  readFileSync as readFileSync2,
+  readdirSync,
+  readFileSync,
   readlinkSync,
   realpathSync
 } from "node:fs";
-import { isAbsolute, join as join3, normalize, resolve } from "node:path";
+import { isAbsolute, join, normalize, resolve } from "node:path";
 var WorkflowError = class extends Error {
 };
 function spawn(argv, cwd2, input, timeoutMs = 3e4) {
@@ -1798,11 +899,11 @@ function worktreeBlocks(root2) {
   }
   const common = commonDir(root2);
   const stored = [common];
-  const admin = join3(common, "worktrees");
-  if (existsSync3(admin)) {
-    for (const name of readdirSync2(admin).sort()) {
+  const admin = join(common, "worktrees");
+  if (existsSync(admin)) {
+    for (const name of readdirSync(admin).sort()) {
       try {
-        stored.push(readFileSync2(join3(admin, name, "gitdir"), "utf8").replace(/\n$/, ""));
+        stored.push(readFileSync(join(admin, name, "gitdir"), "utf8").replace(/\n$/, ""));
       } catch {
       }
     }
@@ -1848,7 +949,7 @@ function worktrees(root2) {
     }
     entry.current = realpath(entry.path) === realpath(root2);
     if (entry.bare) entry.files = null;
-    else if (!existsSync3(entry.path) || !lstatSync(entry.path).isDirectory()) {
+    else if (!existsSync(entry.path) || !lstatSync(entry.path).isDirectory()) {
       entry.files = null;
       entry.missing = true;
     } else {
@@ -1868,8 +969,8 @@ function sync(track, hasUpstream) {
   if (track === "gone") return [null, null, "upstream gone"];
   const counts = {};
   for (const part of track.split(", ").filter(Boolean)) {
-    const [name, count2] = part.split(" ");
-    counts[name] = Number(count2);
+    const [name, count] = part.split(" ");
+    counts[name] = Number(count);
   }
   return [counts.ahead ?? 0, counts.behind ?? 0, track || "in sync"];
 }
@@ -1905,11 +1006,11 @@ function inventory(repo) {
   digest.update(git(root2, ["diff", "--cached", "--binary"]));
   const others = git(root2, ["ls-files", "--others", "--exclude-standard", "-z"], false);
   for (const name of others.split("\0").filter((name2) => name2 && !hostPath(name2)).sort()) {
-    const path = join3(root2, name);
+    const path = join(root2, name);
     digest.update(name);
     const stat = lstatSync(path, { throwIfNoEntry: false });
     if (stat?.isSymbolicLink()) digest.update(readlinkSync(path));
-    else if (stat?.isFile()) digest.update(readFileSync2(path));
+    else if (stat?.isFile()) digest.update(readFileSync(path));
   }
   return {
     root: root2,
@@ -2004,7 +1105,7 @@ function freshRemoteState(repo, remote = "origin", versionPath) {
       if (!versionPath || isAbsolute(versionPath) || relativePath.split("/").includes("..")) {
         throw new WorkflowError("version path must stay relative to the repository");
       }
-      const local = JSON.parse(readFileSync2(join3(repo, relativePath), "utf8")).version;
+      const local = JSON.parse(readFileSync(join(repo, relativePath), "utf8")).version;
       const remoteValue = JSON.parse(git(repo, ["show", `${head}:${relativePath}`])).version;
       if (!STABLE.test(local) || !STABLE.test(remoteValue)) {
         throw new WorkflowError("version comparison needs stable X.Y.Z versions");
@@ -2200,23 +1301,23 @@ function repoRoot(repo) {
   return gitRoot(repo) ?? resolve2(repo);
 }
 function present(path) {
-  return existsSync4(path) || Boolean(lstatSync2(path, { throwIfNoEntry: false })?.isSymbolicLink());
+  return existsSync2(path) || Boolean(lstatSync2(path, { throwIfNoEntry: false })?.isSymbolicLink());
 }
 function load(repo) {
   const gitRepo = gitRoot(repo);
   const root2 = gitRepo ?? resolve2(repo);
-  const preferences = join4(homedir2(), ".config", "solo", "preferences.toml");
+  const preferences = join2(homedir(), ".config", "solo", "preferences.toml");
   const merged = /* @__PURE__ */ Object.create(null);
   const files = [];
   const found = [];
   let userPreferences;
   for (const name of [preferences, ...LAYERS]) {
     const personal = name === preferences;
-    const path = personal ? name : join4(root2, name);
+    const path = personal ? name : join2(root2, name);
     if (!present(path)) continue;
     let data;
     try {
-      data = parse(readFileSync3(path, "utf8"));
+      data = parse(readFileSync2(path, "utf8"));
     } catch (error) {
       found.push(`${name}: can't be read (${error.message})`);
       continue;
@@ -2249,24 +1350,35 @@ function load(repo) {
   return result;
 }
 
+// plugins/sidecut-solo/server/src/helper/lib/paths.ts
+import { existsSync as existsSync3 } from "node:fs";
+import { dirname, join as join3 } from "node:path";
+var root = import.meta.dirname;
+while (!existsSync3(join3(root, ".codex-plugin", "plugin.json"))) {
+  const parent = dirname(root);
+  if (parent === root) throw new Error("Solo plugin root not found");
+  root = parent;
+}
+var pluginRoot = root;
+
 // plugins/sidecut-solo/server/src/helper/lib/agents.ts
-var SOURCE = join5(pluginRoot, "codex", "agents");
+var SOURCE = join4(pluginRoot, "codex", "agents");
 function codexAgents(repo, install) {
-  const target = join5(repoRoot(repo), ".codex", "agents");
-  const profiles = readdirSync3(SOURCE).filter((name) => name.endsWith(".toml")).sort();
+  const target = join4(repoRoot(repo), ".codex", "agents");
+  const profiles = readdirSync2(SOURCE).filter((name) => name.endsWith(".toml")).sort();
   const rows = profiles.map((name) => {
-    const wanted = readFileSync4(join5(SOURCE, name), "utf8");
-    const path = join5(target, name);
-    if (!existsSync5(path)) return { profile: name, status: "missing" };
+    const wanted = readFileSync3(join4(SOURCE, name), "utf8");
+    const path = join4(target, name);
+    if (!existsSync4(path)) return { profile: name, status: "missing" };
     return {
       profile: name,
-      status: readFileSync4(path, "utf8") === wanted ? "installed" : "different"
+      status: readFileSync3(path, "utf8") === wanted ? "installed" : "different"
     };
   });
   if (install) {
-    mkdirSync2(target, { recursive: true });
+    mkdirSync(target, { recursive: true });
     for (const row of rows.filter((item) => item.status === "missing")) {
-      writeFileSync(join5(target, row.profile), readFileSync4(join5(SOURCE, row.profile)), {
+      writeFileSync(join4(target, row.profile), readFileSync3(join4(SOURCE, row.profile)), {
         flag: "wx"
       });
       row.status = "installed now";
@@ -2318,8 +1430,8 @@ function resolveAuthorization(mergePolicy, input) {
 }
 
 // plugins/sidecut-solo/server/src/helper/lib/delivery.ts
-import { existsSync as existsSync8, lstatSync as lstatSync4, realpathSync as realpathSync4, writeFileSync as writeFileSync2 } from "node:fs";
-import { join as join8, resolve as resolve4 } from "node:path";
+import { existsSync as existsSync7, lstatSync as lstatSync4, realpathSync as realpathSync4, writeFileSync as writeFileSync2 } from "node:fs";
+import { join as join7, resolve as resolve4 } from "node:path";
 
 // plugins/sidecut-solo/server/src/helper/lib/present.ts
 function safeText(value) {
@@ -2336,24 +1448,24 @@ function validate(data) {
       `Report needs ${[...required].sort().join(", ")} and may add links; nothing else`
     );
   }
-  const report2 = data;
+  const report = data;
   for (const name of ["title", "end_state"]) {
-    if (typeof report2[name] !== "string" || !report2[name].trim()) {
+    if (typeof report[name] !== "string" || !report[name].trim()) {
       throw new WorkflowError(`Report ${name} must be nonempty text`);
     }
   }
   for (const name of ["changed", "checked", "remains"]) {
-    if (!Array.isArray(report2[name]) || !report2[name].every((item) => typeof item === "string")) {
+    if (!Array.isArray(report[name]) || !report[name].every((item) => typeof item === "string")) {
       throw new WorkflowError(`Report ${name} must be a list of text`);
     }
   }
-  const links = report2.links ?? [];
+  const links = report.links ?? [];
   if (!Array.isArray(links) || !links.every(
     (item) => item && typeof item === "object" && Object.keys(item).sort().join() === "label,url" && typeof item.label === "string" && typeof item.url === "string"
   )) {
     throw new WorkflowError("Each link needs exactly a label and a url, as text");
   }
-  return report2;
+  return report;
 }
 function publicUrl(url) {
   try {
@@ -2364,17 +1476,17 @@ function publicUrl(url) {
   }
 }
 function textReport(data) {
-  const report2 = validate(data);
-  const lines = [safeText(report2.title), ""];
+  const report = validate(data);
+  const lines = [safeText(report.title), ""];
   for (const [label, field] of [
     ["Changed", "changed"],
     ["Checked", "checked"],
     ["Remains", "remains"]
   ]) {
-    lines.push(`${label}: ${report2[field].map(safeText).join("; ") || "None recorded"}`);
+    lines.push(`${label}: ${report[field].map(safeText).join("; ") || "None recorded"}`);
   }
-  lines.push(`End state: ${safeText(report2.end_state)}`);
-  for (const link of report2.links ?? []) {
+  lines.push(`End state: ${safeText(report.end_state)}`);
+  for (const link of report.links ?? []) {
     lines.push(safeText(`Link: ${link.label}${publicUrl(link.url) ? ` ${link.url}` : ""}`));
   }
   return `${lines.join("\n")}
@@ -2382,26 +1494,26 @@ function textReport(data) {
 }
 
 // plugins/sidecut-solo/server/src/helper/lib/reviews.ts
-import { existsSync as existsSync7, readdirSync as readdirSync5, readFileSync as readFileSync6 } from "node:fs";
-import { join as join7 } from "node:path";
+import { existsSync as existsSync6, readdirSync as readdirSync4, readFileSync as readFileSync5 } from "node:fs";
+import { join as join6 } from "node:path";
 
 // plugins/sidecut-solo/server/src/helper/lib/state.ts
 import { createHash as createHash2, randomBytes } from "node:crypto";
 import {
   closeSync,
-  existsSync as existsSync6,
+  existsSync as existsSync5,
   fsyncSync,
   lstatSync as lstatSync3,
-  mkdirSync as mkdirSync3,
+  mkdirSync as mkdirSync2,
   openSync,
-  readdirSync as readdirSync4,
-  readFileSync as readFileSync5,
+  readdirSync as readdirSync3,
+  readFileSync as readFileSync4,
   realpathSync as realpathSync3,
   renameSync,
   rmSync,
   writeSync
 } from "node:fs";
-import { dirname as dirname3, join as join6, resolve as resolve3 } from "node:path";
+import { dirname as dirname2, join as join5, resolve as resolve3 } from "node:path";
 var RECORD_DIRS = ["solo-workflow"];
 var OWNER_MARKERS = RECORD_DIRS.map((name) => `${name}-owner`);
 var PHASES = ["explore", "investigate", "plan", "build", "verify", "review", "finish"];
@@ -2415,8 +1527,8 @@ function now() {
   return (/* @__PURE__ */ new Date()).toISOString();
 }
 function atomicJson(path, value) {
-  mkdirSync3(dirname3(path), { recursive: true });
-  const temp = join6(dirname3(path), `.write-${randomBytes(6).toString("hex")}`);
+  mkdirSync2(dirname2(path), { recursive: true });
+  const temp = join5(dirname2(path), `.write-${randomBytes(6).toString("hex")}`);
   try {
     const fd = openSync(temp, "wx", 384);
     try {
@@ -2440,8 +1552,8 @@ function owns(record) {
   } catch {
     return false;
   }
-  const marker = OWNER_MARKERS.map((name) => join6(admin, name)).find((path) => existsSync6(path));
-  return Boolean(marker) && readFileSync5(marker, "ascii") === record.creation_token;
+  const marker = OWNER_MARKERS.map((name) => join5(admin, name)).find((path) => existsSync5(path));
+  return Boolean(marker) && readFileSync4(marker, "ascii") === record.creation_token;
 }
 function belongsTo(data, root2) {
   return root2 === data.repo || data.owned_worktrees.some(
@@ -2450,9 +1562,9 @@ function belongsTo(data, root2) {
 }
 function defaultTask(repo) {
   const root2 = realpathSync3(git(repo, ["rev-parse", "--show-toplevel"]));
-  const legacy = join6(commonDir(repo), RECORD_DIRS[0], "default", "task.json");
+  const legacy = join5(commonDir(repo), RECORD_DIRS[0], "default", "task.json");
   try {
-    if (belongsTo(JSON.parse(readFileSync5(legacy, "utf8")), root2)) return "default";
+    if (belongsTo(JSON.parse(readFileSync4(legacy, "utf8")), root2)) return "default";
   } catch {
   }
   const digest = createHash2("sha256").update(root2).digest("hex");
@@ -2487,10 +1599,10 @@ var Store = class {
     if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(task)) {
       throw new WorkflowError("Task ID must be a bounded filename, not a path");
     }
-    this.repo = existsSync6(repo) ? realpathSync3(repo) : resolve3(repo);
+    this.repo = existsSync5(repo) ? realpathSync3(repo) : resolve3(repo);
     const common = commonDir(repo);
-    const candidates2 = RECORD_DIRS.map((name) => join6(common, name, task));
-    const existing = candidates2.filter((path) => existsSync6(path));
+    const candidates2 = RECORD_DIRS.map((name) => join5(common, name, task));
+    const existing = candidates2.filter((path) => existsSync5(path));
     if (existing.length > 1) {
       throw new WorkflowError(
         "Ambiguous task records: current and older record directories both exist"
@@ -2498,16 +1610,16 @@ var Store = class {
     }
     this.directory = existing[0] ?? candidates2[0];
     this.others = candidates2.filter((path) => path !== this.directory);
-    this.path = join6(this.directory, "task.json");
-    this.lock = join6(this.directory, "writer.lock");
+    this.path = join5(this.directory, "task.json");
+    this.lock = join5(this.directory, "writer.lock");
   }
   acquire() {
-    if (this.others.some((path) => existsSync6(path))) {
+    if (this.others.some((path) => existsSync5(path))) {
       throw new WorkflowError(
         "Task directory changed or is ambiguous; inspect both records before resuming"
       );
     }
-    mkdirSync3(this.directory, { recursive: true });
+    mkdirSync2(this.directory, { recursive: true });
     let fd;
     try {
       fd = openSync(this.lock, "wx", 384);
@@ -2542,20 +1654,20 @@ var Store = class {
     }
   }
   exists() {
-    return existsSync6(this.path);
+    return existsSync5(this.path);
   }
   /** Other task records here with an uncertain action or merge, or awaiting reconciliation. */
   openElsewhere() {
     const common = commonDir(this.repo);
     const names = [];
     for (const dir of RECORD_DIRS) {
-      const base = join6(common, dir);
-      if (!existsSync6(base)) continue;
-      for (const name of readdirSync4(base)) {
-        const path = join6(base, name, "task.json");
-        if (path === this.path || !existsSync6(path)) continue;
+      const base = join5(common, dir);
+      if (!existsSync5(base)) continue;
+      for (const name of readdirSync3(base)) {
+        const path = join5(base, name, "task.json");
+        if (path === this.path || !existsSync5(path)) continue;
         try {
-          const data = JSON.parse(readFileSync5(path, "utf8"));
+          const data = JSON.parse(readFileSync4(path, "utf8"));
           if (finished(data) || unstartedMerge(data)) continue;
           if (data.end_state === "needs_reconciliation" || uncertain(data)) names.push(name);
         } catch {
@@ -2568,14 +1680,14 @@ var Store = class {
   load() {
     let text;
     try {
-      text = readFileSync5(this.path, "utf8");
+      text = readFileSync4(this.path, "utf8");
     } catch {
       const name = this.directory.split("/").pop();
       throw new WorkflowError(
         `No task record for '${name}'. Merge requires task state even for a short task. If the task already exists, use its original --task ID and resume; otherwise run:
 ` + [
           "sh",
-          join6(pluginRoot, "server", "data", "helper", "solo"),
+          join5(pluginRoot, "server", "data", "helper", "solo"),
           "--repo",
           this.repo,
           "--task",
@@ -2603,7 +1715,7 @@ var Store = class {
   }
   start(goal, constraints, budget) {
     return this.writer(() => {
-      if (existsSync6(this.path))
+      if (existsSync5(this.path))
         throw new WorkflowError("Task exists; use resume instead of overwriting");
       if (!goal.trim() || budget !== void 0 && budget < 1) {
         throw new WorkflowError("Goal required and increment budget must be positive");
@@ -2741,7 +1853,7 @@ function reviewProblems(review) {
   return reasons;
 }
 function reviewDir(repo) {
-  return join7(commonDir(repo), "solo-reviews");
+  return join6(commonDir(repo), "solo-reviews");
 }
 function saveReview(repo, review, cap = 3, base, asked = true) {
   const head = review.head ?? "";
@@ -2788,16 +1900,16 @@ function saveReview(repo, review, cap = 3, base, asked = true) {
     ...round ? { deep_round: round } : {},
     at: now()
   };
-  const path = join7(reviewDir(repo), `${head}.json`);
+  const path = join6(reviewDir(repo), `${head}.json`);
   atomicJson(path, record);
   return { path, review: record, ...round ? { deep_rounds: { used: round, cap } } : {} };
 }
 function loadReview(repo, head) {
   if (!FULL_SHA.test(head)) return void 0;
-  const path = join7(reviewDir(repo), `${head}.json`);
-  if (!existsSync7(path)) return void 0;
+  const path = join6(reviewDir(repo), `${head}.json`);
+  if (!existsSync6(path)) return void 0;
   try {
-    return JSON.parse(readFileSync6(path, "utf8"));
+    return JSON.parse(readFileSync5(path, "utf8"));
   } catch {
     return void 0;
   }
@@ -2805,17 +1917,17 @@ function loadReview(repo, head) {
 function commitsAfter(repo, reviewed, head) {
   if (!FULL_SHA.test(reviewed) || reviewed === head) return void 0;
   if (gitRun(repo, ["merge-base", "--is-ancestor", reviewed, head]).code) return void 0;
-  const count2 = gitRun(repo, ["rev-list", "--count", `${reviewed}..${head}`]);
-  return count2.code ? void 0 : Number(count2.stdout.trim());
+  const count = gitRun(repo, ["rev-list", "--count", `${reviewed}..${head}`]);
+  return count.code ? void 0 : Number(count.stdout.trim());
 }
 function reviewsBelow(repo, head, base) {
   const dir = reviewDir(repo);
-  if (!existsSync7(dir)) return [];
+  if (!existsSync6(dir)) return [];
   const baseRefs = base ? [`refs/remotes/origin/${base}`, `refs/heads/${base}`].filter(
     (ref) => !gitRun(repo, ["rev-parse", "--verify", "--quiet", ref]).code
   ) : [];
   const found = [];
-  for (const name of readdirSync5(dir)) {
+  for (const name of readdirSync4(dir)) {
     const sha = name.replace(/\.json$/, "");
     if (baseRefs.some((ref) => !gitRun(repo, ["merge-base", "--is-ancestor", sha, ref]).code))
       continue;
@@ -3368,7 +2480,7 @@ ${detail}`);
 }
 function createWorktree(store, destination, ref) {
   const path = resolve4(destination);
-  if (existsSync8(path)) throw new WorkflowError("Task worktree destination must not exist");
+  if (existsSync7(path)) throw new WorkflowError("Task worktree destination must not exist");
   return store.writer(() => {
     const data = store.load();
     const oid = git(store.repo, ["rev-parse", "--verify", `${ref}^{commit}`]);
@@ -3384,7 +2496,7 @@ function createWorktree(store, destination, ref) {
     git(store.repo, ["worktree", "add", "--detach", path, oid]);
     record.path = realpathSync4(path);
     const admin = git(record.path, ["rev-parse", "--path-format=absolute", "--git-dir"]);
-    writeFileSync2(join8(admin, "solo-workflow-owner"), record.creation_token, "ascii");
+    writeFileSync2(join7(admin, "solo-workflow-owner"), record.creation_token, "ascii");
     record.status = "created";
     Object.assign(data, { snapshot: inventory(record.path), updated_at: now() });
     store.save(data);
@@ -3392,7 +2504,7 @@ function createWorktree(store, destination, ref) {
   });
 }
 function cleanupWorktree(store, destination, preservedRef) {
-  const path = existsSync8(destination) ? realpathSync4(destination) : resolve4(destination);
+  const path = existsSync7(destination) ? realpathSync4(destination) : resolve4(destination);
   return store.writer(() => {
     const data = store.load();
     const owned = data.owned_worktrees.find(
@@ -3424,7 +2536,7 @@ function cleanupWorktree(store, destination, preservedRef) {
     const slash = (item) => item.replaceAll("\\", "/");
     const spellings = new Set([path, resolve4(destination)].map(slash));
     const listed = listing.split("\n").map((line) => slash(line.replace(/^worktree /, "")));
-    if (existsSync8(path) || listed.some((item) => spellings.has(item))) {
+    if (existsSync7(path) || listed.some((item) => spellings.has(item))) {
       throw new WorkflowError("Cleanup postcondition failed");
     }
     if (git(store.repo, ["rev-parse", `${durableRef}^{commit}`]) !== target) {
@@ -3439,12 +2551,62 @@ function cleanupWorktree(store, destination, preservedRef) {
 }
 
 // plugins/sidecut-solo/server/src/helper/lib/docs.ts
-import { existsSync as existsSync10, readdirSync as readdirSync7, readFileSync as readFileSync8, statSync as statSync2 } from "node:fs";
-import { dirname as dirname4, join as join10, normalize as normalize2, relative } from "node:path";
+import { existsSync as existsSync9, readdirSync as readdirSync6, readFileSync as readFileSync7, statSync as statSync2 } from "node:fs";
+import { dirname as dirname3, join as join9, normalize as normalize2, relative } from "node:path";
 
 // plugins/sidecut-solo/server/src/helper/lib/names.ts
-import { existsSync as existsSync9, readdirSync as readdirSync6, readFileSync as readFileSync7, statSync } from "node:fs";
-import { basename, join as join9 } from "node:path";
+import { existsSync as existsSync8, readdirSync as readdirSync5, readFileSync as readFileSync6, statSync } from "node:fs";
+import { basename, join as join8 } from "node:path";
+var SOLO_SKILLS = [
+  "solo",
+  "solo-choose-approach",
+  "solo-research-topic",
+  "solo-plan-change",
+  "solo-build-change",
+  "solo-diagnose-problem",
+  "solo-list-work",
+  "solo-review-code",
+  "solo-review-design",
+  "solo-test-behavior",
+  "solo-deliver-change",
+  "solo-configure-project",
+  "solo-maintain-context",
+  "solo-prevent-mistake",
+  "solo-compare-plugin",
+  "solo-write-copy"
+];
+var SOLO_SKILL_ALIASES = new Map([
+  ["solo-review-change", "solo-review-code"],
+  ["solo-workflow-review-change", "solo-review-code"],
+  ["solo-verify-change", "solo-test-behavior"],
+  ["solo-workflow-verify-change", "solo-test-behavior"],
+  ["solo-finish-change", "solo-deliver-change"],
+  ["solo-workflow-finish-change", "solo-deliver-change"],
+  ["solo-workflow", "solo"],
+  ...SOLO_SKILLS.filter((name) => name !== "solo").map((name) => [
+    name.replace(/^solo-/, "solo-workflow-"),
+    name
+  ]),
+  ["solo-decide", "solo-choose-approach"],
+  ["solo-research", "solo-research-topic"],
+  ["solo-plan", "solo-plan-change"],
+  ["solo-build", "solo-build-change"],
+  ["solo-troubleshoot", "solo-diagnose-problem"],
+  ["solo-status", "solo-list-work"],
+  ["solo-review", "solo-review-code"],
+  ["solo-design-review", "solo-review-design"],
+  ["solo-verify", "solo-test-behavior"],
+  ["solo-finish", "solo-deliver-change"],
+  ["solo-setup", "solo-configure-project"],
+  ["solo-improve-workflow", "solo-prevent-mistake"],
+  ["solo-workflow-improve-workflow", "solo-prevent-mistake"],
+  ["solo-check-status", "solo-list-work"],
+  ["solo-workflow-check-status", "solo-list-work"],
+  ["solo-dogfood", "solo-compare-plugin"],
+  // Retired in 0.45.0: Sidecut Agentskills reads every plugin's skill log.
+  ["solo-show-usage", "agentskills-show-usage"],
+  ["solo-workflow-show-usage", "agentskills-show-usage"]
+]);
 var BARE_SKILLS = {
   dogfood: "solo-compare-plugin",
   "improve-workflow": "solo-prevent-mistake",
@@ -3480,14 +2642,14 @@ var RETIRED_HELPERS = ["scripts/solo.ts"];
 var CURRENT_AFTER = /^(?:\.toml|\.local\.toml|:start|:end|-owner| marker|\/(?:TASK|<task>))/;
 var CURRENT_DIR = /(?:\.git\/|state\/|\)\/|_HOME\/|\$\{?[A-Z_]*STATE[A-Z_]*\}?\/)$/;
 function manifest() {
-  const data = JSON.parse(readFileSync7(join9(pluginRoot, ".codex-plugin", "plugin.json"), "utf8"));
+  const data = JSON.parse(readFileSync6(join8(pluginRoot, ".codex-plugin", "plugin.json"), "utf8"));
   const name = String(data.name);
   const repository = String(data.repository ?? "").replace(/^https:\/\/github\.com\//, "").replace(/\.git$/, "");
-  const skills = readdirSync6(join9(pluginRoot, "skills")).filter(
-    (entry) => existsSync9(join9(pluginRoot, "skills", entry, "SKILL.md"))
+  const skills = readdirSync5(join8(pluginRoot, "skills")).filter(
+    (entry) => existsSync8(join8(pluginRoot, "skills", entry, "SKILL.md"))
   );
-  const agentDir = join9(pluginRoot, "codex", "agents");
-  const agents = (existsSync9(agentDir) ? readdirSync6(agentDir) : []).filter((entry) => entry.endsWith(".toml")).map((entry) => entry.replace(/\.toml$/, ""));
+  const agentDir = join8(pluginRoot, "codex", "agents");
+  const agents = (existsSync8(agentDir) ? readdirSync5(agentDir) : []).filter((entry) => entry.endsWith(".toml")).map((entry) => entry.replace(/\.toml$/, ""));
   const owner = repository.split("/")[0] || "SidecutStudio";
   return {
     name,
@@ -3570,11 +2732,11 @@ function retiredNames(repo) {
   const files = candidates(root2);
   const findings = [];
   for (const file of files) {
-    const path = join9(root2, file);
+    const path = join8(root2, file);
     let text;
     try {
       if (!statSync(path).isFile() || statSync(path).size > 1e6) continue;
-      text = readFileSync7(path, "utf8");
+      text = readFileSync6(path, "utf8");
     } catch {
       continue;
     }
@@ -3602,13 +2764,13 @@ var NOT_DOCS = /^(?:CHANGELOG|LICENSE|NOTICE)[^/]*$/i;
 var ABBREVIATIONS = /\b(?:e\.g|i\.e|etc|vs|cf|approx|no|Mr|Ms|Dr|St)\.$/i;
 function listFiles(root2) {
   try {
-    return git(root2, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], false).split("\0").filter((path) => path && existsSync10(join10(root2, path)));
+    return git(root2, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], false).split("\0").filter((path) => path && existsSync9(join9(root2, path)));
   } catch {
     const found = [];
     const walk = (dir) => {
       let entries;
       try {
-        entries = readdirSync7(join10(root2, dir), { withFileTypes: true });
+        entries = readdirSync6(join9(root2, dir), { withFileTypes: true });
       } catch {
         return;
       }
@@ -3655,9 +2817,9 @@ function anchors(text) {
     if (heading === void 0) continue;
     const plain = heading.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/<[^>]+>/g, "").replace(/[*`]/g, "").replace(/(^|\s)_+|_+(\s|$)/g, "$1$2");
     const base = plain.toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, "").replace(/ /g, "-");
-    const count2 = seen.get(base) ?? 0;
-    seen.set(base, count2 + 1);
-    found.add(count2 ? `${base}-${count2}` : base);
+    const count = seen.get(base) ?? 0;
+    seen.set(base, count + 1);
+    found.add(count ? `${base}-${count}` : base);
   }
   return found;
 }
@@ -3681,13 +2843,13 @@ function extraSentences(line) {
   const trimmed = line.trim();
   if (!trimmed || /^(#|\||<|>\s*\[!|\[[^\]]+\]:)/.test(trimmed)) return 0;
   const prose = trimmed.replace(/`[^`]*`/g, "code").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/https?:\/\/\S+/g, "url");
-  let count2 = 0;
+  let count = 0;
   for (const match of prose.matchAll(/[.!?]["')\]]*\s+(?=["'(]?[A-Z0-9])/g)) {
     const before = prose.slice(0, match.index + 1);
     if (ABBREVIATIONS.test(before) || /\b[A-Z]\.$/.test(before) || /\d\.$/.test(before)) continue;
-    count2++;
+    count++;
   }
-  return count2;
+  return count;
 }
 function namesOtherRepo(line, self, owner) {
   for (const [, who, name = ""] of line.matchAll(/\b([A-Z][\w-]*)\/([\w.-]+)/g)) {
@@ -3704,7 +2866,7 @@ function manifestScripts(root2, files) {
   for (const file of manifests) {
     try {
       for (const name of Object.keys(
-        JSON.parse(readFileSync8(join10(root2, file), "utf8")).scripts ?? {}
+        JSON.parse(readFileSync7(join9(root2, file), "utf8")).scripts ?? {}
       ))
         names.add(name);
     } catch {
@@ -3763,7 +2925,7 @@ function docsCheck(repo, options = {}) {
   const read2 = (file) => {
     if (!texts.has(file)) {
       try {
-        texts.set(file, readFileSync8(join10(root2, file), "utf8"));
+        texts.set(file, readFileSync7(join9(root2, file), "utf8"));
       } catch {
         texts.set(file, "");
       }
@@ -3771,21 +2933,21 @@ function docsCheck(repo, options = {}) {
     return texts.get(file);
   };
   for (const file of docs) {
-    const path = join10(root2, file);
+    const path = join9(root2, file);
     if (!statSync2(path).isFile() || statSync2(path).size > 1e6) continue;
     const text = read2(file);
-    const here = dirname4(file);
+    const here = dirname3(file);
     const own = anchors(text);
     for (const [line, raw] of proseLines(text)) {
       for (const match of raw.matchAll(/(?<!`)`([^`\s]+)`(?!`)/g)) {
-        const span2 = match[1];
+        const span = match[1];
         const next = raw.slice(match.index + match[0].length, match.index + match[0].length + 30);
         if (/^\W{0,3}(?:was |is |has been )?(?:deleted|removed|retired|renamed|gone)\b/i.test(next))
           continue;
-        const token = span2.replace(/^\.\//, "").replace(/(?::\d+(?:-\d+)?|#.*)$/, "").replace(/[.,;:]$/, "");
+        const token = span.replace(/^\.\//, "").replace(/(?::\d+(?:-\d+)?|#.*)$/, "").replace(/[.,;:]$/, "");
         if (!token || /[<>$|=()@~\\]|:\/\/|^\//.test(token)) continue;
         if (token.split("/").some((part) => /^[A-Z][A-Z0-9_]+$/.test(part))) continue;
-        const fromDoc = relative(".", join10(here, token));
+        const fromDoc = relative(".", join9(here, token));
         const first = token.split("/")[0];
         const relativeToDoc = token.startsWith("../") || here !== "." && exists(fromDoc);
         const wasHere = !top.has(first) && deleted.has(token.replace(/\/$/, "")) && !/\b(?:deleted|removed|retired|renamed|moved|gone|dropped|formerly|used to)\b/i.test(raw);
@@ -3797,7 +2959,7 @@ function docsCheck(repo, options = {}) {
             file,
             line,
             kind: "path",
-            found: span2,
+            found: span,
             detail: "no such file or folder in the repository"
           };
           missing.push({ problem, path: token });
@@ -3819,9 +2981,9 @@ function docsCheck(repo, options = {}) {
         } catch {
           linked = rawPath;
         }
-        const resolved = linked ? relative(".", linked.startsWith("/") ? `.${linked}` : join10(here, linked)) : file;
+        const resolved = linked ? relative(".", linked.startsWith("/") ? `.${linked}` : join9(here, linked)) : file;
         if (resolved.startsWith("..")) continue;
-        if (linked && !exists(resolved) && !existsSync10(join10(root2, resolved))) {
+        if (linked && !exists(resolved) && !existsSync9(join9(root2, resolved))) {
           problems2.push({
             file,
             line,
@@ -4007,18 +3169,18 @@ async function run(store, key, argv, timeout = 120) {
 }
 
 // plugins/sidecut-solo/server/src/helper/lib/handoff.ts
-import { existsSync as existsSync11, readFileSync as readFileSync9, rmSync as rmSync2 } from "node:fs";
-import { join as join11 } from "node:path";
+import { existsSync as existsSync10, readFileSync as readFileSync8, rmSync as rmSync2 } from "node:fs";
+import { join as join10 } from "node:path";
 var GRACE_MS = 6e4;
 function prNumber(pr) {
   return /([1-9][0-9]*)$/.exec(pr)?.[1] ?? pr;
 }
 function recordPath(repo, pr) {
-  return join11(commonDir(repo), "solo-handoffs", `pr-${prNumber(pr)}.json`);
+  return join10(commonDir(repo), "solo-handoffs", `pr-${prNumber(pr)}.json`);
 }
 function read(path) {
   try {
-    return JSON.parse(readFileSync9(path, "utf8"));
+    return JSON.parse(readFileSync8(path, "utf8"));
   } catch {
     return {};
   }
@@ -4126,7 +3288,7 @@ async function waitMerge(repo, pr, require2, timeoutS, intervalS) {
       }
     }
   } finally {
-    if (existsSync11(path)) {
+    if (existsSync10(path)) {
       const record = read(path);
       if (record.waiter?.pid === process.pid) {
         delete record.waiter;
@@ -4286,9 +3448,9 @@ async function automerge(repo, pr, options) {
 }
 
 // plugins/sidecut-solo/server/src/helper/lib/qa.ts
-import { readFileSync as readFileSync10 } from "node:fs";
-import { join as join12 } from "node:path";
-var SCHEMAS = join12(pluginRoot, "server", "data", "qa");
+import { readFileSync as readFileSync9 } from "node:fs";
+import { join as join11 } from "node:path";
+var SCHEMAS = join11(pluginRoot, "server", "data", "qa");
 function typeMatches(type, value) {
   if (type === "null") return value === null;
   if (type === "array") return Array.isArray(value);
@@ -4354,7 +3516,7 @@ function schemaErrors(schema2, value, at = "$") {
   return errors;
 }
 function schema(name) {
-  return JSON.parse(readFileSync10(join12(SCHEMAS, `${name}.schema.json`), "utf8"));
+  return JSON.parse(readFileSync9(join11(SCHEMAS, `${name}.schema.json`), "utf8"));
 }
 function runProblems(scenario, run2) {
   const found = [
@@ -4470,7 +3632,7 @@ function comparePair(withRun, withoutRun) {
   return lines;
 }
 function qaCommand(command, paths) {
-  const [scenario, ...runs] = paths.map((path) => JSON.parse(readFileSync10(path, "utf8")));
+  const [scenario, ...runs] = paths.map((path) => JSON.parse(readFileSync9(path, "utf8")));
   const [first, second] = runs;
   const compare = command === "qa-compare";
   const found = compare ? pairProblems(scenario, first, second) : runProblems(scenario, first);
@@ -4486,8 +3648,8 @@ function qaCommand(command, paths) {
 }
 
 // plugins/sidecut-solo/server/src/helper/lib/surface.ts
-import { readFileSync as readFileSync11 } from "node:fs";
-import { join as join13 } from "node:path";
+import { readFileSync as readFileSync10 } from "node:fs";
+import { join as join12 } from "node:path";
 var NOT_SEEN = [
   /(^|\/)(tests?|__tests__|e2e|fixtures|__snapshots__|node_modules|\.github)\//i,
   /^(dist|build|out)\//,
@@ -4583,7 +3745,7 @@ function userFacing(dir, base, head, policy) {
     ];
     changed = changedLines(from) + untracked.reduce((sum, p) => {
       try {
-        return sum + readFileSync11(join13(repo, p), "utf8").split("\n").length;
+        return sum + readFileSync10(join12(repo, p), "utf8").split("\n").length;
       } catch {
         return sum;
       }
@@ -4764,21 +3926,6 @@ var COMMANDS = {
     help: "Compare with/without-plugin runs",
     positionals: ["scenario", "with", "without"]
   },
-  usage: {
-    help: "Solo's skills from Claude Code's usage export or the skill hook log, plus the helper's own refusals",
-    options: {
-      days: { kind: "string", about: "how far back to look (default 7)" },
-      share: {
-        kind: "flag",
-        about: "print only one line of skill run counts to paste somewhere yourself; sends nothing"
-      },
-      html: {
-        kind: "string",
-        about: "also save the usage dashboard as a self-contained HTML file"
-      },
-      json: { kind: "flag", about: "print the report and the dashboard summary as JSON instead" }
-    }
-  },
   "codex-agents": {
     help: "Show or install Solo's agent profiles in this project's .codex/agents/",
     options: { install: { kind: "flag" } }
@@ -4912,11 +4059,11 @@ function summary(data) {
   };
 }
 function json(path) {
-  return JSON.parse(readFileSync12(path, "utf8"));
+  return JSON.parse(readFileSync11(path, "utf8"));
 }
 function inlineReview(args) {
-  const count2 = args["blocking-findings"];
-  const findings = count2 !== void 0 && /^none$/i.test(count2) ? 0 : count2 !== void 0 && /^\d+$/.test(count2) ? Number(count2) : void 0;
+  const count = args["blocking-findings"];
+  const findings = count !== void 0 && /^none$/i.test(count) ? 0 : count !== void 0 && /^\d+$/.test(count) ? Number(count) : void 0;
   return {
     head: args["reviewed-head"],
     reviewer: args.reviewer,
@@ -4951,7 +4098,7 @@ function reviewFrom(args, repo, base) {
   );
 }
 function brief(repo, settings) {
-  const solo = `sh ${JSON.stringify(join14(pluginRoot, "server", "data", "helper", "solo"))}`;
+  const solo = `sh ${JSON.stringify(join13(pluginRoot, "server", "data", "helper", "solo"))}`;
   const checks = settings.required_checks?.length ? settings.required_checks.join(", ") : "the base branch's protection rules";
   const policy = settings.merge ?? DEFAULTS.merge;
   return [
@@ -4963,13 +4110,6 @@ function brief(repo, settings) {
     `Repo: ${repo}`
   ].join(" ");
 }
-var VERSION = (() => {
-  try {
-    return json(join14(pluginRoot, ".codex-plugin", "plugin.json")).version ?? "?";
-  } catch {
-    return "?";
-  }
-})();
 async function main(argv) {
   const leading = {};
   while (argv[0] === "--repo" || argv[0] === "--task") {
@@ -5085,40 +4225,6 @@ async function main(argv) {
       return qaCommand(command, [positional(0), positional(1)]);
     case "qa-compare":
       return qaCommand(command, [positional(0), positional(1), positional(2)]);
-    case "usage": {
-      const days = Number(args.days ?? 7);
-      if (!(days > 0)) throw new WorkflowError("--days must be a positive number");
-      const records = readJsonl(usageFile());
-      const refusals = readRefusals();
-      const runs = readSkillRuns();
-      const since = new Date(Date.now() - days * 864e5);
-      if (args.share) {
-        if (args.json || args.html !== void 0)
-          throw new WorkflowError("usage: give --share alone, without --json or --html");
-        console.log(shareLine(records, runs, since, days, VERSION));
-        return 0;
-      }
-      if (args.json) {
-        if (args.html !== void 0)
-          throw new WorkflowError("usage: give --json or --html, not both");
-        const output = {
-          report: soloReport(records, refusals, since, /* @__PURE__ */ new Date(), runs),
-          summary: summarize(records, refusals, since, /* @__PURE__ */ new Date(), runs)
-        };
-        console.log(JSON.stringify(output));
-        return 0;
-      }
-      console.log(soloReport(records, refusals, since, /* @__PURE__ */ new Date(), runs));
-      if (typeof args.html === "string") {
-        writeFileSync3(
-          args.html,
-          dashboardPage(summarize(records, refusals, since, /* @__PURE__ */ new Date(), runs))
-        );
-        console.log(`
-Dashboard saved to ${args.html}`);
-      }
-      return 0;
-    }
     case "codex-agents":
       result = codexAgents(repo, Boolean(args.install));
       break;
@@ -5249,11 +4355,10 @@ if (import.meta.main) {
     while (/^--(repo|task)(=|$)/.test(argv[at] ?? ""))
       at += argv[at].includes("=") ? 1 : 2;
     const name = argv[at] ?? "";
-    logRefusal(COMMANDS[name] ? name : "?", message, VERSION);
     console.error(`Blocked: ${message}`);
     if (name === "merge")
       console.error(
-        `Merges follow Deliver Change, which lists every requirement: read ${join14(pluginRoot, "skills", "solo-deliver-change", "SKILL.md")}`
+        `Merges follow Deliver Change, which lists every requirement: read ${join13(pluginRoot, "skills", "solo-deliver-change", "SKILL.md")}`
       );
     process.exit(2);
   }

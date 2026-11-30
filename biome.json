@@ -36,7 +36,6 @@
       "!plugins/sidecut-solo/server/data/workflows",
       "!**/*.md",
       "!plugins/sidecut-solo/server/index.mjs",
-      "!plugins/sidecut-solo/server/usage.html",
       "!**/server/data/helper/solo.mjs",
       "!package-lock.json"
     ]

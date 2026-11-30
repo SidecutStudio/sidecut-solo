@@ -43,7 +43,6 @@ Verify claimed provider outcomes before reporting them. Report decisions, skippe
 | solo-maintain-context | Discover scoped project guidance and scaffold context packs or maintain evidence-backed coding standards and review docs. |
 | solo-prevent-mistake | Correct demonstrated recurring working-method failures with a scoped change. |
 | solo-compare-plugin | Record requested real use or equivalent comparisons without overstating attribution. |
-| solo-show-usage | Show local usage, cost and recording health in the host's own view, read only. |
 | solo-write-copy | Write or edit words people read from real specifics in the project's voice, scan for AI-writing tells, save the user's picked and rejected lines, and tighten the wording of a repo's agent docs. |
 
 Read-only skills do not gain implementation permission from discovering a defect. Configuration edits settings and instruction wiring rather than product code or CI.
@@ -83,15 +82,12 @@ The host configurations are `.mcp.json`, `mcp.json`, and `mcp_config.json` (in A
 | get_pr_checks | checks |
 | list_merged_branches | merged |
 | get_user_facing_changes | user-facing |
-| get_usage | usage --json |
 
 Each MCP call uses fixed argument arrays without a shell. Reject dash-led references and range expressions before passing values to Git or GitHub CLI.
 
 Preserve existing tool names and output fields. Unknown information stays unknown rather than guessed.
 
-The server never pushes, merges, deletes, writes task records or saves output files. A refused helper call can append a local refusal record.
-
-The usage tool provides an MCP App dashboard where supported. Terminal clients receive the equivalent text report.
+The server never pushes, merges, deletes, writes task records or saves output files.
 
 ## Hooks and roles
 
@@ -103,7 +99,7 @@ In configured repositories the merge guard refuses any shell command whose text 
 
 A malformed or unavailable hook input fails open without becoming merge permission. Helper gates remain responsible for delivery checks and permission.
 
-The standard skill log is local and on by default (opt out via `SIDECUT_SKILL_LOG=0`, `DO_NOT_TRACK=1`, or CI). The retained usage receiver, dashboard and helper refusal logging remain supported by explicit comparison scope.
+The standard skill log is local and on by default (opt out via `SIDECUT_SKILL_LOG=0`, `DO_NOT_TRACK=1`, or CI). Solo has no usage report of its own: Sidecut Agentskills' `agentskills-show-usage` reads that log.
 
 Reviewer, refuter, investigator and verifier instructions live in agents. Generated Codex profiles use solo role prefixes and remain synchronized with those instructions.
 
@@ -143,7 +139,6 @@ A hands-off task ([hands-off.md](hands-off.md)) takes the recommended option at 
 | codex-agents | Inspect or install missing project profiles without overwriting existing files. |
 | docs-check | Check project instructions and docs against the repository: paths, links and anchors, package scripts, Solo names and optionally one sentence per line. Exits 1 on problems. |
 | retired-names | Find retired Solo plugin, repository, helper path and skill names in project instructions, the Codex marketplace file and hooks. |
-| usage | Summarize local usage and refusals, with optional JSON or a standalone HTML dashboard. |
 
 Every helper command provides its own help. Push confirms the read-back remote tip and never forces.
 
