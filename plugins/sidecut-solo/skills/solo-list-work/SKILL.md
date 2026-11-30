@@ -1,6 +1,6 @@
 ---
 name: solo-list-work
-description: "Shows unfinished work and what could be lost. Use when the user asks about branches, project copies, open PRs or cleanup safety. Not for cleanup itself (use solo-deliver-change)."
+description: "Shows unfinished work and what could be lost. Use when the user asks about branches, project copies, open PRs or whether a branch is safe to delete. Not for deleting it (use solo-deliver-change)."
 argument-hint: "[branch, PR or question]"
 allowed-tools:
   - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" config *)
