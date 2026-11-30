@@ -33,13 +33,20 @@ Record what a plugin actually contributed and limit conclusions to observed evid
 
 ## Rules
 
-Never label a baseline plugin version without-plugin. The existing `qa-compare` command does not compare two plugin versions.
+Never label a baseline plugin version without-plugin.
 
 One retrospective session cannot establish what the plugin caused. Log useful observations while stating that attribution remains inconclusive.
 
-Obtain a bounded allowance before new paid runs. Reuse the user's existing allowance and stop before exceeding it.
+Obtain a bounded allowance before new paid runs, and reuse the user's existing allowance.
 
 Use throwaway fixtures for repeated runs. Do not replay production writes, payments, DNS changes or releases to create a pair.
+
+## Resolve comparison problems
+
+- **The plugin shows up in the without-plugin session:** the pair doesn't hold. Record nothing as without-plugin and run a fresh session with the plugin absent.
+- **`solo qa-check` refuses a record:** fix what it names and validate again before comparing. A record that passes still proves neither success nor attribution.
+- **The user wants two plugin versions compared with `qa-compare`:** it doesn't compare versions. Record each as `kind: "regression"` and compare them in a paired report, as steps 10 and 11 say.
+- **A paid run would go past the allowance:** stop before it and ask for more.
 
 ## Done when
 

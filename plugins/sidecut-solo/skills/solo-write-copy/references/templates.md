@@ -1,6 +1,6 @@
 # Homepage and listing copy templates
 
-Use these shapes for homepage and listing copy. For READMEs and technical docs, use [readme-shape.md](readme-shape.md) and write directly from the code instead.
+Use these shapes for homepage and listing copy. For READMEs and technical docs, follow README and technical doc shape in [SKILL.md](../SKILL.md) and write directly from the code instead.
 
 Fill each slot with facts from the product's own repo. Never copy lines from the examples linked below. Read those sources live for full context, and keep quotes to a short line.
 

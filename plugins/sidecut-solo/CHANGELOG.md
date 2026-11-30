@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.44.0] - 2026-11-30
+
+### Changed
+
+- Every skill except `solo` now ends with a "Resolve ... problems" section that says what to do when a step fails, in place of failure notes spread through its steps and rules.
+- `solo-test-behavior`, `solo-diagnose-problem`, `solo-show-usage` and `solo-maintain-context` now choose between a chat answer and an HTML report with `visual-reports.md`, as the review skills already did.
+- Short reference and example files that only one skill read are now part of that skill's SKILL.md, so a skill needs fewer reads. The four that tests read directly stay as files.
+- Moved to Agentskills 2.20.0. The README now puts Install first, AGENTS.md gains Read this when and Decisions sections, and the `docs/specification.md` pointer is gone in favour of the packaged specification.
+
 ## [0.43.4] - 2026-11-28
 
 ### Changed

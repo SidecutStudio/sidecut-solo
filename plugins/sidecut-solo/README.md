@@ -2,40 +2,6 @@
 
 Hand your coding agent a whole change and get back a reviewed pull request that follows your repo's rules.
 
-## What it does
-
-Say "fix signup and get it merged" and it finds the cause, makes the fix, gets it reviewed and merges it once the checks pass, stopping only when a decision is yours. It works across Claude Code, Codex and Gemini/Antigravity.
-
-The hard part isn't writing the code. It's everything an agent tends to skip after that: calling a queued check a pass, merging a commit nobody reviewed, losing uncommitted work while cleaning up, or saying "shipped" when only the merge happened. Solo moves those steps out of the agent's judgment and into a helper that checks them:
-
-- **Merges only what was reviewed.** The helper merges a pull request at the exact commit that was reviewed, and only once every required check passed on that commit. A missing, skipped, queued or cancelled check is never a pass.
-- **A second pair of eyes, sized to the risk.** A typo gets a careful pass from the agent itself. An ordinary fix goes to an independent reviewer agent that reads the exact diff cold, and the agent then checks the reviewer's claims against the code. Sign-in, payments, CI or hooks get a deep review, and a refuter agent challenges any surprising serious finding before you see it.
-- **Work survives the session.** Each task keeps a record of what's been pushed and merged, so the next session resumes from what's really on disk and on GitHub instead of what an old message claimed.
-- **Nothing lost in cleanup.** Branches and worktrees are deleted only once the helper proves their commits are already in the target branch.
-- **Your rules, per repo.** One small settings file per project says when the agent may merge and which checks and files it must respect.
-
-The `solo` skill routes each request to the right step, or you can name one:
-
-| Skill | Does |
-| --- | --- |
-| `solo` | Coordinates project work through the appropriate Solo skills. |
-| `solo-build-change` | Implements a requested change and checks its behavior. |
-| `solo-choose-approach` | Compares workable approaches for a grounded recommendation. |
-| `solo-compare-plugin` | Compares plugin sessions and controlled runs from recorded evidence. |
-| `solo-configure-project` | Maintains Solo settings and repository instruction wiring. |
-| `solo-deliver-change` | Delivers authorized work through project checks, merge and cleanup. |
-| `solo-diagnose-problem` | Investigates a failure or performance problem using evidence. |
-| `solo-list-work` | Shows unfinished work and what could be lost. |
-| `solo-maintain-context` | Maintains repo-owned context packs and evidence-backed coding standards and review guidance. |
-| `solo-plan-change` | Turns a settled change into ordered steps with checks. |
-| `solo-prevent-mistake` | Removes the cause of a recurring project mistake. |
-| `solo-research-topic` | Finds outside facts with current sources. |
-| `solo-review-code` | Reviews code for defects and delivery risks. |
-| `solo-review-design` | Reviews rendered screens for concrete design improvements. |
-| `solo-show-usage` | Shows which skills, tools and agents ran, what they cost and whether usage is still being recorded. |
-| `solo-test-behavior` | Tests what a product does through its real interface. |
-| `solo-write-copy` | Writes words people read so they're specific, sound like their author and carry no AI-writing tells. |
-
 ## Install
 
 You need Git, Node.js 24 or newer, and, to deliver through GitHub, the GitHub CLI (`gh`) signed in.
@@ -71,6 +37,40 @@ Open a project and ask in plain words:
 - "Why is checkout slow? Find the cause before changing anything."
 - "Review this change and test whether saved settings survive a refresh."
 - "What's unfinished here, and is anything at risk of being lost?"
+
+## What it does
+
+Say "fix signup and get it merged" and it finds the cause, makes the fix, gets it reviewed and merges it once the checks pass, stopping only when a decision is yours. It works across Claude Code, Codex and Gemini/Antigravity.
+
+The hard part isn't writing the code. It's everything an agent tends to skip after that: calling a queued check a pass, merging a commit nobody reviewed, losing uncommitted work while cleaning up, or saying "shipped" when only the merge happened. Solo moves those steps out of the agent's judgment and into a helper that checks them:
+
+- **Merges only what was reviewed.** The helper merges a pull request at the exact commit that was reviewed, and only once every required check passed on that commit. A missing, skipped, queued or cancelled check is never a pass.
+- **A second pair of eyes, sized to the risk.** A typo gets a careful pass from the agent itself. An ordinary fix goes to an independent reviewer agent that reads the exact diff cold, and the agent then checks the reviewer's claims against the code. Sign-in, payments, CI or hooks get a deep review, and a refuter agent challenges any surprising serious finding before you see it.
+- **Work survives the session.** Each task keeps a record of what's been pushed and merged, so the next session resumes from what's really on disk and on GitHub instead of what an old message claimed.
+- **Nothing lost in cleanup.** Branches and worktrees are deleted only once the helper proves their commits are already in the target branch.
+- **Your rules, per repo.** One small settings file per project says when the agent may merge and which checks and files it must respect.
+
+The `solo` skill routes each request to the right step, or you can name one:
+
+| Skill | Does |
+| --- | --- |
+| `solo` | Coordinates project work through the appropriate Solo skills. |
+| `solo-build-change` | Implements a requested change and checks its behavior. |
+| `solo-choose-approach` | Compares workable approaches for a grounded recommendation. |
+| `solo-compare-plugin` | Compares plugin sessions and controlled runs from recorded evidence. |
+| `solo-configure-project` | Maintains Solo settings and repository instruction wiring. |
+| `solo-deliver-change` | Delivers authorized work through project checks, merge and cleanup. |
+| `solo-diagnose-problem` | Investigates a failure or performance problem using evidence. |
+| `solo-list-work` | Shows unfinished work and what could be lost. |
+| `solo-maintain-context` | Maintains repo-owned context packs and evidence-backed coding standards and review guidance. |
+| `solo-plan-change` | Turns a settled change into ordered steps with checks. |
+| `solo-prevent-mistake` | Removes the cause of a recurring project mistake. |
+| `solo-research-topic` | Finds outside facts with current sources. |
+| `solo-review-code` | Reviews code for defects and delivery risks. |
+| `solo-review-design` | Reviews rendered screens for concrete design improvements. |
+| `solo-show-usage` | Shows which skills, tools and agents ran, what they cost and whether usage is still being recorded. |
+| `solo-test-behavior` | Tests what a product does through its real interface. |
+| `solo-write-copy` | Writes words people read so they're specific, sound like their author and carry no AI-writing tells. |
 
 ## Settings
 

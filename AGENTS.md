@@ -2,6 +2,16 @@
 
 Sidecut Solo is an engineering workflow plugin for AI coding agents. Preserve its product contract, host parity and repository integrations.
 
+## Read this when
+
+| You're working on | Read |
+| --- | --- |
+| What the plugin does, installing it | [README.md](README.md) |
+| Solo's behavior, package boundaries or delivery guarantees | [specification.md](plugins/sidecut-solo/server/data/specification.md) |
+| Versioning, releasing, the marketplace handoff | [RELEASING.md](RELEASING.md) |
+| Wording in skills, docs and product copy | [VOICE.md](VOICE.md) |
+| What changed in each version | [CHANGELOG.md](CHANGELOG.md) |
+
 ## Commands
 
 | Command | Does |
@@ -28,7 +38,6 @@ plugins/sidecut-solo/
 scripts/
 evals/
 tests/
-docs/specification.md
 dogfood/            scrubbed example records; the full history is in the private sidecut-evals repo
 ```
 
@@ -41,7 +50,7 @@ dogfood/            scrubbed example records; the full history is in the private
 - A bundled registered connector uses `.app.json` and the Codex manifest's `apps` field; any direct MCP fallback uses the same declaration name and stays remote. Verify the connector id and endpoint from its registration.
 <!-- sidecut:end house-style -->
 
-- Read `docs/specification.md` and the affected skill before changing behavior. The full contract ships in the plugin's `server/data/specification.md`.
+- Read the specification and the affected skill before changing behavior.
 - Use Node.js 24 and npm; preserve the pinned tools. Keep `package-lock.json` as the only package lockfile.
 - Keep runtime source under `plugins/sidecut-solo/server/src/`. The installed helper launcher is `server/data/helper/solo` and has no runtime dependencies.
 - Resolve installed files from the loaded plugin root. Keep MCP operations read-only, with fixed argument arrays and existing tool outputs.
@@ -55,15 +64,19 @@ dogfood/            scrubbed example records; the full history is in the private
 - Preserve unrelated work, unique commits and files. Remove only task-created resources whose content is proven preserved.
 - Reuse current-task permission. After `check` and `secrets` pass on main, Release publishes the manifest version if it has no release yet, so a merge of a version bump has publication effect `automatic`. You give standing permission for that release with merge permission here: pass `--publication-authorized`.
 - Confirm requested merges, tags, releases, archives, checksums, deployments and installed updates separately before claiming completion.
-- Keep the cloud-only dependency bootstrap. It is a repository integration rather than an installed plugin file.
-- CI runs on GitHub-hosted Linux, and `solo-workflow.toml` names the required checks. Keep actions and downloaded tools pinned.
 - Keep usage logging, the local dashboard and helper refusal reporting available.
 - Never store prompts, commands, secret values or account credentials in usage logs. Check the receiver's allowlist before changing recorded fields.
 - Historical dogfood and session records live in the private sidecut-evals repo (`records/`); keep them unchanged there. `evals/` is generated from the same repo: edit the cases there and sync, and `evals-source.json` makes `npm run check` fail on an edit here. `dogfood/` here holds only scrubbed examples with placeholder names. Save new records there only when requested, and distinguish observations from attribution.
 - Keep personal overrides in ignored `solo-workflow.local.toml`. Never write global host configuration through project setup.
-- Install Claude plugins through account-synced marketplaces or user scope. Do not enable repository plugin overrides.
-- Keep current guidance here and product facts in the specification. Replace stale text rather than adding status ledgers or migration archives.
 - Use Sidecut Studio attribution and `https://sidecut.dev`. After publication, reconcile the shared marketplace bundle as described in `RELEASING.md`.
+
+## Decisions
+
+- The product contract ships inside the plugin, in `server/data/specification.md`, so installed agents read the same rules maintainers do. This file holds current guidance only; replace stale text rather than adding status ledgers or migration archives.
+- MCP tools stay read-only. Anything that merges, pushes or deletes goes through the helper, which checks the reviewed commit and required checks itself.
+- CI runs on GitHub-hosted Linux, and `solo-workflow.toml` names the required checks. Actions and downloaded tools stay pinned.
+- The cloud-only dependency bootstrap in `.claude/` stays: it is a repository integration, not an installed plugin file.
+- Claude plugins install through account-synced marketplaces or user scope, never repository plugin overrides.
 
 <!-- solo-workflow:start -->
 ## Sidecut Solo
