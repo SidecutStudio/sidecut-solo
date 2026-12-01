@@ -139,9 +139,11 @@ const changes = {
 const deletes = { readOnlyHint: false, destructiveHint: true, idempotentHint: false };
 
 const REMOTE = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
-const remoteInput = z
-  .string()
-  .regex(REMOTE, 'remote must be a remote name such as origin')
+const remoteName = z.string().regex(REMOTE, 'remote must be a remote name such as origin');
+const remoteInput = remoteName
+  .optional()
+  .describe('Remote name, such as origin or github; default: origin');
+const pushRemote = remoteName
   .optional()
   .describe(
     "Remote name, such as origin or github; default: the branch's upstream remote, else origin",
@@ -272,7 +274,7 @@ server.registerTool(
       "Pushes HEAD of the current branch to its remote branch, never forcing and never the base branch, and returns the remote tip read back afterwards. Use it to push when your own shell can't reach the remote, as in Cowork's sandbox, after giving the clone a remote with the repository's URL.",
     inputSchema: z.object({
       repo: repoInput,
-      remote: remoteInput,
+      remote: pushRemote,
       to: ref(
         'Remote branch to push to; default: the upstream branch, else the same name',
       ).optional(),

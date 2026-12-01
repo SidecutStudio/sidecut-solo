@@ -2111,11 +2111,28 @@ function fetchRemote(repo, remote = "origin") {
     moved: [...after.keys()].filter((name) => before.has(name) && before.get(name) !== after.get(name)).sort()
   };
 }
+function githubRepo(url) {
+  const match = /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(
+    url.trim()
+  );
+  return match ? `${match[1]}/${match[2]}` : null;
+}
 function deleteRemoteMerged(repo, into, names, remote = "origin") {
   if (!names.length) throw new WorkflowError("Name the branches to delete");
   const fetched = fetchRemote(repo, remote);
   const refs = remoteRefs(repo, remote);
-  const base = defaultBranch(repo, remote);
+  const symref = spawn(
+    ["git", "-C", repo, "ls-remote", "--symref", remote, "HEAD"],
+    void 0,
+    void 0,
+    6e4
+  );
+  const base = /^ref:\s+refs\/heads\/(\S+)\s+HEAD$/m.exec(symref.stdout)?.[1];
+  if (symref.code || !base) {
+    throw new WorkflowError(
+      `Deleted nothing. Couldn't read the default branch of ${remote}, so it can't be protected`
+    );
+  }
   const target = gitRun(repo, ["rev-parse", "--symbolic-full-name", into]).stdout.trim();
   const refused = [];
   const rows = [];
@@ -2138,6 +2155,28 @@ function deleteRemoteMerged(repo, into, names, remote = "origin") {
     }
   }
   if (refused.length) throw new WorkflowError(`Deleted nothing. ${refused.join("; ")}`);
+  const github = githubRepo(gitRun(repo, ["remote", "get-url", remote]).stdout);
+  if (github) {
+    for (const row of result.branches) {
+      let based;
+      try {
+        based = gh(repo, [
+          "api",
+          `repos/${github}/pulls?state=open&base=${encodeURIComponent(row.branch)}&per_page=100`
+        ]);
+      } catch (error) {
+        throw new WorkflowError(
+          `Deleted nothing. Couldn't check for open PRs based on ${row.branch}: ${error.message}`
+        );
+      }
+      if (based.length) {
+        refused.push(
+          `${row.branch}: open PR ${based.map((pr) => `#${pr.number}`).join(", ")} is based on it; retarget it first`
+        );
+      }
+    }
+    if (refused.length) throw new WorkflowError(`Deleted nothing. ${refused.join("; ")}`);
+  }
   const leases = result.branches.map(
     (row) => `--force-with-lease=refs/heads/${row.branch}:${row.tip}`
   );

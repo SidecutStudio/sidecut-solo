@@ -21679,7 +21679,9 @@ var changes = {
 };
 var deletes = { readOnlyHint: false, destructiveHint: true, idempotentHint: false };
 var REMOTE = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
-var remoteInput = string2().regex(REMOTE, "remote must be a remote name such as origin").optional().describe(
+var remoteName = string2().regex(REMOTE, "remote must be a remote name such as origin");
+var remoteInput = remoteName.optional().describe("Remote name, such as origin or github; default: origin");
+var pushRemote = remoteName.optional().describe(
   "Remote name, such as origin or github; default: the branch's upstream remote, else origin"
 );
 var branchList = array(ref("Branch")).min(1).describe("Branch names to delete, such as fix/login; all or none are deleted");
@@ -21784,7 +21786,7 @@ server.registerTool(
     description: "Pushes HEAD of the current branch to its remote branch, never forcing and never the base branch, and returns the remote tip read back afterwards. Use it to push when your own shell can't reach the remote, as in Cowork's sandbox, after giving the clone a remote with the repository's URL.",
     inputSchema: object({
       repo: repoInput,
-      remote: remoteInput,
+      remote: pushRemote,
       to: ref(
         "Remote branch to push to; default: the upstream branch, else the same name"
       ).optional()

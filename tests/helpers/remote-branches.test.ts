@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import {
   deleteRemoteMerged,
   fetchRemote,
+  githubRepo,
 } from '../../plugins/sidecut-solo/server/src/helper/lib/delivery.ts';
 import { git, gitRun } from '../../plugins/sidecut-solo/server/src/helper/lib/git.ts';
 import { cli, commit, makeRepo } from './fixture.ts';
@@ -107,5 +108,16 @@ describe('delete-remote-merged', () => {
     expect(result.stderr).toBe('');
     expect(JSON.parse(result.stdout).deleted[0]).toMatchObject({ branch: 'done' });
     expect(remoteTip(remote, 'done')).toBeNull();
+  });
+});
+
+describe('githubRepo', () => {
+  test('reads owner and name from GitHub remote URLs only', () => {
+    expect(githubRepo('https://github.com/SidecutStudio/sidecut-solo.git')).toBe(
+      'SidecutStudio/sidecut-solo',
+    );
+    expect(githubRepo('https://github.com/a/b')).toBe('a/b');
+    expect(githubRepo('/tmp/remote.git')).toBeNull();
+    expect(githubRepo('https://example.com/a/b.git')).toBeNull();
   });
 });

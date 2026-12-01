@@ -241,18 +241,39 @@ export function fetchRemote(repo: string, remote = 'origin') {
   };
 }
 
+/** `owner/name` for a GitHub remote URL (HTTPS or SSH), else null. Exported for tests. */
+export function githubRepo(url: string): string | null {
+  const match =
+    /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(
+      url.trim(),
+    );
+  return match ? `${match[1]}/${match[2]}` : null;
+}
+
 /**
  * Delete the named branches on a remote, all or none, once `merged` proves each one's remote tip
- * is in `into`. Fetches first, never deletes the remote's default branch or the target, and leases
- * each delete on the tip it checked, so a branch that moved since is left alone. A deleted branch
- * whose content is in the target has nothing left to merge, so an open PR on it closes with no
- * loss.
+ * is in `into`. Fetches first, asks the remote for its default branch and never deletes it or the
+ * target, and leases each delete on the tip it checked, so a branch that moved since is left
+ * alone. On a GitHub remote it also refuses while an open PR is based on a branch it would delete,
+ * since GitHub closes that PR. An open PR whose head is the branch has nothing left to merge.
  */
 export function deleteRemoteMerged(repo: string, into: string, names: string[], remote = 'origin') {
   if (!names.length) throw new WorkflowError('Name the branches to delete');
   const fetched = fetchRemote(repo, remote);
   const refs = remoteRefs(repo, remote);
-  const base = defaultBranch(repo, remote);
+  // Asked of the remote every time: a local <remote>/HEAD can be missing or stale.
+  const symref = spawn(
+    ['git', '-C', repo, 'ls-remote', '--symref', remote, 'HEAD'],
+    undefined,
+    undefined,
+    60_000,
+  );
+  const base = /^ref:\s+refs\/heads\/(\S+)\s+HEAD$/m.exec(symref.stdout)?.[1];
+  if (symref.code || !base) {
+    throw new WorkflowError(
+      `Deleted nothing. Couldn't read the default branch of ${remote}, so it can't be protected`,
+    );
+  }
   const target = gitRun(repo, ['rev-parse', '--symbolic-full-name', into]).stdout.trim();
   const refused: string[] = [];
   const rows: Branch[] = [];
@@ -275,6 +296,28 @@ export function deleteRemoteMerged(repo: string, into: string, names: string[], 
     }
   }
   if (refused.length) throw new WorkflowError(`Deleted nothing. ${refused.join('; ')}`);
+  const github = githubRepo(gitRun(repo, ['remote', 'get-url', remote]).stdout);
+  if (github) {
+    for (const row of result.branches) {
+      let based: Json[];
+      try {
+        based = gh(repo, [
+          'api',
+          `repos/${github}/pulls?state=open&base=${encodeURIComponent(row.branch)}&per_page=100`,
+        ]);
+      } catch (error) {
+        throw new WorkflowError(
+          `Deleted nothing. Couldn't check for open PRs based on ${row.branch}: ${(error as Error).message}`,
+        );
+      }
+      if (based.length) {
+        refused.push(
+          `${row.branch}: open PR ${based.map((pr) => `#${pr.number}`).join(', ')} is based on it; retarget it first`,
+        );
+      }
+    }
+    if (refused.length) throw new WorkflowError(`Deleted nothing. ${refused.join('; ')}`);
+  }
   // A lease on the checked tip, not a force: the delete is refused if anyone moved the branch.
   const leases = result.branches.map(
     (row) => `--force-with-lease=refs/heads/${row.branch}:${row.tip}`,
