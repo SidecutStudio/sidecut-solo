@@ -21627,8 +21627,12 @@ function helperRun(repo, argv, timeout = 12e4) {
   });
 }
 function refusal(err, command) {
-  const blocked = err.split("\n").map((line) => line.trim()).find((line) => line.startsWith("Blocked: "));
-  if (blocked) return blocked.slice("Blocked: ".length);
+  const lines = err.split("\n").map((line) => line.trim());
+  const at = lines.findIndex((line) => line.startsWith("Blocked: "));
+  if (at >= 0) {
+    const first = (lines[at] ?? "").slice("Blocked: ".length);
+    return [first, ...lines.slice(at + 1).filter(Boolean)].join("\n").slice(0, 2e3);
+  }
   const last = err.trim().split("\n").at(-1);
   return last ? `The helper's ${command} command failed: ${last}` : `The helper's ${command} command failed without a message; run sh server/data/helper/solo ${command} in the project to see why.`;
 }

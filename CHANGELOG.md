@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.46.1] - 2026-12-01
+
+### Fixed
+
+- A refusal from a tool now carries the lines the helper printed after it, so a refused `push_branch` says why in Git's or GitHub's own words, such as "This repository was archived so it is read-only", instead of only "Push refused (exit 128):".
+
 ## [0.46.0] - 2026-12-01
 
 ### Added
