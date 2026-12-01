@@ -1,0 +1,159 @@
+{
+  "note": "Requests a user would type, and the Solo skill each should route to. A near miss names a neighbouring skill that must not rank first. tests/routing.test.ts ranks every skill by TF-IDF over its name and description.",
+  "skills": {
+    "solo": {
+      "requests": [
+        "Fix signup and get it merged, hands off",
+        "Run this change end to end: diagnosis, implementation, verification and delivery",
+        "lfg, take the waitlist bug all the way to a merged PR"
+      ],
+      "near_misses": [{ "request": "Merge PR 42 now that its checks passed", "not": "solo" }]
+    },
+    "solo-build": {
+      "requests": [
+        "Implement the agreed fix for the duplicate signup bug",
+        "Add a dark mode toggle to the settings page, the feature is clear",
+        "Build this screen from the mockup"
+      ],
+      "near_misses": [
+        {
+          "request": "Why does checkout fail with a 500? Find the cause first",
+          "not": "solo-build"
+        }
+      ]
+    },
+    "solo-context": {
+      "requests": [
+        "Create a context pack for the billing module",
+        "Scaffold project standards and review docs for this repo",
+        "Refresh our coding standards docs from the git history"
+      ],
+      "near_misses": [{ "request": "Rewrite the README so it reads better", "not": "solo-context" }]
+    },
+    "solo-debug": {
+      "requests": [
+        "Checkout is slow and I don't know why, investigate the performance problem",
+        "This error keeps showing in the logs, explain what's causing it",
+        "The test fails on CI but not locally, find the cause"
+      ],
+      "near_misses": [
+        {
+          "request": "The agent keeps running the wrong test command in this repo every session",
+          "not": "solo-debug"
+        }
+      ]
+    },
+    "solo-decide": {
+      "requests": [
+        "Should we use Postgres or SQLite here? Which option fits?",
+        "Compare the approaches for caching and recommend one",
+        "Which of these two auth libraries should I pick?"
+      ],
+      "near_misses": [
+        { "request": "What's the current price of the Vercel Pro plan?", "not": "solo-decide" }
+      ]
+    },
+    "solo-design": {
+      "requests": [
+        "Review the layout of the pricing screen for clarity",
+        "Is this dashboard screen accessible? Critique the design",
+        "Give me design improvements for the onboarding screens"
+      ],
+      "near_misses": [
+        { "request": "Test whether saving settings works through the app", "not": "solo-design" }
+      ]
+    },
+    "solo-dogfood": {
+      "requests": [
+        "Dogfood the plugin and compare its sessions with and without it",
+        "Compare plugin versions 0.46 and 0.47 from the recorded runs",
+        "Run controlled plugin runs and compare the evidence"
+      ],
+      "near_misses": [
+        { "request": "QA the login flow in the product before release", "not": "solo-dogfood" }
+      ]
+    },
+    "solo-plan": {
+      "requests": [
+        "Write a plan for the migration with ordered steps and checks",
+        "Resume the plan we saved yesterday",
+        "Sequence this authorized work into steps before we build"
+      ],
+      "near_misses": [
+        { "request": "Which approach should we take for the migration?", "not": "solo-plan" }
+      ]
+    },
+    "solo-qa": {
+      "requests": [
+        "QA the signup flow through the real interface",
+        "Test the CLI command and check that settings persist after a restart",
+        "Dogfood the product and test what it actually does"
+      ],
+      "near_misses": [{ "request": "Review this diff for defects before merge", "not": "solo-qa" }]
+    },
+    "solo-research": {
+      "requests": [
+        "Find the current documentation for the Stripe webhooks API",
+        "What versions of Node does Vercel support right now? Check current sources",
+        "Look up the prices and capabilities of the hosted Postgres providers"
+      ],
+      "near_misses": [
+        { "request": "Recommend which provider we should choose", "not": "solo-research" }
+      ]
+    },
+    "solo-retro": {
+      "requests": [
+        "The same wrong command keeps happening every session, fix the cause",
+        "We keep missing the lint check before pushing, prevent that mistake",
+        "There's an instruction conflict between AGENTS.md and CLAUDE.md that keeps biting us"
+      ],
+      "near_misses": [
+        { "request": "This one test failed once and I can't explain it", "not": "solo-retro" }
+      ]
+    },
+    "solo-review": {
+      "requests": [
+        "Review the code in PR 51",
+        "Is this branch safe to merge? Review it for defects",
+        "Here's a pasted diff, review it for delivery risks"
+      ],
+      "near_misses": [
+        { "request": "Review the rendered checkout screen's layout", "not": "solo-review" }
+      ]
+    },
+    "solo-setup": {
+      "requests": [
+        "Set up Solo for this repo",
+        "Configure the required checks and merge policy",
+        "Change the worktrees setting and the project agent profiles"
+      ],
+      "near_misses": [
+        { "request": "Install the dependencies and fix the CI workflow", "not": "solo-setup" }
+      ]
+    },
+    "solo-ship": {
+      "requests": [
+        "Merge the PR and clean up",
+        "Ship this change now that it's reviewed",
+        "Clean up the merged branches and old worktrees"
+      ],
+      "near_misses": [{ "request": "Which of my branches is safe to delete?", "not": "solo-ship" }]
+    },
+    "solo-status": {
+      "requests": [
+        "What's unfinished here and what could be lost?",
+        "Show my open PRs, branches and project copies",
+        "Is the feature branch safe to delete?"
+      ],
+      "near_misses": [{ "request": "Delete the merged branches", "not": "solo-status" }]
+    },
+    "solo-write": {
+      "requests": [
+        "Rewrite the README so it sounds like a person wrote it",
+        "Write the release notes for 0.47.0",
+        "This email reads like AI, make it specific"
+      ],
+      "near_misses": [{ "request": "Critique the onboarding screen's design", "not": "solo-write" }]
+    }
+  }
+}

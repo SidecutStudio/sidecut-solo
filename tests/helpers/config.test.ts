@@ -29,7 +29,7 @@ describe('settings', () => {
     });
     expect(result.setup_needed).toBe(true);
     expect(result.user_preferences).toBeUndefined();
-    expect(result.hint).toContain('solo-configure-project');
+    expect(result.hint).toContain('solo-setup');
   });
 
   test('the next run honours a saved choice to keep defaults', () => {

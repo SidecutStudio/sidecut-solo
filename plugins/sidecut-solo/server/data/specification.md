@@ -29,21 +29,21 @@ Verify claimed provider outcomes before reporting them. Report decisions, skippe
 | Skill | Responsibility |
 | --- | --- |
 | solo | Route requests and preserve context and permission across the required steps. |
-| solo-choose-approach | Compare grounded options and recommend a direction, including rendered visual directions for a new page or identity and blind draft comparisons when useful. |
-| solo-research-topic | Report outside evidence with source links and dates. |
-| solo-plan-change | Produce ordered steps and acceptance checks without implementation. |
-| solo-build-change | Implement scoped working slices, meaningful checks and product-system designs. |
-| solo-diagnose-problem | Reproduce failures and test explanations without fixing them. |
-| solo-list-work | Inspect branches, worktrees, dirty files, PRs, checks and preservation risks without mutation. |
-| solo-review-code | Review the exact subject, substantiate findings and disclose coverage limits. |
-| solo-review-design | Inspect rendered design starting from what is already known about the surface, get a cold second look, and challenge findings before consequential decisions. |
-| solo-test-behavior | Exercise actual journeys, boundaries, saved state and recovery. |
-| solo-deliver-change | Recover work, verify the latest head, deliver with permission and confirm each requested output. |
-| solo-configure-project | Offer first-run setup, maintain settings and instruction wiring, and install missing project profiles only on request. |
-| solo-maintain-context | Discover scoped project guidance and scaffold context packs or maintain evidence-backed coding standards and review docs. |
-| solo-prevent-mistake | Correct demonstrated recurring working-method failures with a scoped change. |
-| solo-compare-plugin | Record requested real use or equivalent comparisons without overstating attribution. |
-| solo-write-copy | Write or edit words people read from real specifics in the project's voice, scan for AI-writing tells, save the user's picked and rejected lines, and tighten the wording of a repo's agent docs. |
+| solo-decide | Compare grounded options and recommend a direction, including rendered visual directions for a new page or identity and blind draft comparisons when useful. |
+| solo-research | Report outside evidence with source links and dates. |
+| solo-plan | Produce ordered steps and acceptance checks without implementation. |
+| solo-build | Implement scoped working slices, meaningful checks and product-system designs. |
+| solo-debug | Reproduce failures and test explanations without fixing them. |
+| solo-status | Inspect branches, worktrees, dirty files, PRs, checks and preservation risks without mutation. |
+| solo-review | Review the exact subject, substantiate findings and disclose coverage limits. |
+| solo-design | Inspect rendered design starting from what is already known about the surface, get a cold second look, and challenge findings before consequential decisions. |
+| solo-qa | Exercise actual journeys, boundaries, saved state and recovery. |
+| solo-ship | Recover work, verify the latest head, deliver with permission and confirm each requested output. |
+| solo-setup | Offer first-run setup, maintain settings and instruction wiring, and install missing project profiles only on request. |
+| solo-context | Discover scoped project guidance and scaffold context packs or maintain evidence-backed coding standards and review docs. |
+| solo-retro | Correct demonstrated recurring working-method failures with a scoped change. |
+| solo-dogfood | Record requested real use or equivalent comparisons without overstating attribution. |
+| solo-write | Write or edit words people read from real specifics in the project's voice, scan for AI-writing tells, save the user's picked and rejected lines, and tighten the wording of a repo's agent docs. |
 
 Read-only skills do not gain implementation permission from discovering a defect. Configuration edits settings and instruction wiring rather than product code or CI.
 
@@ -53,7 +53,7 @@ Comparison records require a request. A plugin-version pair is a regression comp
 
 A project can publish context packs by listing them in `docs/context-packs/README.md`. Solo follows matching pack and rule summaries during planning, building and review. Project instructions can point to existing coding standards and review guidance. PR reviews read repository guidance from the review base and report proposed changes to guidance separately.
 
-Explicit scaffold and refresh requests use `solo-maintain-context`. Preview and audit requests are read-only. New or updated rules cite project evidence. Existing docs stay in place when the evidence supports no change. These workflows use Markdown and the host's repository tools.
+Explicit scaffold and refresh requests use `solo-context`. Preview and audit requests are read-only. New or updated rules cite project evidence. Existing docs stay in place when the evidence supports no change. These workflows use Markdown and the host's repository tools.
 
 ## Installed package
 
@@ -126,7 +126,7 @@ Read personal defaults from `~/.config/solo/preferences.toml`, then overlay `sol
 
 Settings cover the base branch, checks, merge policy, method, required checks, worktrees, protected paths, the review level, models and effort, the deep review round cap, the voice guide and optional integrations. Report malformed or unknown settings without weakening them.
 
-All skills doing project work follow [settings.md](settings.md) before acting. In a Git checkout with no project settings or user preferences, `solo config` reports `setup_needed`. The first relevant skill offers setup together and once through `solo-configure-project`. A user who declines can continue with neutral defaults and can explicitly save that choice for the project. Optional integrations remain off unless the project or user selects them.
+All skills doing project work follow [settings.md](settings.md) before acting. In a Git checkout with no project settings or user preferences, `solo config` reports `setup_needed`. The first relevant skill offers setup together and once through `solo-setup`. A user who declines can continue with neutral defaults and can explicitly save that choice for the project. Optional integrations remain off unless the project or user selects them.
 
 Discover unset facts from the current repository. Keep personal overrides ignored. Modify protected generated files through their source and documented generator.
 

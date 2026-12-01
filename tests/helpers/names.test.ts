@@ -49,7 +49,7 @@ describe('retired-names', () => {
       'docs/agent-tooling.md',
       'Use `dogfood` only when asked.\n' +
         'A problem only this repo has goes through `improve-workflow`.\n' +
-        'Run the `solo-workflow-review-change` skill, then `solo-decide`.\n' +
+        'Run the `solo-workflow-review-change` skill, then `solo-choose-approach`.\n' +
         'Use `solo-verify-change`, `solo-review-change` and `solo-finish-change`.\n',
     );
     write(
@@ -85,14 +85,46 @@ describe('retired-names', () => {
       [2, 'solo-workflow', 'sidecut-solo (plugin) or solo (router skill)'],
     ]);
     expect(at('docs/agent-tooling.md')).toEqual([
-      [1, 'dogfood', 'solo-compare-plugin'],
-      [2, 'improve-workflow', 'solo-prevent-mistake'],
-      [3, 'solo-workflow-review-change', 'solo-review-code'],
-      [3, 'solo-decide', 'solo-choose-approach'],
-      [4, 'solo-review-change', 'solo-review-code'],
-      [4, 'solo-verify-change', 'solo-test-behavior'],
-      [4, 'solo-finish-change', 'solo-deliver-change'],
+      [1, 'dogfood', 'solo-dogfood'],
+      [2, 'improve-workflow', 'solo-retro'],
+      [3, 'solo-choose-approach', 'solo-decide'],
+      [3, 'solo-workflow-review-change', 'solo-review'],
+      [4, 'solo-review-change', 'solo-review'],
+      [4, 'solo-verify-change', 'solo-qa'],
+      [4, 'solo-finish-change', 'solo-ship'],
     ]);
+  });
+
+  test('reports each 0.46 skill name with its 0.47.0 name and leaves the new names alone', () => {
+    const { repo } = makeRepo();
+    const map: [string, string][] = [
+      ['solo-plan-change', 'solo-plan'],
+      ['solo-build-change', 'solo-build'],
+      ['solo-diagnose-problem', 'solo-debug'],
+      ['solo-research-topic', 'solo-research'],
+      ['solo-choose-approach', 'solo-decide'],
+      ['solo-test-behavior', 'solo-qa'],
+      ['solo-review-code', 'solo-review'],
+      ['solo-review-design', 'solo-design'],
+      ['solo-write-copy', 'solo-write'],
+      ['solo-deliver-change', 'solo-ship'],
+      ['solo-list-work', 'solo-status'],
+      ['solo-configure-project', 'solo-setup'],
+      ['solo-maintain-context', 'solo-context'],
+      ['solo-prevent-mistake', 'solo-retro'],
+      ['solo-compare-plugin', 'solo-dogfood'],
+    ];
+    write(repo, 'AGENTS.md', `${map.map(([old]) => `Use \`${old}\`.`).join('\n')}\n`);
+    write(
+      repo,
+      'CLAUDE.md',
+      `${map.map(([, now]) => `Use \`${now}\` or /sidecut-solo:${now}.`).join('\n')}\n`,
+    );
+    const found = findings(repo);
+    expect(
+      found.filter((row) => row.file === 'AGENTS.md').map((row) => [row.found, row.use]),
+    ).toEqual(map);
+    expect(found.filter((row) => row.file === 'CLAUDE.md')).toEqual([]);
   });
 
   test('leaves current names, settings files and ordinary words alone', () => {
@@ -106,7 +138,7 @@ describe('retired-names', () => {
         '',
         'Follow `solo-workflow.toml`. Use the relevant Solo skill, or `solo` to route the request.',
         'Keep overrides in `solo-workflow.local.toml`; task records live in `.git/solo-workflow/`.',
-        'Use `solo-review-code`, with the `solo-reviewer` profile, then run `build` and `review`.',
+        'Use `solo-review`, with the `solo-reviewer` profile, then run `build` and `review`.',
         'The task queue picks up the `solo-ready` label; each skill writes `solo-workflow-owner`.',
         'Records live in $(git rev-parse --git-common-dir)/solo-workflow/ and $XDG_STATE_HOME/solo-workflow/.',
         'Task records live under solo-workflow/TASK in .git/solo-workflow/ and ~/.local/state/solo-workflow/.',
@@ -125,6 +157,6 @@ describe('retired-names', () => {
       repository: 'SidecutStudio/sidecut-solo',
       helper: 'plugins/sidecut-solo/server/data/helper/solo',
     });
-    expect(result.plugin.skills).toContain('solo-configure-project');
+    expect(result.plugin.skills).toContain('solo-setup');
   });
 });

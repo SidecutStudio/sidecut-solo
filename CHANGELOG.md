@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.47.0] - 2026-12-01
+
+### Added
+
+- `tests/routing.test.ts`, a free offline routing check: three real requests and a near miss per skill in `tests/fixtures/routing.json`, ranked by TF-IDF over each skill's name and description. It fails when the right skill is first for fewer than 90% of requests (45 of 48 now) or a near miss reaches the skill it must not, and it proves itself by failing when two descriptions are swapped.
+- The alias table refuses an old name that equals a current one, since several retired aliases (`solo-build`, `solo-plan`, `solo-review` and others) are names again.
+
+### Changed
+
+- **Breaking:** every skill but the router has a new name: the `solo-` prefix and one plain word, like Compound Engineering's `ce-plan` and `ce-debug`. A request to an old name no longer loads a skill, so update anything that names one. `solo retired-names` reports each old name a project's instruction files, hooks and Codex marketplace file still use, with its new name, and `solo-setup`'s refresh runs it.
+
+| Was | Now |
+| --- | --- |
+| `solo-plan-change` | `solo-plan` |
+| `solo-build-change` | `solo-build` |
+| `solo-diagnose-problem` | `solo-debug` |
+| `solo-research-topic` | `solo-research` |
+| `solo-choose-approach` | `solo-decide` |
+| `solo-test-behavior` | `solo-qa` |
+| `solo-review-code` | `solo-review` |
+| `solo-review-design` | `solo-design` |
+| `solo-write-copy` | `solo-write` |
+| `solo-deliver-change` | `solo-ship` |
+| `solo-list-work` | `solo-status` |
+| `solo-configure-project` | `solo-setup` |
+| `solo-maintain-context` | `solo-context` |
+| `solo-prevent-mistake` | `solo-retro` |
+| `solo-compare-plugin` | `solo-dogfood` |
+
+- The shared guides from Sidecut Agentskills 2.24.0: `user-input.md` is shorter with the same rules, and `visual-reports.md` holds only the format choice, with building in the new `visual-report-build.md`. The words a skill run loads fall from a mean of 3,071 to 2,420, and the skill list from 3,913 to 3,637 characters.
+- Each skill opens with one line pointing at `server/data/settings.md` for `solo config` and first-run setup, in place of three repeated sentences.
+- The README has a Skills section: when to reach for each skill and how you can tell it's working.
+- `solo-ship`'s description says it deletes merged branches, so "delete the merged branches" reaches it rather than `solo-status`.
+
 ## [0.46.1] - 2026-12-01
 
 ### Fixed

@@ -7,77 +7,95 @@ import { repoRoot } from './config.ts';
 import { git } from './git.ts';
 import { pluginRoot } from './paths.ts';
 
-/** Current Solo skills, for the `solo-workflow-*` names they replaced. */
+/** Current Solo skills (0.47.0). */
 const SOLO_SKILLS = [
   'solo',
-  'solo-choose-approach',
-  'solo-research-topic',
-  'solo-plan-change',
-  'solo-build-change',
-  'solo-diagnose-problem',
-  'solo-list-work',
-  'solo-review-code',
-  'solo-review-design',
-  'solo-test-behavior',
-  'solo-deliver-change',
-  'solo-configure-project',
-  'solo-maintain-context',
-  'solo-prevent-mistake',
-  'solo-compare-plugin',
-  'solo-write-copy',
+  'solo-decide',
+  'solo-research',
+  'solo-plan',
+  'solo-build',
+  'solo-debug',
+  'solo-status',
+  'solo-review',
+  'solo-design',
+  'solo-qa',
+  'solo-ship',
+  'solo-setup',
+  'solo-context',
+  'solo-retro',
+  'solo-dogfood',
+  'solo-write',
 ];
 
-/** Old skill names and what to use now. */
-const SOLO_SKILL_ALIASES = new Map([
-  ['solo-review-change', 'solo-review-code'],
-  ['solo-workflow-review-change', 'solo-review-code'],
-  ['solo-verify-change', 'solo-test-behavior'],
-  ['solo-workflow-verify-change', 'solo-test-behavior'],
-  ['solo-finish-change', 'solo-deliver-change'],
-  ['solo-workflow-finish-change', 'solo-deliver-change'],
-  ['solo-workflow', 'solo'],
-  ...SOLO_SKILLS.filter((name) => name !== 'solo').map((name): [string, string] => [
-    name.replace(/^solo-/, 'solo-workflow-'),
-    name,
+/** The verb-object names from 0.10 to 0.46, and what each is called from 0.47.0. */
+const VERB_OBJECT_NAMES: [string, string][] = [
+  ['solo-choose-approach', 'solo-decide'],
+  ['solo-research-topic', 'solo-research'],
+  ['solo-plan-change', 'solo-plan'],
+  ['solo-build-change', 'solo-build'],
+  ['solo-diagnose-problem', 'solo-debug'],
+  ['solo-list-work', 'solo-status'],
+  ['solo-review-code', 'solo-review'],
+  ['solo-review-design', 'solo-design'],
+  ['solo-test-behavior', 'solo-qa'],
+  ['solo-deliver-change', 'solo-ship'],
+  ['solo-configure-project', 'solo-setup'],
+  ['solo-maintain-context', 'solo-context'],
+  ['solo-prevent-mistake', 'solo-retro'],
+  ['solo-compare-plugin', 'solo-dogfood'],
+  ['solo-write-copy', 'solo-write'],
+];
+
+/** Old skill names and what to use now. No current name is a key. */
+const SOLO_SKILL_ALIASES = new Map<string, string>([
+  ...VERB_OBJECT_NAMES,
+  // The Solo Workflow plugin's names: solo-workflow- and then the verb-object name's words.
+  ...VERB_OBJECT_NAMES.map(([old, now]): [string, string] => [
+    old.replace(/^solo-/, 'solo-workflow-'),
+    now,
   ]),
-  ['solo-decide', 'solo-choose-approach'],
-  ['solo-research', 'solo-research-topic'],
-  ['solo-plan', 'solo-plan-change'],
-  ['solo-build', 'solo-build-change'],
-  ['solo-troubleshoot', 'solo-diagnose-problem'],
-  ['solo-status', 'solo-list-work'],
-  ['solo-review', 'solo-review-code'],
-  ['solo-design-review', 'solo-review-design'],
-  ['solo-verify', 'solo-test-behavior'],
-  ['solo-finish', 'solo-deliver-change'],
-  ['solo-setup', 'solo-configure-project'],
-  ['solo-improve-workflow', 'solo-prevent-mistake'],
-  ['solo-workflow-improve-workflow', 'solo-prevent-mistake'],
-  ['solo-check-status', 'solo-list-work'],
-  ['solo-workflow-check-status', 'solo-list-work'],
-  ['solo-dogfood', 'solo-compare-plugin'],
+  ['solo-workflow', 'solo'],
+  ['solo-review-change', 'solo-review'],
+  ['solo-workflow-review-change', 'solo-review'],
+  ['solo-verify-change', 'solo-qa'],
+  ['solo-workflow-verify-change', 'solo-qa'],
+  ['solo-finish-change', 'solo-ship'],
+  ['solo-workflow-finish-change', 'solo-ship'],
+  ['solo-troubleshoot', 'solo-debug'],
+  ['solo-design-review', 'solo-design'],
+  ['solo-verify', 'solo-qa'],
+  ['solo-finish', 'solo-ship'],
+  ['solo-improve-workflow', 'solo-retro'],
+  ['solo-workflow-improve-workflow', 'solo-retro'],
+  ['solo-check-status', 'solo-status'],
+  ['solo-workflow-check-status', 'solo-status'],
   // Retired in 0.45.0: Sidecut Agentskills reads every plugin's skill log.
   ['solo-show-usage', 'agentskills-show-usage'],
   ['solo-workflow-show-usage', 'agentskills-show-usage'],
 ]);
 
+// An alias whose key is a current name would report that name as retired (0.47.0 reused several).
+for (const name of SOLO_SKILLS) {
+  if (SOLO_SKILL_ALIASES.has(name)) throw new Error(`${name} is both a current skill and an alias`);
+}
+
 /** Earlier skill names with no `solo-` prefix, from before the 0.10 rename. */
 const BARE_SKILLS: Record<string, string> = {
-  dogfood: 'solo-compare-plugin',
-  'improve-workflow': 'solo-prevent-mistake',
-  'design-review': 'solo-review-design',
-  troubleshoot: 'solo-diagnose-problem',
-  investigate: 'solo-diagnose-problem',
-  explore: 'solo-research-topic',
-  decide: 'solo-choose-approach',
-  research: 'solo-research-topic',
-  plan: 'solo-plan-change',
-  build: 'solo-build-change',
-  review: 'solo-review-code',
-  verify: 'solo-test-behavior',
-  finish: 'solo-deliver-change',
-  setup: 'solo-configure-project',
-  status: 'solo-list-work',
+  dogfood: 'solo-dogfood',
+  'improve-workflow': 'solo-retro',
+  'design-review': 'solo-design',
+  troubleshoot: 'solo-debug',
+  investigate: 'solo-debug',
+  explore: 'solo-research',
+  decide: 'solo-decide',
+  research: 'solo-research',
+  plan: 'solo-plan',
+  build: 'solo-build',
+  review: 'solo-review',
+  verify: 'solo-qa',
+  finish: 'solo-ship',
+  setup: 'solo-setup',
+  status: 'solo-status',
 };
 /** Bare names that are ordinary words, so reported only when written as a skill. */
 const COMMON_WORDS = new Set([

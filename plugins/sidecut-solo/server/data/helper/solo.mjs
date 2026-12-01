@@ -1351,7 +1351,7 @@ function load(repo) {
   };
   if (userPreferences) result.user_preferences = userPreferences;
   if (setupNeeded) {
-    result.hint = "No Solo settings found. Offer setup through solo-configure-project before acting.";
+    result.hint = "No Solo settings found. Offer setup through solo-setup before acting.";
   }
   return result;
 }
@@ -2717,70 +2717,84 @@ import { existsSync as existsSync8, readdirSync as readdirSync5, readFileSync as
 import { basename, join as join8 } from "node:path";
 var SOLO_SKILLS = [
   "solo",
-  "solo-choose-approach",
-  "solo-research-topic",
-  "solo-plan-change",
-  "solo-build-change",
-  "solo-diagnose-problem",
-  "solo-list-work",
-  "solo-review-code",
-  "solo-review-design",
-  "solo-test-behavior",
-  "solo-deliver-change",
-  "solo-configure-project",
-  "solo-maintain-context",
-  "solo-prevent-mistake",
-  "solo-compare-plugin",
-  "solo-write-copy"
+  "solo-decide",
+  "solo-research",
+  "solo-plan",
+  "solo-build",
+  "solo-debug",
+  "solo-status",
+  "solo-review",
+  "solo-design",
+  "solo-qa",
+  "solo-ship",
+  "solo-setup",
+  "solo-context",
+  "solo-retro",
+  "solo-dogfood",
+  "solo-write"
+];
+var VERB_OBJECT_NAMES = [
+  ["solo-choose-approach", "solo-decide"],
+  ["solo-research-topic", "solo-research"],
+  ["solo-plan-change", "solo-plan"],
+  ["solo-build-change", "solo-build"],
+  ["solo-diagnose-problem", "solo-debug"],
+  ["solo-list-work", "solo-status"],
+  ["solo-review-code", "solo-review"],
+  ["solo-review-design", "solo-design"],
+  ["solo-test-behavior", "solo-qa"],
+  ["solo-deliver-change", "solo-ship"],
+  ["solo-configure-project", "solo-setup"],
+  ["solo-maintain-context", "solo-context"],
+  ["solo-prevent-mistake", "solo-retro"],
+  ["solo-compare-plugin", "solo-dogfood"],
+  ["solo-write-copy", "solo-write"]
 ];
 var SOLO_SKILL_ALIASES = new Map([
-  ["solo-review-change", "solo-review-code"],
-  ["solo-workflow-review-change", "solo-review-code"],
-  ["solo-verify-change", "solo-test-behavior"],
-  ["solo-workflow-verify-change", "solo-test-behavior"],
-  ["solo-finish-change", "solo-deliver-change"],
-  ["solo-workflow-finish-change", "solo-deliver-change"],
-  ["solo-workflow", "solo"],
-  ...SOLO_SKILLS.filter((name) => name !== "solo").map((name) => [
-    name.replace(/^solo-/, "solo-workflow-"),
-    name
+  ...VERB_OBJECT_NAMES,
+  // The Solo Workflow plugin's names: solo-workflow- and then the verb-object name's words.
+  ...VERB_OBJECT_NAMES.map(([old, now2]) => [
+    old.replace(/^solo-/, "solo-workflow-"),
+    now2
   ]),
-  ["solo-decide", "solo-choose-approach"],
-  ["solo-research", "solo-research-topic"],
-  ["solo-plan", "solo-plan-change"],
-  ["solo-build", "solo-build-change"],
-  ["solo-troubleshoot", "solo-diagnose-problem"],
-  ["solo-status", "solo-list-work"],
-  ["solo-review", "solo-review-code"],
-  ["solo-design-review", "solo-review-design"],
-  ["solo-verify", "solo-test-behavior"],
-  ["solo-finish", "solo-deliver-change"],
-  ["solo-setup", "solo-configure-project"],
-  ["solo-improve-workflow", "solo-prevent-mistake"],
-  ["solo-workflow-improve-workflow", "solo-prevent-mistake"],
-  ["solo-check-status", "solo-list-work"],
-  ["solo-workflow-check-status", "solo-list-work"],
-  ["solo-dogfood", "solo-compare-plugin"],
+  ["solo-workflow", "solo"],
+  ["solo-review-change", "solo-review"],
+  ["solo-workflow-review-change", "solo-review"],
+  ["solo-verify-change", "solo-qa"],
+  ["solo-workflow-verify-change", "solo-qa"],
+  ["solo-finish-change", "solo-ship"],
+  ["solo-workflow-finish-change", "solo-ship"],
+  ["solo-troubleshoot", "solo-debug"],
+  ["solo-design-review", "solo-design"],
+  ["solo-verify", "solo-qa"],
+  ["solo-finish", "solo-ship"],
+  ["solo-improve-workflow", "solo-retro"],
+  ["solo-workflow-improve-workflow", "solo-retro"],
+  ["solo-check-status", "solo-status"],
+  ["solo-workflow-check-status", "solo-status"],
   // Retired in 0.45.0: Sidecut Agentskills reads every plugin's skill log.
   ["solo-show-usage", "agentskills-show-usage"],
   ["solo-workflow-show-usage", "agentskills-show-usage"]
 ]);
+for (const name of SOLO_SKILLS) {
+  if (SOLO_SKILL_ALIASES.has(name)) throw new Error(`${name} is both a current skill and an alias`);
+}
 var BARE_SKILLS = {
-  dogfood: "solo-compare-plugin",
-  "improve-workflow": "solo-prevent-mistake",
-  "design-review": "solo-review-design",
-  troubleshoot: "solo-diagnose-problem",
-  investigate: "solo-diagnose-problem",
-  explore: "solo-research-topic",
-  decide: "solo-choose-approach",
-  research: "solo-research-topic",
-  plan: "solo-plan-change",
-  build: "solo-build-change",
-  review: "solo-review-code",
-  verify: "solo-test-behavior",
-  finish: "solo-deliver-change",
-  setup: "solo-configure-project",
-  status: "solo-list-work"
+  dogfood: "solo-dogfood",
+  "improve-workflow": "solo-retro",
+  "design-review": "solo-design",
+  troubleshoot: "solo-debug",
+  investigate: "solo-debug",
+  explore: "solo-research",
+  decide: "solo-decide",
+  research: "solo-research",
+  plan: "solo-plan",
+  build: "solo-build",
+  review: "solo-review",
+  verify: "solo-qa",
+  finish: "solo-ship",
+  setup: "solo-setup",
+  status: "solo-status"
 };
 var COMMON_WORDS = /* @__PURE__ */ new Set([
   "explore",
@@ -3434,7 +3448,7 @@ async function waitMerge(repo, pr, require2, timeoutS, intervalS) {
             ...base,
             status: "check-failed",
             failed_checks: failed,
-            next: "Take the PR off automerge before pushing a fix (gh pr merge PR --disable-auto, or remove the label), so the unreviewed fix cannot merge. Then repair the check (Deliver Change, ci-repair), review the fix and run solo automerge again."
+            next: "Take the PR off automerge before pushing a fix (gh pr merge PR --disable-auto, or remove the label), so the unreviewed fix cannot merge. Then repair the check (solo-ship, ci-repair), review the fix and run solo automerge again."
           };
         else if (Date.now() + intervalS * 1e3 > deadline)
           result = {
@@ -4536,7 +4550,7 @@ if (import.meta.main) {
     console.error(`Blocked: ${message}`);
     if (name === "merge")
       console.error(
-        `Merges follow Deliver Change, which lists every requirement: read ${join13(pluginRoot, "skills", "solo-deliver-change", "SKILL.md")}`
+        `Merges follow solo-ship, which lists every requirement: read ${join13(pluginRoot, "skills", "solo-ship", "SKILL.md")}`
       );
     process.exit(2);
   }

@@ -737,7 +737,7 @@ if (import.meta.main) {
     console.error(`Blocked: ${message}`);
     if (name === 'merge')
       console.error(
-        `Merges follow Deliver Change, which lists every requirement: read ${join(pluginRoot, 'skills', 'solo-deliver-change', 'SKILL.md')}`,
+        `Merges follow solo-ship, which lists every requirement: read ${join(pluginRoot, 'skills', 'solo-ship', 'SKILL.md')}`,
       );
     process.exit(2);
   }

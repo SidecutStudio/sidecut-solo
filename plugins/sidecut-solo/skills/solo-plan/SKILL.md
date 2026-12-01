@@ -1,0 +1,96 @@
+---
+name: solo-plan
+description: "Turns a settled change into ordered steps with checks. Use when the user requests a plan, wants to resume one, or authorized work needs sequencing. Not for choosing an approach (use solo-decide)."
+argument-hint: "[change or existing plan]"
+allowed-tools:
+  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" config *)
+  - mcp__plugin_sidecut-solo_solo__get_settings
+---
+
+# Plan
+
+Start project work with `solo config` as `server/data/settings.md` from the loaded plugin root says.
+
+Make the next action clear without making the user manage a process. Keep plans proportional to the decisions and risks they must carry.
+
+## Steps
+
+1. Recover the goal, settled decisions, permissions and existing work from the conversation, repository and current settings. Check old notes against code and Git history.
+2. Read `solo-workflow.toml` and `solo-workflow.local.toml` when present. Use `get_settings` or the installed helper's `solo config` command when available.
+3. Choose direct, brief or saved form as Choose the plan size below says. A small change needs a few sentences, not a document.
+4. Define done through observable behavior and important failure cases. Inspect files and interfaces before naming them in steps. When a change crosses a boundary or affects shared behavior, follow Map the affected context below. If the project has a context pack index or standards pointers, follow `server/data/project-guidance.md` from the loaded plugin root.
+5. Put the riskiest unknown first. Slice the work as below to deliver independently checkable outcomes rather than separate technical layers.
+6. Give each step its changed files, dependencies and a check that can fail. Mark parallel steps only when their results and files are independent.
+7. Ask about unresolved decisions that change the plan now. Attach later decisions to the steps they block, with a recommendation. Follow `server/data/user-input.md` from the loaded plugin root.
+8. Check requirement coverage, consistent interfaces and specific failure cases. Remove details an implementer can safely determine without the user.
+9. For resumed work, follow Resume a plan below. Preserve completed work and constraints instead of replacing a still-useful plan.
+10. Show the plan and first action. Continue into `solo-build` when implementation is already authorized, unless the user requested approval first or the host is still in Plan mode. If approval is required, use the user-input guidance and any native plan approval flow.
+
+## Choose the plan size
+
+Use the lightest form that lets the implementer begin without guessing. A file is not the default.
+
+| Form | Use when | Contents | Location |
+| --- | --- | --- | --- |
+| Direct | One pass with no unresolved decision or material risk | Change, location and check | A few sentences in chat |
+| Brief | Bounded work with at most one real decision | Ordered steps, files, checks and decision | Chat |
+| Saved | The user requests a file or work must survive interruption or handoff | Goal, decisions, checked steps, risks and open questions | Existing repository plan location |
+
+Large changes involving authentication, money, migrations or public contracts usually need a saved plan. A small risky change can remain brief with its risk stated. Prefer the repository's existing plans location. Without one, use `docs/plans/` for a necessary saved plan and explain the location. Do not keep duplicate plans in task lists.
+
+A saved plan defines the goal and observable completion checks; records settled choices, rejected alternatives and reasons; lists changes, locations, dependencies and checks for each step; names material risks and how the plan contains them; and lists only decisions requiring the user, with the step each blocks.
+
+For example, "Plan only: change Buy now to Get started" stays in chat: inspect the hero component and its rendered label, change the confirmed label, inspect the rendered page and run any affected check. No saved plan or new test is needed.
+
+## Map the affected context
+
+Keep a short, read-only map in the existing plan or task record ([Context Map](https://github.com/github/awesome-copilot/blob/main/skills/context-map/SKILL.md), [Context Engineering](https://github.com/addyosmani/agent-skills/blob/main/skills/context-engineering/SKILL.md)).
+
+1. Start with the nearest repository instructions and the relevant acceptance criteria. Find the normal entry point and one comparable implementation.
+2. Trace direct callers and downstream consumers. Check public exports, shared types, schemas, routes, migrations or settings where they form part of the contract.
+3. Name the tests or user journeys that cover these paths. Mark unverified consumers and missing coverage, then put risky unknowns early in the plan.
+4. Record paths and why they matter. Open additional files when a consumer, failure or requirement calls for them. Keep full logs and unrelated source out of the plan.
+
+A changed public route can affect inbound links, an authentication redirect and the cold-start journey. Trace those paths before deciding what to edit.
+
+## Slice the work
+
+1. Put the riskiest unknown first so a failure changes the plan early.
+2. Order remaining outcomes by dependency. Keep the product working after each step.
+3. Deliver a thin path across the necessary layers, such as joining a waitlist through its form, endpoint and storage.
+4. Split a step that combines unrelated areas or cannot describe its check briefly. Fold uncheckable scaffolding into the outcome that needs it.
+5. Name any temporary breakage and the step that repairs it.
+
+A check names the command and expected result, or an observable behavior. For a bug, reproduce failure before the fix. For example, submit the same email twice and confirm one stored row plus an already-registered message. Avoid vague checks such as works correctly.
+
+Split work for parallel steps only when they share neither files nor required results. Define any shared interface before splitting its independent consumers. Leave function bodies to implementation. Name exact signatures only when requirements or inspected interfaces actually constrain them.
+
+For example, a waitlist on the existing Postgres database: confirm the database and admin guard, then plan visitor signup first, owner access second and export third. Each outcome names its files and check: duplicate signup stores one row, invalid input fails and signed-out users cannot see the owner list.
+
+## Resume a plan
+
+1. Locate the named plan, task record or repository plan folder.
+2. Confirm claimed progress using code, Git history and focused checks. A checked box is evidence to verify, not proof.
+3. Preserve the goal, settled decisions and constraints. Start from the current diff and active failure. Keep the relevant spec, affected paths and last useful check result. Drop superseded attempts and verbose logs.
+4. Explain steps that became unnecessary instead of silently dropping them. Give the next step and its check. Keep a sound plan rather than rewriting it.
+5. If the task uses a saved plan or Solo record, preserve the next action, outstanding decisions, checkout and head, changed paths, and check results there. Tie verification to the state it exercised and rerun it when that state changes.
+6. Edit in place only for the same task.
+
+For example, a handoff says the first two waitlist steps are complete. Code and tests show signup works but the owner page lacks its admin guard. Continue with the guard and its signed-in and signed-out checks, keep Postgres and the no-email decision, keep the export step and correct the stale completion claim.
+
+## Rules
+
+A plan-only request changes no code or configuration. Edit a saved plan only within the requested planning scope.
+
+Do not reopen a settled choice without evidence that it cannot work. Do not overwrite another task's unfinished plan.
+
+## Resolve planning problems
+
+- **Several plausible plans match "continue the plan":** ask which one, naming each with its location and last change.
+- **A handoff claims steps that the code doesn't show:** plan from what the code and checks prove, and say which claim was stale.
+- **The target repository doesn't exist yet:** keep the plan in the task record's next step or ask for a temporary location. Move it into the new repository when a natural location exists, and remove the original only when this task owns it and no other repository tracks it.
+- **Another task's unfinished plan sits where this one would go:** leave it unchanged and save this plan beside it.
+
+## Done when
+
+Every requirement has a step and every step has a check. The plan names its riskiest unknown, remaining decisions and saved location when applicable.

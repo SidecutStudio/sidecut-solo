@@ -190,7 +190,7 @@ export async function waitMerge(
             ...base,
             status: 'check-failed',
             failed_checks: failed,
-            next: 'Take the PR off automerge before pushing a fix (gh pr merge PR --disable-auto, or remove the label), so the unreviewed fix cannot merge. Then repair the check (Deliver Change, ci-repair), review the fix and run solo automerge again.',
+            next: 'Take the PR off automerge before pushing a fix (gh pr merge PR --disable-auto, or remove the label), so the unreviewed fix cannot merge. Then repair the check (solo-ship, ci-repair), review the fix and run solo automerge again.',
           };
         else if (Date.now() + intervalS * 1000 > deadline)
           result = {

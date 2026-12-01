@@ -205,8 +205,7 @@ export function load(repo: string): Loaded {
   };
   if (userPreferences) result.user_preferences = userPreferences;
   if (setupNeeded) {
-    result.hint =
-      'No Solo settings found. Offer setup through solo-configure-project before acting.';
+    result.hint = 'No Solo settings found. Offer setup through solo-setup before acting.';
   }
   return result;
 }
