@@ -2,11 +2,11 @@
 # show. Each test runs probe.sh on one build, in a throwaway git repo with a local bare remote and a
 # scripted gh: no model, no network, no real GitHub. metadata.status is fixed (must keep passing) or
 # open (fails until its fix lands); kind is regression or control. The file is a definition for the
-# maintainer's eval runner (`evalbench`), one command variant per build. tests/helpers/probes.test.ts
+# maintainer's eval runner (`agent-issue`), one command variant per build. tests/helpers/probes.test.ts
 # runs every test on this checkout in `npm test`, so CI runs them too. Compare two builds, from this
 # folder, always with --no-cache:
 #   SOLO_BEFORE=<0.37.0's plugins/sidecut-solo> SOLO_AFTER=<0.39.0's plugins/sidecut-solo> \
-#   evalbench run --config helper.yaml --no-cache
+#   agent-issue run --config helper.yaml --no-cache
 description: Sidecut Solo helper probes
 prompts:
   - "{{probe}}"
