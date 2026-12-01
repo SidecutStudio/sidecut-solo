@@ -12,6 +12,8 @@ import {
   collectChecks,
   createWorktree,
   deleteMerged,
+  deleteRemoteMerged,
+  fetchRemote,
   gate,
   markPrMerged,
   merge,
@@ -88,6 +90,15 @@ const COMMANDS: Record<string, Spec> = {
   'delete-merged': {
     help: 'Delete named local branches that `merged` proves are in a ref',
     options: { into: { kind: 'string', required: true } },
+    positionals: ['branches...'],
+  },
+  fetch: {
+    help: 'Fetch every branch of a remote and drop remote-tracking branches it no longer has',
+    options: { remote: { kind: 'string' } },
+  },
+  'delete-remote-merged': {
+    help: 'Delete named branches on a remote that `merged` proves are in a ref',
+    options: { into: { kind: 'string', required: true }, remote: { kind: 'string' } },
     positionals: ['branches...'],
   },
   start: {
@@ -563,6 +574,17 @@ async function main(argv: string[]): Promise<number> {
       break;
     case 'delete-merged':
       result = deleteMerged(repo, args.into as string, args._);
+      break;
+    case 'fetch':
+      result = fetchRemote(repo, (args.remote as string) ?? 'origin');
+      break;
+    case 'delete-remote-merged':
+      result = deleteRemoteMerged(
+        repo,
+        args.into as string,
+        args._,
+        (args.remote as string) ?? 'origin',
+      );
       break;
     case 'report':
       process.stdout.write(textReport(json(positional(0))));

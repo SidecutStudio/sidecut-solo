@@ -236,7 +236,7 @@ export function worktrees(root: string): Worktree[] {
   return rows;
 }
 
-type Branch = {
+export type Branch = {
   branch: string;
   tip: string;
   upstream: string | null;
@@ -354,17 +354,17 @@ type MergedRow = Branch & { status: string; current: boolean; pr?: number };
 export type Merged = { into: string; target: string; branches: MergedRow[]; pr_lookup?: string };
 
 /**
- * Classify local branches by whether their content is provably in `into`. Read-only for refs,
- * index and working tree (merge-tree may add unreferenced objects). Only "unproven" branches can
- * hold work that the target lacks.
+ * Classify local branches, or the given rows, by whether their content is provably in `into`.
+ * Read-only for refs, index and working tree (merge-tree may add unreferenced objects). Only
+ * "unproven" branches can hold work that the target lacks.
  */
-export function mergedBranches(repo: string, into: string): Merged {
+export function mergedBranches(repo: string, into: string, only?: Branch[]): Merged {
   const root = realpath(git(repo, ['rev-parse', '--show-toplevel']));
   const target = git(root, ['rev-parse', '--verify', `${into}^{commit}`]);
   const targetTree = git(root, ['rev-parse', `${target}^{tree}`]);
   const current = git(root, ['branch', '--show-current']);
   const rows: MergedRow[] = [];
-  for (const row of branches(root)) {
+  for (const row of only ?? branches(root)) {
     let status: string;
     if (gitRun(root, ['merge-base', '--is-ancestor', row.tip, target]).code === 0) {
       status = 'ancestor';

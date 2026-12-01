@@ -83,11 +83,22 @@ The host configurations are `.mcp.json`, `mcp.json`, and `mcp_config.json` (in A
 | list_merged_branches | merged |
 | get_user_facing_changes | user-facing |
 
+## Tools that change Git
+
+| Tool | Helper operation |
+| --- | --- |
+| push_branch | push |
+| fetch_remote | fetch |
+| delete_merged_branches | delete-merged |
+| delete_remote_branches | delete-remote-merged |
+
+The server runs where the host runs, so in a host whose shell is sandboxed away from the remote (Cowork) these tools push and clean up on the user's computer. Each one runs a single helper command, which keeps its own checks: push never forces and never pushes the base branch, and both deletes remove all of the named branches or none, only once each is proven to be in the target, with a restore command for each. Their annotations say they change things, and no skill pre-approves them, so the host asks first.
+
 Each MCP call uses fixed argument arrays without a shell. Reject dash-led references and range expressions before passing values to Git or GitHub CLI.
 
 Preserve existing tool names and output fields. Unknown information stays unknown rather than guessed.
 
-The server never pushes, merges, deletes, writes task records or saves output files.
+The server never merges, writes task records or saves output files.
 
 ## Hooks and roles
 

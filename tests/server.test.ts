@@ -9,6 +9,7 @@ import { runCommand } from './process.ts';
 const BUNDLE = join(import.meta.dirname, '..', 'plugins', 'sidecut-solo', 'server', 'index.mjs');
 const home = mkdtempSync(join(tmpdir(), 'solo-server-test-'));
 const repo = join(home, 'project');
+const remote = join(home, 'remote.git');
 
 type Reply = { id: number; result?: Record<string, unknown>; error?: { message: string } };
 let proc: ChildProcessWithoutNullStreams;
@@ -43,6 +44,9 @@ beforeAll(async () => {
   writeFileSync(join(repo, 'solo-workflow.toml'), 'base_branch = "main"\n');
   git('add', '.');
   git('commit', '-qm', 'start');
+  runCommand(['git', 'init', '-q', '--bare', '-b', 'main', remote]);
+  git('remote', 'add', 'origin', remote);
+  git('push', '-q', '-u', 'origin', 'main');
   proc = spawn(process.execPath, [BUNDLE], {
     cwd: home,
     stdio: 'pipe',
@@ -76,7 +80,7 @@ afterAll(() => {
   rmSync(home, { recursive: true, force: true });
 });
 
-test('every tool is read-only and says so', async () => {
+test('the get_ and list_ tools are read-only, and the tools that change refs say so', async () => {
   const { result } = await request('tools/list');
   const tools = (result?.tools ?? []) as {
     name: string;
@@ -84,18 +88,79 @@ test('every tool is read-only and says so', async () => {
     outputSchema?: object;
   }[];
   expect(tools.map((t) => t.name).sort()).toEqual([
+    'delete_merged_branches',
+    'delete_remote_branches',
+    'fetch_remote',
     'get_pr_checks',
     'get_settings',
     'get_user_facing_changes',
     'get_work_state',
     'list_merged_branches',
+    'push_branch',
   ]);
   for (const tool of tools) {
-    expect(tool.annotations.readOnlyHint).toBe(true);
-    expect(tool.annotations.destructiveHint).toBe(false);
+    const reads = /^(get|list)_/.test(tool.name);
+    expect(tool.annotations.readOnlyHint, tool.name).toBe(reads);
+    expect(tool.annotations.destructiveHint, tool.name).toBe(tool.name.startsWith('delete_'));
+    expect(typeof tool.annotations.idempotentHint).toBe('boolean');
     expect(typeof tool.annotations.openWorldHint).toBe('boolean');
     expect(tool.outputSchema).toBeDefined();
   }
+});
+
+test('push_branch pushes a branch and refuses the base branch', async () => {
+  const git = (...args: string[]) => runCommand(['git', '-C', repo, ...args]);
+  const base = await call('push_branch', { repo });
+  expect(base.isError).toBe(true);
+  expect(base.content[0]?.text).toContain('base branch');
+  git('switch', '-q', '-c', 'feature');
+  writeFileSync(join(repo, 'feature.txt'), 'one\n');
+  git('add', 'feature.txt');
+  git('commit', '-qm', 'feature');
+  const out = await call('push_branch', { repo });
+  expect(out.isError).toBeFalsy();
+  expect(out.structuredContent?.result).toMatchObject({ branch: 'feature', status: 'pushed' });
+  git('switch', '-q', 'main');
+});
+
+test('fetch_remote and delete_remote_branches clean up a merged branch and keep the rest', async () => {
+  runCommand(['git', '-C', repo, 'push', '-q', 'origin', 'main:refs/heads/done']);
+  const fetched = await call('fetch_remote', { repo });
+  expect(fetched.isError).toBeFalsy();
+  const refused = await call('delete_remote_branches', {
+    repo,
+    into: 'origin/main',
+    branches: ['main'],
+  });
+  expect(refused.isError).toBe(true);
+  expect(refused.content[0]?.text).toContain('Deleted nothing');
+  const out = await call('delete_remote_branches', {
+    repo,
+    into: 'origin/main',
+    branches: ['done'],
+  });
+  expect(out.isError).toBeFalsy();
+  const result = out.structuredContent?.result as {
+    deleted: { branch: string; restore: string }[];
+  };
+  expect(result.deleted.map((row) => row.branch)).toEqual(['done']);
+  expect(result.deleted[0]?.restore).toMatch(/^git push origin [0-9a-f]{40}:refs\/heads\/done$/);
+  const listed = runCommand(['git', '-C', remote, 'branch', '--list']).stdout.toString();
+  expect(listed).toContain('feature');
+  expect(listed).not.toContain('done');
+});
+
+test('branch names and remotes that git would read as flags never reach it', async () => {
+  const flag = await call('delete_remote_branches', {
+    repo,
+    into: 'origin/main',
+    branches: ['--all'],
+  });
+  expect(flag.isError).toBe(true);
+  const remoteFlag = await call('push_branch', { repo, remote: '--receive-pack=x' });
+  expect(remoteFlag.isError).toBe(true);
+  const none = await call('delete_merged_branches', { repo, into: 'main', branches: [] });
+  expect(none.isError).toBe(true);
 });
 
 test('get_work_state reads the project, not the server folder', async () => {

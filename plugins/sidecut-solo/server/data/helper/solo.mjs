@@ -1032,13 +1032,13 @@ function patchIds(repo, patch) {
     result.stdout.split("\n").filter((line) => line.trim()).map((line) => line.split(/\s+/)[0])
   );
 }
-function mergedBranches(repo, into) {
+function mergedBranches(repo, into, only) {
   const root2 = realpath(git(repo, ["rev-parse", "--show-toplevel"]));
   const target = git(root2, ["rev-parse", "--verify", `${into}^{commit}`]);
   const targetTree = git(root2, ["rev-parse", `${target}^{tree}`]);
   const current = git(root2, ["branch", "--show-current"]);
   const rows = [];
-  for (const row of branches(root2)) {
+  for (const row of only ?? branches(root2)) {
     let status;
     if (gitRun(root2, ["merge-base", "--is-ancestor", row.tip, target]).code === 0) {
       status = "ancestor";
@@ -2067,6 +2067,116 @@ function deleteMerged(repo, into, names) {
     });
   }
   return { into, deleted, cleanup_errors: cleanupErrors, pr_lookup: result.pr_lookup };
+}
+var REMOTE_NAME = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
+function knownRemote(repo, remote) {
+  if (!REMOTE_NAME.test(remote) || !git(repo, ["remote"]).split("\n").includes(remote)) {
+    throw new WorkflowError(`No remote named ${JSON.stringify(remote)}`);
+  }
+}
+function remoteRefs(repo, remote) {
+  const prefix = `refs/remotes/${remote}/`;
+  const listed = gitRun(repo, ["for-each-ref", "--format=%(refname)%09%(objectname)", prefix]);
+  const refs = /* @__PURE__ */ new Map();
+  for (const line of listed.stdout.split("\n").filter(Boolean)) {
+    const [name = "", oid = ""] = line.split("	");
+    const branch = name.slice(prefix.length);
+    if (branch && branch !== "HEAD") refs.set(branch, oid);
+  }
+  return refs;
+}
+function gitTail(result) {
+  return [result.stdout, result.stderr].map((text) => safeText(text.trim()).split("\n").slice(-5).join("\n")).filter(Boolean).join("\n").slice(-600);
+}
+function fetchRemote(repo, remote = "origin") {
+  knownRemote(repo, remote);
+  const before = remoteRefs(repo, remote);
+  const fetched = spawn(
+    ["git", "-C", repo, "fetch", "--prune", "--no-tags", remote],
+    void 0,
+    void 0,
+    12e4
+  );
+  if (fetched.code) {
+    throw new WorkflowError(
+      `Fetch from ${remote} failed (exit ${fetched.code}): ${gitTail(fetched)}`
+    );
+  }
+  const after = remoteRefs(repo, remote);
+  return {
+    remote,
+    branches: after.size,
+    added: [...after.keys()].filter((name) => !before.has(name)).sort(),
+    removed: [...before.keys()].filter((name) => !after.has(name)).sort(),
+    moved: [...after.keys()].filter((name) => before.has(name) && before.get(name) !== after.get(name)).sort()
+  };
+}
+function deleteRemoteMerged(repo, into, names, remote = "origin") {
+  if (!names.length) throw new WorkflowError("Name the branches to delete");
+  const fetched = fetchRemote(repo, remote);
+  const refs = remoteRefs(repo, remote);
+  const base = defaultBranch(repo, remote);
+  const target = gitRun(repo, ["rev-parse", "--symbolic-full-name", into]).stdout.trim();
+  const refused = [];
+  const rows = [];
+  for (const name of [...new Set(names)]) {
+    const tip = refs.get(name);
+    if (!BRANCH_NAME.test(name) || gitRun(repo, ["check-ref-format", `refs/heads/${name}`]).code) {
+      refused.push(`${name}: not a usable branch name`);
+    } else if (!tip) refused.push(`${name}: no such branch on ${remote}`);
+    else if (name === base) refused.push(`${name}: it is the default branch of ${remote}`);
+    else if (target === `refs/remotes/${remote}/${name}` || target === `refs/heads/${name}`) {
+      refused.push(`${name}: it is the target`);
+    } else
+      rows.push({ branch: name, tip, upstream: null, ahead: null, behind: null, sync: remote });
+  }
+  if (refused.length) throw new WorkflowError(`Deleted nothing. ${refused.join("; ")}`);
+  const result = markPrMerged(repo, mergedBranches(repo, into, rows));
+  for (const row of result.branches) {
+    if (!PROVEN.includes(row.status)) {
+      refused.push(`${row.branch}: ${row.status}, not proven to be in ${into}`);
+    }
+  }
+  if (refused.length) throw new WorkflowError(`Deleted nothing. ${refused.join("; ")}`);
+  const leases = result.branches.map(
+    (row) => `--force-with-lease=refs/heads/${row.branch}:${row.tip}`
+  );
+  const deletes = result.branches.map((row) => `:refs/heads/${row.branch}`);
+  const pushed = spawn(
+    ["git", "-C", repo, "push", "--atomic", ...leases, remote, ...deletes],
+    void 0,
+    void 0,
+    12e4
+  );
+  if (pushed.code) {
+    throw new WorkflowError(
+      `Deleted nothing on ${remote} (exit ${pushed.code}): ${gitTail(pushed)}`
+    );
+  }
+  const listed = spawn(
+    ["git", "-C", repo, "ls-remote", "--heads", remote, ...deletes.map((d) => d.slice(1))],
+    void 0,
+    void 0,
+    6e4
+  );
+  if (listed.code || listed.stdout.trim()) {
+    throw new WorkflowError(
+      `Delete unconfirmed on ${remote}: ${listed.code ? gitTail(listed) : listed.stdout.trim()}`
+    );
+  }
+  return {
+    remote,
+    into,
+    deleted: result.branches.map((row) => ({
+      branch: row.branch,
+      tip: row.tip,
+      status: row.status,
+      ...row.pr ? { pr: row.pr } : {},
+      restore: `git push ${remote} ${row.tip}:refs/heads/${row.branch}`
+    })),
+    fetched: { added: fetched.added, removed: fetched.removed, moved: fetched.moved },
+    pr_lookup: result.pr_lookup
+  };
 }
 function validatePr(pr) {
   if (!/^[1-9][0-9]*$/.test(pr) && !/^https:\/\/[a-zA-Z0-9.-]+\/[\w.-]+\/[\w.-]+\/pull\/[1-9][0-9]*$/.test(pr)) {
@@ -3807,6 +3917,15 @@ var COMMANDS = {
     options: { into: { kind: "string", required: true } },
     positionals: ["branches..."]
   },
+  fetch: {
+    help: "Fetch every branch of a remote and drop remote-tracking branches it no longer has",
+    options: { remote: { kind: "string" } }
+  },
+  "delete-remote-merged": {
+    help: "Delete named branches on a remote that `merged` proves are in a ref",
+    options: { into: { kind: "string", required: true }, remote: { kind: "string" } },
+    positionals: ["branches..."]
+  },
   start: {
     help: "Create a task record",
     options: { constraint: { kind: "list" }, budget: { kind: "string" } },
@@ -4226,6 +4345,17 @@ async function main(argv) {
       break;
     case "delete-merged":
       result = deleteMerged(repo, args.into, args._);
+      break;
+    case "fetch":
+      result = fetchRemote(repo, args.remote ?? "origin");
+      break;
+    case "delete-remote-merged":
+      result = deleteRemoteMerged(
+        repo,
+        args.into,
+        args._,
+        args.remote ?? "origin"
+      );
       break;
     case "report":
       process.stdout.write(textReport(json(positional(0))));

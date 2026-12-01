@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.46.0] - 2026-12-01
+
+### Added
+
+- Four MCP tools that change Git, each running one helper command that keeps its own checks: `push_branch` (`solo push`), `fetch_remote` (new `solo fetch`), `delete_merged_branches` (`solo delete-merged`) and `delete_remote_branches` (new `solo delete-remote-merged`). The server runs on the user's computer, so an agent whose shell can't reach the remote or lacks Git 2.38, as in Cowork's sandbox, can push and clean up merged branches without another push server. No skill pre-approves them, so the host asks first.
+- `solo delete-remote-merged --into REF [--remote NAME] BRANCHES` deletes branches on a remote, all or none, once each remote tip is proven to be in the target. It fetches first, never deletes the remote's default branch or the target, leases each delete on the tip it checked and prints a restore command for each.
+- `solo fetch [--remote NAME]` fetches every branch of a remote, drops the remote-tracking branches it no longer has, and says which branches were added, removed or moved.
+
 ## [0.45.4] - 2026-11-30
 
 ### Fixed
