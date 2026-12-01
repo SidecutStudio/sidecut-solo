@@ -110,7 +110,7 @@ In configured repositories the merge guard refuses any shell command whose text 
 
 A malformed or unavailable hook input fails open without becoming merge permission. Helper gates remain responsible for delivery checks and permission.
 
-The standard skill log is local and on by default (opt out via `SIDECUT_SKILL_LOG=0`, `DO_NOT_TRACK=1`, or CI). Solo has no usage report of its own: Sidecut Agentskills' `agentskills-usage` reads that log.
+The standard skill log is local and on by default (opt out via `SIDECUT_SKILL_LOG=0`, `DO_NOT_TRACK=1`, or CI). Solo has no usage report of its own: Sidecut Agentskills' `agentskills-show-usage` reads that log.
 
 Reviewer, refuter, investigator and verifier instructions live in agents. Generated Codex profiles use solo role prefixes and remain synchronized with those instructions.
 

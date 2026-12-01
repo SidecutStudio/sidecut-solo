@@ -2773,8 +2773,8 @@ var SOLO_SKILL_ALIASES = new Map([
   ["solo-check-status", "solo-status"],
   ["solo-workflow-check-status", "solo-status"],
   // Retired in 0.45.0: Sidecut Agentskills reads every plugin's skill log.
-  ["solo-show-usage", "agentskills-usage"],
-  ["solo-workflow-show-usage", "agentskills-usage"]
+  ["solo-show-usage", "agentskills-show-usage"],
+  ["solo-workflow-show-usage", "agentskills-show-usage"]
 ]);
 for (const name of SOLO_SKILLS) {
   if (SOLO_SKILL_ALIASES.has(name)) throw new Error(`${name} is both a current skill and an alias`);
@@ -3448,7 +3448,7 @@ async function waitMerge(repo, pr, require2, timeoutS, intervalS) {
             ...base,
             status: "check-failed",
             failed_checks: failed,
-            next: "Take the PR off automerge before pushing a fix (gh pr merge PR --disable-auto, or remove the label), so the unreviewed fix cannot merge. Then repair the check (Deliver Change, ci-repair), review the fix and run solo automerge again."
+            next: "Take the PR off automerge before pushing a fix (gh pr merge PR --disable-auto, or remove the label), so the unreviewed fix cannot merge. Then repair the check (solo-ship, ci-repair), review the fix and run solo automerge again."
           };
         else if (Date.now() + intervalS * 1e3 > deadline)
           result = {
@@ -4550,7 +4550,7 @@ if (import.meta.main) {
     console.error(`Blocked: ${message}`);
     if (name === "merge")
       console.error(
-        `Merges follow Deliver Change, which lists every requirement: read ${join13(pluginRoot, "skills", "solo-ship", "SKILL.md")}`
+        `Merges follow solo-ship, which lists every requirement: read ${join13(pluginRoot, "skills", "solo-ship", "SKILL.md")}`
       );
     process.exit(2);
   }

@@ -33,7 +33,6 @@
 - Each skill opens with one line pointing at `server/data/settings.md` for `solo config` and first-run setup, in place of three repeated sentences.
 - The README has a Skills section: when to reach for each skill and how you can tell it's working.
 - `solo-ship`'s description says it deletes merged branches, so "delete the merged branches" reaches it rather than `solo-status`.
-- The `solo-show-usage` alias points at Sidecut Agentskills' `agentskills-usage`.
 
 ## [0.46.1] - 2026-12-01
 
