@@ -786,15 +786,13 @@ describe('named skills', () => {
     const home = scratch();
     const repo = scratch();
     const ask =
-      'Fix the hook, then /sidecut-solo:solo-review-code and /sidecut-solo:solo-deliver-change. Also /sidecut-solo:solo-plan-change and /sidecut-solo:solo-made-up.';
+      'Fix the hook, then /sidecut-solo:solo-review and /sidecut-solo:solo-ship. Also /sidecut-solo:solo-plan and /sidecut-solo:solo-made-up.';
     hook(prompt(repo, ask), home, 'UserPromptSubmit');
-    hook(skillTool('s1', repo, 'solo-plan-change'), home, 'PostToolUse');
+    hook(skillTool('s1', repo, 'solo-plan'), home, 'PostToolUse');
     const raised = hook(stop(repo), home);
     expect(raised?.decision).toBe('block');
-    expect(raised?.reason).toContain(
-      'sidecut-solo:solo-review-code, sidecut-solo:solo-deliver-change',
-    );
-    expect(raised?.reason).not.toContain('solo-plan-change');
+    expect(raised?.reason).toContain('sidecut-solo:solo-review, sidecut-solo:solo-ship');
+    expect(raised?.reason).not.toContain('solo-plan');
     expect(raised?.reason).not.toContain('made-up');
     expect(hook(stop(repo), home)).toBeNull();
   });
@@ -803,7 +801,7 @@ describe('named skills', () => {
     const home = scratch();
     const repo = scratch();
     const brief =
-      'Plan with `solo-plan-change`, build with solo-build-change and deliver through sidecut-solo:solo-deliver-change. Next steps: /solo-test-behavior.';
+      'Plan with `solo-plan`, build with solo-build and deliver through sidecut-solo:solo-ship. Next steps: /solo-qa.';
     hook(prompt(repo, brief, 'b1'), home, 'UserPromptSubmit');
     expect(hook(stop(repo, 'b1'), home)).toBeNull();
   });
@@ -813,22 +811,22 @@ describe('named skills', () => {
     const repo = scratch();
     const quoted = [
       'Thanks, carry on.',
-      '<cross-session-message from="local_x">Ran /sidecut-solo:solo-test-behavior; green.</cross-session-message>',
-      '<~agent-message>/sidecut-solo:solo-review-code</~agent-message>',
-      '<side-sessions-event>/sidecut-solo:solo-plan-change finished</side-sessions-event>',
+      '<cross-session-message from="local_x">Ran /sidecut-solo:solo-qa; green.</cross-session-message>',
+      '<~agent-message>/sidecut-solo:solo-review</~agent-message>',
+      '<side-sessions-event>/sidecut-solo:solo-plan finished</side-sessions-event>',
       // Claude Code's own paste shape: the closing tag repeats the id.
-      '<pasted_content id="p1">\nRun /sidecut-solo:solo-deliver-change now.\n</pasted_content id="p1">',
-      '> Earlier: /sidecut-solo:solo-write-copy',
-      'Compare `/sidecut-solo:solo-build-change` with:',
+      '<pasted_content id="p1">\nRun /sidecut-solo:solo-ship now.\n</pasted_content id="p1">',
+      '> Earlier: /sidecut-solo:solo-write',
+      'Compare `/sidecut-solo:solo-build` with:',
       '```',
-      '/sidecut-solo:solo-compare-plugin',
+      '/sidecut-solo:solo-dogfood',
       '```',
-      'Path skills/sidecut-solo:solo-diagnose-problem/SKILL.md',
-      'Double ``/sidecut-solo:solo-maintain-context`` code, and a longer close:',
+      'Path skills/sidecut-solo:solo-debug/SKILL.md',
+      'Double ``/sidecut-solo:solo-context`` code, and a longer close:',
       '```',
-      '/sidecut-solo:solo-list-work',
+      '/sidecut-solo:solo-status',
       '````',
-      '<task-notification>/sidecut-solo:solo-research-topic done',
+      '<task-notification>/sidecut-solo:solo-research done',
     ].join('\n');
     hook(prompt(repo, quoted, 'q1'), home, 'UserPromptSubmit');
     expect(hook(stop(repo, 'q1'), home)).toBeNull();
@@ -845,48 +843,44 @@ describe('named skills', () => {
       '```',
       'log cut off',
       '</agent-message>',
-      'Fix it, then /sidecut-solo:solo-deliver-change',
+      'Fix it, then /sidecut-solo:solo-ship',
     ].join('\n');
     hook(prompt(repo, text, 'a1'), home, 'UserPromptSubmit');
-    expect(hook(stop(repo, 'a1'), home)?.reason).toContain('sidecut-solo:solo-deliver-change');
+    expect(hook(stop(repo, 'a1'), home)?.reason).toContain('sidecut-solo:solo-ship');
   });
 
   test('on Codex a slash command opening the prompt is still owed', () => {
     const home = scratch();
     const repo = scratch();
-    const codex = { ...prompt(repo, '/sidecut-solo:solo-review-code PR 32', 'o1'), turn_id: 't' };
+    const codex = { ...prompt(repo, '/sidecut-solo:solo-review PR 32', 'o1'), turn_id: 't' };
     hook(codex, home, 'UserPromptSubmit');
     expect(hook({ ...stop(repo, 'o1'), turn_id: 't' }, home)?.reason).toContain(
-      'sidecut-solo:solo-review-code',
+      'sidecut-solo:solo-review',
     );
   });
 
   test('a `$` mention counts as loaded only on Codex', () => {
     const home = scratch();
     const repo = scratch();
-    hook(
-      prompt(repo, 'They said use $sidecut-solo:solo-review-code', 'm1'),
-      home,
-      'UserPromptSubmit',
-    );
-    hook(prompt(repo, 'Now /sidecut-solo:solo-review-code', 'm1'), home, 'UserPromptSubmit');
-    expect(hook(stop(repo, 'm1'), home)?.reason).toContain('sidecut-solo:solo-review-code');
+    hook(prompt(repo, 'They said use $sidecut-solo:solo-review', 'm1'), home, 'UserPromptSubmit');
+    hook(prompt(repo, 'Now /sidecut-solo:solo-review', 'm1'), home, 'UserPromptSubmit');
+    expect(hook(stop(repo, 'm1'), home)?.reason).toContain('sidecut-solo:solo-review');
   });
 
   test('a skill the host loads itself, or a prompt the host made, needs no reminder', () => {
     const home = scratch();
     const repo = scratch();
     // Claude Code expands a slash command that opens the prompt; Codex injects a `$` mention.
-    hook(prompt(repo, '/sidecut-solo:solo-review-code PR 31', 'h1'), home, 'UserPromptSubmit');
+    hook(prompt(repo, '/sidecut-solo:solo-review PR 31', 'h1'), home, 'UserPromptSubmit');
     expect(hook(stop(repo, 'h1'), home)).toBeNull();
     const codex = {
-      ...prompt(repo, 'Run $sidecut-solo:solo-test-behavior on it', 'h2'),
+      ...prompt(repo, 'Run $sidecut-solo:solo-qa on it', 'h2'),
       turn_id: 't',
     };
     hook(codex, home, 'UserPromptSubmit');
     expect(hook({ ...stop(repo, 'h2'), turn_id: 't' }, home)).toBeNull();
     const wakeup = {
-      ...prompt(repo, 'Then /sidecut-solo:solo-deliver-change', 'h3'),
+      ...prompt(repo, 'Then /sidecut-solo:solo-ship', 'h3'),
       source: 'loop_wakeup',
     };
     hook(wakeup, home, 'UserPromptSubmit');
@@ -896,8 +890,7 @@ describe('named skills', () => {
   test('Codex raises an owed slash command the same way, and a read SKILL.md counts as loaded', () => {
     const home = scratch();
     const repo = scratch();
-    const ask =
-      'Review it, then /sidecut-solo:solo-review-code and /sidecut-solo:solo-deliver-change.';
+    const ask = 'Review it, then /sidecut-solo:solo-review and /sidecut-solo:solo-ship.';
     hook({ ...prompt(repo, ask, 'c1'), turn_id: 't' }, home, 'UserPromptSubmit');
     hook(
       {
@@ -907,7 +900,7 @@ describe('named skills', () => {
         cwd: repo,
         tool_name: 'Bash',
         tool_input: {
-          command: `sed -n 1,200p ${join(PLUGIN, 'skills', 'solo-review-code', 'SKILL.md')}`,
+          command: `sed -n 1,200p ${join(PLUGIN, 'skills', 'solo-review', 'SKILL.md')}`,
         },
       },
       home,
@@ -915,8 +908,8 @@ describe('named skills', () => {
     );
     const raised = hook({ ...stop(repo, 'c1'), turn_id: 't' }, home);
     expect(raised?.decision).toBe('block');
-    expect(raised?.reason).toContain('sidecut-solo:solo-deliver-change');
-    expect(raised?.reason).not.toContain('solo-review-code');
+    expect(raised?.reason).toContain('sidecut-solo:solo-ship');
+    expect(raised?.reason).not.toContain('solo-review');
   });
 
   test('a huge run of one character is read quickly', () => {

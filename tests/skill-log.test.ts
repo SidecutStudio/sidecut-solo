@@ -26,7 +26,7 @@ function run(input: object, extra: Record<string, string> = {}) {
 
 const claudeSkill = {
   tool_name: 'Skill',
-  tool_input: { skill: 'sidecut-solo:solo-build-change', args: `ship it ${SECRET}` },
+  tool_input: { skill: 'sidecut-solo:solo-build', args: `ship it ${SECRET}` },
   tool_response: { output: SECRET },
   cwd: `/home/me/${SECRET}`,
 };
@@ -34,14 +34,14 @@ const codexRead = {
   tool_name: 'Bash',
   turn_id: 't1',
   tool_input: {
-    command: `cat /opt/plugins/sidecut-solo/skills/solo-plan-change/SKILL.md && echo ${SECRET}`,
+    command: `cat /opt/plugins/sidecut-solo/skills/solo-plan/SKILL.md && echo ${SECRET}`,
   },
 };
 
 test('the hook stores only time, plugin, skill and host, never arguments, output or paths', () => {
   for (const [input, host, skill] of [
-    [claudeSkill, 'claude-code', 'solo-build-change'],
-    [codexRead, 'codex', 'solo-plan-change'],
+    [claudeSkill, 'claude-code', 'solo-build'],
+    [codexRead, 'codex', 'solo-plan'],
   ] as const) {
     const { status, text } = run(input);
     expect(status).toBe(0);
@@ -72,7 +72,7 @@ test('the hook is on by default, and SIDECUT_SKILL_LOG=0, DO_NOT_TRACK and CI tu
 });
 
 test("the hook ignores another plugin's skills and skills this plugin doesn't ship", () => {
-  for (const skill of ['other-plugin:solo-build-change', 'sidecut-solo:not-a-skill']) {
+  for (const skill of ['other-plugin:solo-build', 'sidecut-solo:not-a-skill']) {
     expect(run({ ...claudeSkill, tool_input: { skill } }).text).toBe('');
   }
 });

@@ -52,13 +52,13 @@ If the helper cannot run, report helper blocked. Read settings and Git directly 
 
 Read `solo-workflow.toml` and optional `solo-workflow.local.toml`. The local file overrides committed settings.
 
-Settings cover named `checks`, `base_branch`, `merge`, `merge_method`, `required_checks`, `worktrees`, `protected_paths`, `review`, `review_model`, `codex_review_model` and `review_effort`. Use `solo-configure-project` for changes.
+Settings cover named `checks`, `base_branch`, `merge`, `merge_method`, `required_checks`, `worktrees`, `protected_paths`, `review`, `review_model`, `codex_review_model` and `review_effort`. Use `solo-setup` for changes.
 
 Only the repository's generator changes protected paths. Invalid settings block delivery commands; fix them before continuing delivery.
 
 `worktrees` chooses always, when-overlapping or never. Under never, overlapping edits need a safe decision rather than a hidden alternate worktree.
 
-`review` chooses auto, deep or light. A standard review runs on `review_model` in Claude Code (default `sonnet`) or `codex_review_model` in Codex (default the parent's model), at `review_effort` on both (low, medium or high; default `medium`). solo-review-code explains the levels and how to pass them.
+`review` chooses auto, deep or light. A standard review runs on `review_model` in Claude Code (default `sonnet`) or `codex_review_model` in Codex (default the parent's model), at `review_effort` on both (low, medium or high; default `medium`). solo-review explains the levels and how to pass them.
 
 ## Agents
 

@@ -73,21 +73,21 @@ describe('package', () => {
 const USER_INPUT_POINTERS = [
   'skills/solo/SKILL.md',
   'skills/solo/references/helpers-and-hosts.md',
-  'skills/solo-build-change/SKILL.md',
-  'skills/solo-choose-approach/SKILL.md',
-  'skills/solo-choose-approach/references/bake-off.md',
-  'skills/solo-choose-approach/references/directions.md',
-  'skills/solo-configure-project/SKILL.md',
-  'skills/solo-configure-project/references/first-run.md',
-  'skills/solo-diagnose-problem/SKILL.md',
-  'skills/solo-deliver-change/SKILL.md',
-  'skills/solo-maintain-context/SKILL.md',
-  'skills/solo-plan-change/SKILL.md',
-  'skills/solo-research-topic/SKILL.md',
-  'skills/solo-review-code/SKILL.md',
-  'skills/solo-review-design/SKILL.md',
-  'skills/solo-test-behavior/SKILL.md',
-  'skills/solo-write-copy/SKILL.md',
+  'skills/solo-build/SKILL.md',
+  'skills/solo-decide/SKILL.md',
+  'skills/solo-decide/references/bake-off.md',
+  'skills/solo-decide/references/directions.md',
+  'skills/solo-setup/SKILL.md',
+  'skills/solo-setup/references/first-run.md',
+  'skills/solo-debug/SKILL.md',
+  'skills/solo-ship/SKILL.md',
+  'skills/solo-context/SKILL.md',
+  'skills/solo-plan/SKILL.md',
+  'skills/solo-research/SKILL.md',
+  'skills/solo-review/SKILL.md',
+  'skills/solo-design/SKILL.md',
+  'skills/solo-qa/SKILL.md',
+  'skills/solo-write/SKILL.md',
   'server/data/specification.md',
   'server/data/hands-off.md',
 ];
@@ -125,10 +125,10 @@ test('frontmatter that is not valid YAML is rejected', async () => {
   const { root, done } = await copy();
   try {
     await writeFile(
-      join(root, 'skills/solo-plan-change/SKILL.md'),
-      '---\nname: solo-plan-change\ndescription: >-\nnot indented\n---\n# Plan\n',
+      join(root, 'skills/solo-plan/SKILL.md'),
+      '---\nname: solo-plan\ndescription: >-\nnot indented\n---\n# Plan\n',
     );
-    expect(await packageErrors(root)).toContain('solo-plan-change: missing frontmatter');
+    expect(await packageErrors(root)).toContain('solo-plan: missing frontmatter');
   } finally {
     await done();
   }
@@ -137,7 +137,7 @@ test('frontmatter that is not valid YAML is rejected', async () => {
 test('read-only preapprovals cannot include an unmentioned command', async () => {
   const { root, done } = await copy();
   try {
-    const path = join(root, 'skills/solo-plan-change/SKILL.md');
+    const path = join(root, 'skills/solo-plan/SKILL.md');
     const text = await readFile(path, 'utf8');
     await writeFile(
       path,
@@ -149,7 +149,7 @@ test('read-only preapprovals cannot include an unmentioned command', async () =>
     );
     expect(
       (await packageErrors(root)).some((error) =>
-        error.startsWith('solo-plan-change: allowed-tools must be '),
+        error.startsWith('solo-plan: allowed-tools must be '),
       ),
     ).toBe(true);
   } finally {

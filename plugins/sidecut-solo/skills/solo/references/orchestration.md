@@ -4,19 +4,19 @@ Read this when an outcome needs several skills or independent workers.
 
 ## Choose the chain
 
-For a new change, use `solo-choose-approach` only while the approach is unsettled. Use `solo-research-topic` when outside facts decide it.
+For a new change, use `solo-decide` only while the approach is unsettled. Use `solo-research` when outside facts decide it.
 
-For an unexplained bug, use `solo-diagnose-problem` until the cause and reproduction are demonstrated. Plan substantial or risky work through `solo-plan-change`.
+For an unexplained bug, use `solo-debug` until the cause and reproduction are demonstrated. Plan substantial or risky work through `solo-plan`.
 
-Continue through `solo-build-change`, real behavior checks through `solo-test-behavior` and code review through `solo-review-code`.
+Continue through `solo-build`, real behavior checks through `solo-qa` and code review through `solo-review`.
 
-Visible changes also need `solo-review-design`. Open Critical design findings block delivery alongside blocker or major code findings.
+Visible changes also need `solo-design`. Open Critical design findings block delivery alongside blocker or major code findings.
 
 Return findings to build, then verify and review the changed head. An earlier review does not automatically cover later commits.
 
-Use `solo-deliver-change` for authorized completion and merging. Required checks must pass on the current PR head.
+Use `solo-ship` for authorized completion and merging. Required checks must pass on the current PR head.
 
-For unfinished work, start with `solo-list-work` to establish ownership and prevent loss, then finish what is authorized.
+For unfinished work, start with `solo-status` to establish ownership and prevent loss, then finish what is authorized.
 
 For release inspection, check status and review outgoing changes without editing unless fixes are requested.
 
@@ -45,7 +45,7 @@ Split only when pieces need neither each other's files nor results and delegatio
 3. Give editing workers separate branches and worktrees. Do not share files, branches or task records.
 4. If repository settings forbid worktrees, run editing pieces sequentially. Native workers inherit the host's actual sandbox and approval constraints.
 5. Keep an independent piece for the parent. Send corrections to the existing worker instead of duplicating its work.
-6. Review each piece through solo-review-code, at the level it picks, before delivery. A worker reviewing its own implementation is same-agent.
+6. Review each piece through solo-review, at the level it picks, before delivery. A worker reviewing its own implementation is same-agent.
 7. Verify worker PRs, exact heads, required checks, merges and required post-merge checks on the provider.
 
 Quiet or stopped workers are unfinished. Report each piece's verified end state and unresolved findings.
@@ -54,7 +54,7 @@ Quiet or stopped workers are unfinished. Report each piece's verified end state 
 
 Use one task record when work spans interruptions or requires helper-managed merging. Continue the same record across skill changes.
 
-The recovery method belongs to `solo-deliver-change`. Do not create a second record merely because implementation reached review.
+The recovery method belongs to `solo-ship`. Do not create a second record merely because implementation reached review.
 
 Missing, queued, skipped, cancelled and failed checks are not passes. Missing CI blocks delivery, not independent diagnosis and repair.
 

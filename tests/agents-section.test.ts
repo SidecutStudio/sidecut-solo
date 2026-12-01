@@ -11,7 +11,7 @@ test('the solo-workflow router names every skill an agent should pick', async ()
 
 test("this repo's AGENTS.md carries the current Solo section", async () => {
   const text = await readFile(
-    join(PLUGIN, 'skills/solo-configure-project/references/agents-section.md'),
+    join(PLUGIN, 'skills/solo-setup/references/agents-section.md'),
     'utf8',
   );
   const block = text.match(/<!-- solo-workflow:start -->[\s\S]*<!-- solo-workflow:end -->/)?.[0];

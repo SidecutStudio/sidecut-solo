@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { PLUGIN } from './package-rules.ts';
 
-const SCRIPT = join(PLUGIN, 'skills', 'solo-write-copy', 'scripts', 'scan-copy.mjs');
-const TMP = await mkdtemp(join(tmpdir(), 'solo-write-copy-'));
+const SCRIPT = join(PLUGIN, 'skills', 'solo-write', 'scripts', 'scan-copy.mjs');
+const TMP = await mkdtemp(join(tmpdir(), 'solo-write-'));
 
 async function scan(args: string[], stdin?: string) {
   const proc = spawnSync(process.execPath, [SCRIPT, ...args], { input: stdin, encoding: 'utf8' });

@@ -55,21 +55,46 @@ The `solo` skill routes each request to the right step, or you can name one:
 | Skill | Does |
 | --- | --- |
 | `solo` | Coordinates project work through the appropriate Solo skills. |
-| `solo-build-change` | Implements a requested change and checks its behavior. |
-| `solo-choose-approach` | Compares workable approaches for a grounded recommendation. |
-| `solo-compare-plugin` | Compares plugin sessions and controlled runs from recorded evidence. |
-| `solo-configure-project` | Maintains Solo settings and repository instruction wiring. |
-| `solo-deliver-change` | Delivers authorized work through project checks, merge and cleanup. |
-| `solo-diagnose-problem` | Investigates a failure or performance problem using evidence. |
-| `solo-list-work` | Shows unfinished work and what could be lost. |
-| `solo-maintain-context` | Maintains repo-owned context packs and evidence-backed coding standards and review guidance. |
-| `solo-plan-change` | Turns a settled change into ordered steps with checks. |
-| `solo-prevent-mistake` | Removes the cause of a recurring project mistake. |
-| `solo-research-topic` | Finds outside facts with current sources. |
-| `solo-review-code` | Reviews code for defects and delivery risks. |
-| `solo-review-design` | Reviews rendered screens for concrete design improvements. |
-| `solo-test-behavior` | Tests what a product does through its real interface. |
-| `solo-write-copy` | Writes words people read so they're specific, sound like their author and carry no AI-writing tells. |
+| `solo-build` | Implements a requested change and checks its behavior. |
+| `solo-context` | Maintains repo-owned context packs and evidence-backed coding standards and review guidance. |
+| `solo-debug` | Investigates a failure or performance problem using evidence. |
+| `solo-decide` | Compares workable approaches for a grounded recommendation. |
+| `solo-design` | Reviews rendered screens for concrete design improvements. |
+| `solo-dogfood` | Compares plugin sessions and controlled runs from recorded evidence. |
+| `solo-plan` | Turns a settled change into ordered steps with checks. |
+| `solo-qa` | Tests what a product does through its real interface. |
+| `solo-research` | Finds outside facts with current sources. |
+| `solo-retro` | Removes the cause of a recurring project mistake. |
+| `solo-review` | Reviews code for defects and delivery risks. |
+| `solo-setup` | Maintains Solo settings and repository instruction wiring. |
+| `solo-ship` | Delivers authorized work through project checks, merge and cleanup. |
+| `solo-status` | Shows unfinished work and what could be lost. |
+| `solo-write` | Writes words people read so they're specific, sound like their author and carry no AI-writing tells. |
+
+## Skills
+
+Each skill in a line: when to reach for it, and what you see when it's working.
+
+| Skill | Reach for it when | You can tell it's working when |
+| --- | --- | --- |
+| `solo` | You want an outcome that spans several steps, or a hands-off run ("fix signup and get it merged") | It names the skills it chains, stops only at a decision that is yours, and ends with what changed, what was checked and what remains |
+| `solo-build` | The change is settled: a feature, a bug fix or a small edit | A bug gets a failing check before the fix, and the report gives the branch, commit, checks and what it skipped |
+| `solo-context` | You want a context pack, project standards or review docs, or to refresh them from history | New pointers resolve, a matching task finds the docs and an unrelated one skips them |
+| `solo-debug` | Something fails or is slow and nobody knows why yet | It leads with the cause, or with the observation that would settle it, and changes no code |
+| `solo-decide` | You're choosing between approaches, or a new page or visual identity has no direction yet | It leads with one recommendation and its reason, and names the result that would change it |
+| `solo-design` | You want a rendered screen critiqued for layout, clarity or accessibility | Findings come with screenshots or crops, ranked, with what was and wasn't looked at |
+| `solo-dogfood` | You're comparing plugin sessions, versions, or with and without a plugin | Records pass `solo qa-check`, and the report gives sample counts, controls and costs |
+| `solo-plan` | Work is agreed and needs ordered steps before anyone builds it | Every requirement has a step and every step has a check; the riskiest unknown is named |
+| `solo-qa` | You need to know whether a flow really works through the product's own interface | Each promised outcome has a result and an observation, and simulated checks are labelled as such |
+| `solo-research` | You need current outside facts: docs, versions, capabilities or prices | The answer comes first and each finding links its source and date |
+| `solo-retro` | The same wrong command, missed check or instruction conflict keeps happening | It names the cause and the concrete change, and reruns the case to show it's gone |
+| `solo-review` | You want a diff or PR reviewed, or to know whether it's safe to merge | It says ready, needs fixes or blocked, with findings worst first and the scope it covered |
+| `solo-setup` | You're setting Solo up in a repo or changing its checks, merge rule or worktrees | `solo-workflow.toml` matches the repo's real checks, and each changed value is reported |
+| `solo-ship` | Reviewed work is ready to merge, or merged branches and old worktrees need cleaning up | It merges only the reviewed commit after its required checks pass, and states the merge commit |
+| `solo-status` | You want to know what's unfinished, who's waiting and what could be lost | A table gives each branch or worktree its owner and the evidence that it's safe to delete, or not |
+| `solo-write` | Text people read needs writing or fixing: a page, README, release notes or post | The words land where they'll live, and every name, number and link matches its source |
+
+Solo 0.47.0 renamed every skill. `solo retired-names` lists the old names a project still uses, with the new one for each.
 
 ## Settings
 
@@ -94,7 +119,7 @@ lint = "npm run lint"
 
 Personal review, worktree and voice defaults can go in `~/.config/solo/preferences.toml`. Shared project settings take precedence. Put personal changes for one project in `solo-workflow.local.toml`, which stays out of Git and takes precedence over both files.
 
-For writing, set `voice_guide` to a path or keep a `VOICE.md` at the repo root. You can start a guide from your own examples, adapt Solo's general guidance or use a guide you already have. To teach the agent your codebase, ask `solo-maintain-context` to scaffold context packs and review guidance from your history. To change Solo itself, fork this repo, edit the skills under `plugins/sidecut-solo/skills/`, and add your fork as the marketplace instead.
+For writing, set `voice_guide` to a path or keep a `VOICE.md` at the repo root. You can start a guide from your own examples, adapt Solo's general guidance or use a guide you already have. To teach the agent your codebase, ask `solo-context` to scaffold context packs and review guidance from your history. To change Solo itself, fork this repo, edit the skills under `plugins/sidecut-solo/skills/`, and add your fork as the marketplace instead.
 
 ## Privacy
 
@@ -112,7 +137,7 @@ Nothing is sent anywhere. This record stays in a file on your machine:
 | --- | --- | --- | --- |
 | Skill log, on by default | `~/.sidecut/skill-log.jsonl` | Time, plugin, skill and host for each Solo skill run | `SIDECUT_SKILL_LOG=0` or `DO_NOT_TRACK=1`; off in CI |
 
-`tests/skill-log.test.ts` fails if the skill log ever stores an argument, output or path. To see which skills ran, install [Sidecut Agentskills](https://github.com/SidecutStudio/sidecut-agentskills) and ask "show my skill usage": its `agentskills-show-usage` skill reads this log for every Sidecut plugin.
+`tests/skill-log.test.ts` fails if the skill log ever stores an argument, output or path. To see which skills ran, install [Sidecut Agentskills](https://github.com/SidecutStudio/sidecut-agentskills) and ask "show my skill usage": its `agentskills-usage` skill reads this log for every Sidecut plugin.
 
 ## Develop
 
