@@ -123,6 +123,15 @@ export function markPrMerged(repo: string, result: Merged): Merged {
  * branch checked out in any worktree or the target itself, and each ref only if its tip hasn't
  * moved since it was checked.
  */
+/**
+ * Whether `git config --remove-section` left nothing to clean up: it removed the section, or the
+ * branch never had one. Older Git exits 5 for a missing section; newer Git exits 128 with
+ * "no such section". Exported for tests.
+ */
+export function noSectionLeft(code: number, stderr: string): boolean {
+  return code === 0 || code === 5 || /no such section/i.test(stderr);
+}
+
 export function deleteMerged(repo: string, into: string, names: string[]) {
   if (!names.length) throw new WorkflowError('Name the branches to delete');
   const result = markPrMerged(repo, mergedBranches(repo, into));
@@ -158,8 +167,7 @@ export function deleteMerged(repo: string, into: string, names: string[]) {
   for (const name of selected) {
     const row = rows.get(name);
     const cleanup = gitRun(repo, ['config', '--remove-section', `branch.${name}`]);
-    // Exit 5 means the branch had no config section to remove.
-    if (cleanup.code !== 0 && cleanup.code !== 5) {
+    if (!noSectionLeft(cleanup.code, cleanup.stderr)) {
       cleanupErrors.push({ branch: name, error: cleanup.stderr.trim() || `exit ${cleanup.code}` });
     }
     deleted.push({

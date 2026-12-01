@@ -383,9 +383,7 @@ export function mergedBranches(repo: string, into: string): Merged {
       );
       const merge = gitRun(root, ['merge-tree', '--write-tree', target, row.tip]);
       if (merge.code !== 0 && merge.code !== 1) {
-        throw new WorkflowError(
-          `Branch classification needs Git with merge-tree --write-tree support: ${merge.stderr.trim()}`,
-        );
+        throw new WorkflowError(mergeTreeFailure(merge.stderr));
       }
       const clean = merge.code === 0 && merge.stdout.split('\n', 1)[0] === targetTree;
       // Historical patch IDs alone do not prove preservation: the target may have reverted the
@@ -464,4 +462,20 @@ export function freshRemoteState(repo: string, remote = 'origin', versionPath?: 
     if (/^(remote state unverified:|release version collision:)/.test(message)) throw error;
     throw new WorkflowError(`remote state unverified: ${message}`);
   }
+}
+
+/**
+ * Why `git merge-tree --write-tree` failed, in words that point at the real cause: a sandbox or
+ * file permission that refused Git's temporary files, or a Git too old for the option.
+ * Exported for tests.
+ */
+export function mergeTreeFailure(stderr: string): string {
+  const detail = stderr.trim();
+  if (
+    /unable to create temporary file|operation not permitted|permission denied|read-only file system/i.test(
+      detail,
+    )
+  )
+    return `Branch classification couldn't write Git's temporary objects, so nothing was classified; the sandbox or file permissions refused it. Retry where Git can write to .git/objects: ${detail}`;
+  return `Branch classification needs Git with merge-tree --write-tree support (Git 2.38 or newer): ${detail}`;
 }
