@@ -4,6 +4,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Sidecut Home's drift fix moves this git pin; its rewritten tags make Dependabot downgrade it.
+    ignore:
+      - dependency-name: sidecut-agentskills
     groups:
       minor-and-patch:
         update-types: [minor, patch]
