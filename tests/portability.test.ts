@@ -58,7 +58,7 @@ const RULES: Rule[] = [
   },
   {
     what: 'another Sidecut product',
-    re: /\b(Sidecut Builder|Next Role|next-role|Pair Board|pair-board|Lovable Workbench|Eval Bench|Reference Rebuild|Veyla)\b|\bbuilder:replicate\b/i,
+    re: /\b(Sidecut Builder|Next Role|next-role|Pair Board|pair-board|Lovable Workbench|Agent Issue|Reference Rebuild|Veyla)\b|\bbuilder:replicate\b/i,
   },
   {
     what: 'a SidecutStudio repo other than this one or its earlier name',
