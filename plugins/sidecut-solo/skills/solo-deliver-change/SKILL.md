@@ -47,7 +47,7 @@ Bring the requested work to a verified end state while preserving everything the
 
 Resolve the plugin root and run `solo COMMAND` via `server/data/helper-launcher.md` from the loaded plugin root.
 
-Push only with `solo push`, never `git push`. Merge only with `solo merge` or `solo automerge`, never `gh pr merge`, a GitHub API call or the web merge button: they skip the reviewed-head and required-check proof.
+Push only with `solo push`, never `git push`. Where your shell can't reach the remote, as in Cowork's sandbox, call the `push_branch` tool instead: it runs `solo push` on the user's computer. Give the clone a remote with the repository's own URL first (`git remote add github URL`) and pass `remote`. Merge only with `solo merge` or `solo automerge`, never `gh pr merge`, a GitHub API call or the web merge button: they skip the reviewed-head and required-check proof.
 
 Reuse permission already given. Ask only when delivery or publication permission remains missing, after preparing the concrete result. In a hands-off task under `merge = "ask"`, the merge answer recorded at its start (`server/data/hands-off.md`) is the merge permission. Follow `server/data/user-input.md` from the loaded plugin root.
 
@@ -70,6 +70,8 @@ Never force removal. After a squash merge, preserve the original commits on a br
 Leave user-owned and other-task worktrees alone. A worktree with no session open in it can still belong to a running task.
 
 Inspect branch evidence without changes using `solo merged --into REF`. Its categories include ancestor, squash-merged, content-in-target, pr-merged and unproven. Delete branches only when the user asked for that cleanup, and only with `solo delete-merged --into REF BRANCHES`, which proves every requested branch again before deleting any. It refuses checked-out branches and the target branch, then prints restoration commands for what it deleted. Keep unproven branches unless the user decides otherwise.
+
+For branches on the remote, use `solo delete-remote-merged --into REF BRANCHES`: it fetches first, proves each remote tip the same way, never deletes the remote's default branch and leases each delete on the tip it checked. Where your shell can't run them (no Git 2.38, no route to the remote), the `fetch_remote`, `delete_merged_branches` and `delete_remote_branches` tools run the same commands on the user's computer.
 
 Never delete a branch with `git branch -d`, `git branch -D` or `git update-ref -d`, even one `solo merged` just called squash-merged. `-d` refuses a squash-merged branch, and `-D` deletes without proof or a way back. If `delete-merged` refuses a branch, keep it and report why.
 

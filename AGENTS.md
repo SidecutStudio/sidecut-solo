@@ -53,7 +53,7 @@ dogfood/            scrubbed example records; the full history is in the private
 - Read the specification and the affected skill before changing behavior.
 - Use Node.js 24 and npm; preserve the pinned tools. Keep `package-lock.json` as the only package lockfile.
 - Keep runtime source under `plugins/sidecut-solo/server/src/`. The installed helper launcher is `server/data/helper/solo` and has no runtime dependencies.
-- Resolve installed files from the loaded plugin root. Keep MCP operations read-only, with fixed argument arrays and existing tool outputs.
+- Resolve installed files from the loaded plugin root. MCP tools use fixed argument arrays and keep existing tool outputs. The get_ and list_ tools stay read-only; a tool that changes Git runs one helper command that keeps its own checks, and no skill lists it in `allowed-tools`.
 - When renaming a skill, or retiring a skill, add the old name and what to use now to `SOLO_SKILL_ALIASES`, and when renaming the plugin, its repository or the helper path, add the old one; all of these are in `server/src/helper/lib/names.ts`. `solo retired-names` then reports them in every project.
 - Keep skill procedures in their owning folders. Name other skills instead of linking across their supporting files.
 - Change specialist instructions in `plugins/sidecut-solo/agents/`, then regenerate packaged and project Codex profiles. Never hand-edit protected generated TOML.
@@ -72,7 +72,7 @@ dogfood/            scrubbed example records; the full history is in the private
 ## Decisions
 
 - The product contract ships inside the plugin, in `server/data/specification.md`, so installed agents read the same rules maintainers do. This file holds current guidance only; replace stale text rather than adding status ledgers or migration archives.
-- MCP tools stay read-only. Anything that merges, pushes or deletes goes through the helper, which checks the reviewed commit and required checks itself.
+- MCP read tools stay read-only. Pushing and deleting merged branches are also MCP tools, so a host whose shell can't reach the remote (Cowork) can use them, but each one only calls the helper, which keeps its own checks. Merging stays a helper command behind Finish.
 - CI runs on GitHub-hosted Linux, and `solo-workflow.toml` names the required checks. Actions and downloaded tools stay pinned.
 - The cloud-only dependency bootstrap in `.claude/` stays: it is a repository integration, not an installed plugin file.
 - Claude plugins install through account-synced marketplaces or user scope, never repository plugin overrides.

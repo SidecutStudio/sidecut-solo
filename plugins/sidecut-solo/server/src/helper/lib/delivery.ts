@@ -3,6 +3,7 @@ import { existsSync, lstatSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { MERGE_METHODS } from './config.ts';
 import {
+  type Branch,
   git,
   gitRun,
   inventory,
@@ -178,6 +179,185 @@ export function deleteMerged(repo: string, into: string, names: string[]) {
     });
   }
   return { into, deleted, cleanup_errors: cleanupErrors, pr_lookup: result.pr_lookup };
+}
+
+const REMOTE_NAME = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
+
+function knownRemote(repo: string, remote: string): void {
+  if (!REMOTE_NAME.test(remote) || !git(repo, ['remote']).split('\n').includes(remote)) {
+    throw new WorkflowError(`No remote named ${JSON.stringify(remote)}`);
+  }
+}
+
+/** The remote-tracking branches this repo holds for `remote`, by branch name. */
+function remoteRefs(repo: string, remote: string): Map<string, string> {
+  const prefix = `refs/remotes/${remote}/`;
+  const listed = gitRun(repo, ['for-each-ref', '--format=%(refname)%09%(objectname)', prefix]);
+  const refs = new Map<string, string>();
+  for (const line of listed.stdout.split('\n').filter(Boolean)) {
+    const [name = '', oid = ''] = line.split('\t');
+    const branch = name.slice(prefix.length);
+    if (branch && branch !== 'HEAD') refs.set(branch, oid);
+  }
+  return refs;
+}
+
+/** The last lines of a failed Git command's output, redacted. */
+function gitTail(result: { stdout: string; stderr: string }): string {
+  return [result.stdout, result.stderr]
+    .map((text) => safeText(text.trim()).split('\n').slice(-5).join('\n'))
+    .filter(Boolean)
+    .join('\n')
+    .slice(-600);
+}
+
+/**
+ * Fetch every branch of a remote and drop the remote-tracking branches it no longer has. No tags,
+ * no merge, no change to local branches or the working tree.
+ */
+export function fetchRemote(repo: string, remote = 'origin') {
+  knownRemote(repo, remote);
+  const before = remoteRefs(repo, remote);
+  const fetched = spawn(
+    ['git', '-C', repo, 'fetch', '--prune', '--no-tags', remote],
+    undefined,
+    undefined,
+    120_000,
+  );
+  if (fetched.code) {
+    throw new WorkflowError(
+      `Fetch from ${remote} failed (exit ${fetched.code}): ${gitTail(fetched)}`,
+    );
+  }
+  const after = remoteRefs(repo, remote);
+  return {
+    remote,
+    branches: after.size,
+    added: [...after.keys()].filter((name) => !before.has(name)).sort(),
+    removed: [...before.keys()].filter((name) => !after.has(name)).sort(),
+    moved: [...after.keys()]
+      .filter((name) => before.has(name) && before.get(name) !== after.get(name))
+      .sort(),
+  };
+}
+
+/** `owner/name` for a GitHub remote URL (HTTPS or SSH), else null. Exported for tests. */
+export function githubRepo(url: string): string | null {
+  const match =
+    /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(
+      url.trim(),
+    );
+  return match ? `${match[1]}/${match[2]}` : null;
+}
+
+/**
+ * Delete the named branches on a remote, all or none, once `merged` proves each one's remote tip
+ * is in `into`. Fetches first, asks the remote for its default branch and never deletes it or the
+ * target, and leases each delete on the tip it checked, so a branch that moved since is left
+ * alone. On a GitHub remote it also refuses while an open PR is based on a branch it would delete,
+ * since GitHub closes that PR. An open PR whose head is the branch has nothing left to merge.
+ */
+export function deleteRemoteMerged(repo: string, into: string, names: string[], remote = 'origin') {
+  if (!names.length) throw new WorkflowError('Name the branches to delete');
+  const fetched = fetchRemote(repo, remote);
+  const refs = remoteRefs(repo, remote);
+  // Asked of the remote every time: a local <remote>/HEAD can be missing or stale.
+  const symref = spawn(
+    ['git', '-C', repo, 'ls-remote', '--symref', remote, 'HEAD'],
+    undefined,
+    undefined,
+    60_000,
+  );
+  const base = /^ref:\s+refs\/heads\/(\S+)\s+HEAD$/m.exec(symref.stdout)?.[1];
+  if (symref.code || !base) {
+    throw new WorkflowError(
+      `Deleted nothing. Couldn't read the default branch of ${remote}, so it can't be protected`,
+    );
+  }
+  const target = gitRun(repo, ['rev-parse', '--symbolic-full-name', into]).stdout.trim();
+  const refused: string[] = [];
+  const rows: Branch[] = [];
+  for (const name of [...new Set(names)]) {
+    const tip = refs.get(name);
+    if (!BRANCH_NAME.test(name) || gitRun(repo, ['check-ref-format', `refs/heads/${name}`]).code) {
+      refused.push(`${name}: not a usable branch name`);
+    } else if (!tip) refused.push(`${name}: no such branch on ${remote}`);
+    else if (name === base) refused.push(`${name}: it is the default branch of ${remote}`);
+    else if (target === `refs/remotes/${remote}/${name}` || target === `refs/heads/${name}`) {
+      refused.push(`${name}: it is the target`);
+    } else
+      rows.push({ branch: name, tip, upstream: null, ahead: null, behind: null, sync: remote });
+  }
+  if (refused.length) throw new WorkflowError(`Deleted nothing. ${refused.join('; ')}`);
+  const result = markPrMerged(repo, mergedBranches(repo, into, rows));
+  for (const row of result.branches) {
+    if (!PROVEN.includes(row.status)) {
+      refused.push(`${row.branch}: ${row.status}, not proven to be in ${into}`);
+    }
+  }
+  if (refused.length) throw new WorkflowError(`Deleted nothing. ${refused.join('; ')}`);
+  const github = githubRepo(gitRun(repo, ['remote', 'get-url', remote]).stdout);
+  if (github) {
+    for (const row of result.branches) {
+      let based: Json[];
+      try {
+        based = gh(repo, [
+          'api',
+          `repos/${github}/pulls?state=open&base=${encodeURIComponent(row.branch)}&per_page=100`,
+        ]);
+      } catch (error) {
+        throw new WorkflowError(
+          `Deleted nothing. Couldn't check for open PRs based on ${row.branch}: ${(error as Error).message}`,
+        );
+      }
+      if (based.length) {
+        refused.push(
+          `${row.branch}: open PR ${based.map((pr) => `#${pr.number}`).join(', ')} is based on it; retarget it first`,
+        );
+      }
+    }
+    if (refused.length) throw new WorkflowError(`Deleted nothing. ${refused.join('; ')}`);
+  }
+  // A lease on the checked tip, not a force: the delete is refused if anyone moved the branch.
+  const leases = result.branches.map(
+    (row) => `--force-with-lease=refs/heads/${row.branch}:${row.tip}`,
+  );
+  const deletes = result.branches.map((row) => `:refs/heads/${row.branch}`);
+  const pushed = spawn(
+    ['git', '-C', repo, 'push', '--atomic', ...leases, remote, ...deletes],
+    undefined,
+    undefined,
+    120_000,
+  );
+  if (pushed.code) {
+    throw new WorkflowError(
+      `Deleted nothing on ${remote} (exit ${pushed.code}): ${gitTail(pushed)}`,
+    );
+  }
+  const listed = spawn(
+    ['git', '-C', repo, 'ls-remote', '--heads', remote, ...deletes.map((d) => d.slice(1))],
+    undefined,
+    undefined,
+    60_000,
+  );
+  if (listed.code || listed.stdout.trim()) {
+    throw new WorkflowError(
+      `Delete unconfirmed on ${remote}: ${listed.code ? gitTail(listed) : listed.stdout.trim()}`,
+    );
+  }
+  return {
+    remote,
+    into,
+    deleted: result.branches.map((row) => ({
+      branch: row.branch,
+      tip: row.tip,
+      status: row.status,
+      ...(row.pr ? { pr: row.pr } : {}),
+      restore: `git push ${remote} ${row.tip}:refs/heads/${row.branch}`,
+    })),
+    fetched: { added: fetched.added, removed: fetched.removed, moved: fetched.moved },
+    pr_lookup: result.pr_lookup,
+  };
 }
 
 export function validatePr(pr: string): void {
