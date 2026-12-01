@@ -123,6 +123,23 @@ test('push_branch pushes a branch and refuses the base branch', async () => {
   git('switch', '-q', 'main');
 });
 
+test("a refused push says why, in the remote's own words", async () => {
+  const strict = join(home, 'strict.git');
+  runCommand(['git', 'init', '-q', '--bare', '-b', 'main', strict]);
+  writeFileSync(
+    join(strict, 'hooks', 'pre-receive'),
+    '#!/bin/sh\necho "this repository is read-only" >&2\nexit 1\n',
+    { mode: 0o755 },
+  );
+  runCommand(['git', '-C', repo, 'remote', 'add', 'strict', strict]);
+  runCommand(['git', '-C', repo, 'switch', '-q', 'feature']);
+  const out = await call('push_branch', { repo, remote: 'strict' });
+  runCommand(['git', '-C', repo, 'switch', '-q', 'main']);
+  expect(out.isError).toBe(true);
+  expect(out.content[0]?.text).toMatch(/^Push refused \(exit \d+\):\n/);
+  expect(out.content[0]?.text).toContain('this repository is read-only');
+});
+
 test('fetch_remote and delete_remote_branches clean up a merged branch and keep the rest', async () => {
   runCommand(['git', '-C', repo, 'push', '-q', 'origin', 'main:refs/heads/done']);
   const fetched = await call('fetch_remote', { repo });

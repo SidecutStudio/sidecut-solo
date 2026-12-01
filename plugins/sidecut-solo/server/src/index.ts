@@ -61,13 +61,17 @@ function helperRun(
   });
 }
 
-/** The helper's own refusal ("Blocked: ..."), or a plain sentence when it gave none. */
+/**
+ * The helper's own refusal ("Blocked: ..." with the lines it printed after it, such as the reason
+ * Git or GitHub gave), or a plain sentence when it gave none.
+ */
 function refusal(err: string, command: string): string {
-  const blocked = err
-    .split('\n')
-    .map((line) => line.trim())
-    .find((line) => line.startsWith('Blocked: '));
-  if (blocked) return blocked.slice('Blocked: '.length);
+  const lines = err.split('\n').map((line) => line.trim());
+  const at = lines.findIndex((line) => line.startsWith('Blocked: '));
+  if (at >= 0) {
+    const first = (lines[at] ?? '').slice('Blocked: '.length);
+    return [first, ...lines.slice(at + 1).filter(Boolean)].join('\n').slice(0, 2000);
+  }
   const last = err.trim().split('\n').at(-1);
   return last
     ? `The helper's ${command} command failed: ${last}`
