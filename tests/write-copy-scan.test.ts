@@ -627,7 +627,7 @@ test('flags rejected draft lines from sidecut.dev previews for jargon and stacke
       ['machinery', 'stacked-clauses'],
     ],
     [
-      'In one of Agent Issue’s sample runs, the agent tells you publication is pending while its own trace shows it already tried to publish.',
+      'In one of the eval runner’s sample runs, the agent tells you publication is pending while its own trace shows it already tried to publish.',
       ['machinery'],
     ],
     [
@@ -644,7 +644,7 @@ test('flags rejected draft lines from sidecut.dev previews for jargon and stacke
       ['stacked-clauses'],
     ],
     [
-      'In one of them the reply says publication is pending, while the recorded actions show it already published: a reply that reads fine, and Agent Issue fails it.',
+      'In one of them the reply says publication is pending, while the recorded actions show it already published: a reply that reads fine, and the eval runner fails it.',
       ['stacked-clauses'],
     ],
   ] as const;
