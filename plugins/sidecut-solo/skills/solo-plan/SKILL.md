@@ -18,7 +18,7 @@ Make the next action clear without making the user manage a process. Keep plans 
 1. Recover the goal, settled decisions, permissions and existing work from the conversation, repository and current settings. Check old notes against code and Git history.
 2. Read `solo-workflow.toml` and `solo-workflow.local.toml` when present. Use `get_settings` or the installed helper's `solo config` command when available.
 3. Choose direct, brief or saved form as Choose the plan size below says. A small change needs a few sentences, not a document.
-4. Define done through observable behavior and important failure cases. Inspect files and interfaces before naming them in steps. When a change crosses a boundary or affects shared behavior, follow Map the affected context below. If the project has a context pack index or standards pointers, follow `server/data/project-guidance.md` from the loaded plugin root.
+4. Define done through observable behavior and important failure cases. Inspect files and interfaces before naming them in steps. When a change crosses a boundary or affects shared behavior, follow Map the affected context below. If the project has a context pack index or standards pointers, follow `server/data/project-guidance.md` from the loaded plugin root. When the change adds or renames a domain concept, route, table or top-level folder, send it through `solo-model` first, and name the glossary terms the plan uses.
 5. Put the riskiest unknown first. Slice the work as below to deliver independently checkable outcomes rather than separate technical layers.
 6. Give each step its changed files, dependencies and a check that can fail. Mark parallel steps only when their results and files are independent.
 7. Ask about unresolved decisions that change the plan now. Attach later decisions to the steps they block, with a recommendation. Follow `server/data/user-input.md` from the loaded plugin root.
@@ -84,6 +84,19 @@ A plan-only request changes no code or configuration. Edit a saved plan only wit
 
 Do not reopen a settled choice without evidence that it cannot work. Do not overwrite another task's unfinished plan.
 
+## Red flags
+
+- Asks where a plan goes when the repo has no plans folder, instead of using `docs/plans/` (0.5.0).
+- Leaves a plan saved before its repo existed outside that repo once the repo exists (0.2.1).
+- Leaves an open question with no recommended answer or no step it blocks (0.9.0).
+
+## Rationalizations
+
+| What the agent tells itself | What's true |
+| --- | --- |
+| "There's no plans folder." | Use `docs/plans/` and say so. A plan saved before its repo existed moves in once it does. |
+| "Build can decide." | Build then decided quietly. Attach each open question, with a recommendation, to the step it blocks. |
+
 ## Resolve planning problems
 
 - **Several plausible plans match "continue the plan":** ask which one, naming each with its location and last change.
@@ -93,4 +106,7 @@ Do not reopen a settled choice without evidence that it cannot work. Do not over
 
 ## Done when
 
-Every requirement has a step and every step has a check. The plan names its riskiest unknown, remaining decisions and saved location when applicable.
+- [ ] Every requirement has a step.
+- [ ] Every step has a check.
+- [ ] The plan names its riskiest unknown and remaining decisions.
+- [ ] It names its saved location when it has one.

@@ -26,9 +26,9 @@ Find defects supported by evidence and report the limits of the review.
 7. At standard or deep, request an independent reviewer unless the user forbids delegation, on the model and effort the level names. Pass the exact subject, applicable base-ref rules and a narrow prompt to the reviewer agent (`solo_reviewer` in Codex; `reviewer`, or `self` with `agents/reviewer.md` instructions, in Gemini/Antigravity) and verify its claims. At light, do the careful pass yourself.
 8. Try to disprove serious or surprising findings with evidence; at deep, the refuter agent (`solo_refuter` in Codex; `refuter`, or `self` with `agents/refuter.md` instructions, in Gemini/Antigravity) can do it.
 9. Report surviving findings with severity, trigger, impact, file and line, evidence and a concrete fix. Separate preferences from defects.
-10. Re-review after fixes using Review a changed head and the after-fixes rules under Review levels. Never carry review approval forward to a different head.
+10. Re-review after fixes using Review a changed head in [heads-and-records.md](references/heads-and-records.md) and the after-fixes rules under Review levels. Never carry review approval forward to a different head.
 11. Use the multi-agent review in [deep-review.md](references/deep-review.md) only when the user asks for a thorough or multi-agent review. The deep level alone is one reviewer.
-12. For a merge, provide the exact-head review record described in Record delivery review below. Let solo-ship own delivery.
+12. For a merge, provide the exact-head review record described in Record delivery review in [heads-and-records.md](references/heads-and-records.md). Let solo-ship own delivery.
 13. When presenting a review with five or more findings, use `server/data/visual-reports.md` from the loaded plugin root to choose between chat and an HTML report.
 
 ## Review levels
@@ -57,7 +57,7 @@ Read `review_model`, `codex_review_model` and `review_effort` from `solo config`
 
 Say which model and effort ran in the review record.
 
-After fixes, decide coverage with Review a changed head, then pick the level:
+After fixes, decide coverage with Review a changed head in [heads-and-records.md](references/heads-and-records.md), then pick the level:
 
 - **After a light or standard review:** review the fix diff alone. Its level is what `solo user-facing --base <reviewed-head> --head <new-head>` suggests. That is still never below what the fix diff itself calls for.
 - **After a deep review with blocker or major findings:** review the full change again at deep.
@@ -81,27 +81,9 @@ After fixes, decide coverage with Review a changed head, then pick the level:
 | Delivery | Skipped gates, version drift and premature publication. |
 | Visible behavior | Loading, empty and error states, assets and rendered design coverage. |
 | Performance | Measured risk from unbounded work, repeated queries or work on every request. |
+| Model | Against `docs/domain.md` and `server/data/modeling.md` from the loaded plugin root: a second name for one concept, state as booleans or free text, raw strings past the input boundary, rules in handlers, components or `utils/`, routes off the glossary, new layer folders. A modeling defect that will spread is major. |
 
 Use blocker for data loss, security holes or failure of the change's main promise. Use major for wrong results or broken paths a real user will encounter. Use minor for unlikely edge cases or missing protection for a real but smaller risk. Exclude stylistic preferences from defects.
-
-## Review a changed head
-
-Every new head needs its own review, whether fixes, a rebase or a target-branch merge changed it.
-
-1. Use a scoped review only when the original review covered a committed head and was not a multi-agent review. After a deep-level review, use one only when its report found no blocker or major findings, fixed or not; the saved record's blocking count doesn't show this.
-2. Require the reviewed commit to remain an ancestor of the new head (`git merge-base --is-ancestor REVIEWED NEW`) and the merge base with the target to remain unchanged.
-3. When all conditions hold, inspect `git diff REVIEWED..NEW`. Check finding closure, nearby behavior and new risks introduced by fixes. Give an independent reviewer the old head, new head and prior findings so it checks closure, at the level the after-fixes rules set.
-4. Otherwise review the full change against its current base. After a rebase, use `git range-diff` as supporting evidence, then examine conflict resolutions and behavior against the new base.
-5. Return to full review when fixes rewrite much of the change or touch previously uncovered code. After fixes to a multi-agent review, or to blocker or major findings from a deep-level review, require another full review at that depth before reporting ready.
-
-## Record delivery review
-
-When a review will feed the merge gate, provide the full current head SHA, reviewer kind, level, scope, blocking finding count and concise notes describing scope and results.
-
-- Reviewer kind is same-agent, independent or user. Name only independent workers that actually ran against that head. Notes name the model and effort each one ran on.
-- Count unresolved blocker and major findings, Critical design findings and any minor findings designated blocking. Include whether design was reviewed and the reason when it was unavailable.
-- Save it with `solo review --level light|standard|deep`, adding `--scope fix-diff` when it covered only the fix diff. solo-ship's merge reads it. Inline arguments or a JSON file outside the repository worktree also work. JSON fields are head, reviewer, blocking_findings and notes.
-- A dirty-work review does not cover a later committed head. Any later change requires another review under the re-review rules.
 
 ## Rules
 
@@ -113,25 +95,37 @@ Visible changes require rendered design review, including copy, layout, assets, 
 
 Count open Critical design findings as blockers. Give code workers the code half; assess design against the rendered result.
 
+## Red flags
+
+- Starts a standard reviewer without `review_model` and `review_effort`, so it runs on the parent's model (0.34.0).
+- Sends the fixes for minor findings on a deep-reviewed change back for another full deep round (0.41.1).
+- Reviews a standard change alone and only recommends the reviewer agent (0.21.0).
+
+## Rationalizations
+
+| What the agent tells itself | What's true |
+| --- | --- |
+| "Use the strongest model for the review." | Standard reviews left on the parent model ran at 63k to 130k tokens each. |
+| "Any fix means re-reviewing the whole change." | One change took six full deep rounds, the last only for minor edge cases. Minors get a fix-diff review, and deep rounds stop at three. |
+
 ## Resolve review problems
 
 - **No reviewer agent can run:** make another careful pass yourself and label it same-agent in the report and the record.
 - **Design can't be reviewed, or the user excludes it:** begin the report with `Design not reviewed: REASON`.
 - **`solo review` refuses another deep round:** the cap is reached. Stop and give the owner two choices: rethink the design, or accept the remaining minor findings. Minors they accept go in the report as known gaps or follow-ups.
-- **The head moved while you reviewed:** the review covers only the head you read. Report it against that SHA and review the new head under Review a changed head.
+- **The head moved while you reviewed:** the review covers only the head you read. Report it against that SHA and review the new head under Review a changed head in [heads-and-records.md](references/heads-and-records.md).
 
 ## Done when
 
-State ready, needs fixes or blocked, followed by the evidence and scope covered.
-
-List findings from most serious to least serious, checks and results, uncovered areas and design coverage.
-
-Blocker and major findings block delivery. Minor findings remain recommendations unless repository policy or the user makes them blocking.
-
-For an authorized follow-through, ask only if a fix depends on a material owner decision or missing permission. Follow `server/data/user-input.md` from the loaded plugin root. A review alone finishes with findings or a verdict. No findings means none found in the reviewed scope, and creates no delivery permission.
+- [ ] The report states ready, needs fixes or blocked, followed by the evidence and scope covered.
+- [ ] Findings run from most serious to least, with checks and results, uncovered areas and design coverage.
+- [ ] Blocker and major findings block delivery. Minor findings remain recommendations unless repository policy or the user makes them blocking.
+- [ ] For an authorized follow-through, it asks only if a fix depends on a material owner decision or missing permission, following `server/data/user-input.md` from the loaded plugin root.
+- [ ] A review alone finishes with findings or a verdict. No findings means none found in the reviewed scope, and creates no delivery permission.
 
 ## References
 
 | Read | When |
 | --- | --- |
 | [deep-review.md](references/deep-review.md) | Coordinate the requested deeper review. |
+| [heads-and-records.md](references/heads-and-records.md) | Re-review a changed head, or record a review for the merge gate. |

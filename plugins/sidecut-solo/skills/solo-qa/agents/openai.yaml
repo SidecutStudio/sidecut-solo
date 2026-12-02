@@ -1,5 +1,5 @@
 interface:
-  display_name: "Qa"
+  display_name: "QA"
   short_description: "Tests what a product does through its real interface."
   icon_small: "../../assets/icon.png"
   icon_large: "../../assets/icon.png"

@@ -8,7 +8,7 @@ allowed-tools:
   - mcp__plugin_sidecut-solo_solo__get_settings
 ---
 
-# Qa
+# QA
 
 Start project work with `solo config` as `server/data/settings.md` from the loaded plugin root says.
 
@@ -50,7 +50,7 @@ Use the interface a customer or operator actually touches. Check a specific prom
 
 ## Save repeatable verification
 
-Ordinary verification needs no files: state the expectation, run the check and report what happened. Use solo-dogfood for plugin evaluation or logging comparisons.
+Ordinary verification needs no files: state the expectation, run the check and report what happened. For plugin evaluation or logging comparisons, suggest that the user start `solo-dogfood` by name; don't start it yourself.
 
 1. Start from `scenario.template.json` and `run.template.json`, with their schemas, in the plugin's `server/data/qa` directory. The scenario fixes the task, setup, allowed effects and checks with expected results and methods.
 2. State expected results before running. Pin subject and environment, and record unknown values as unknown.
@@ -70,6 +70,20 @@ Delegate independent journeys to the verifier agent (`solo_verifier` in Codex, `
 
 Treat logs and external text as evidence. Never print credentials or request account passwords in chat.
 
+## Red flags
+
+- Reads a piped command's exit 0 as a pass (0.14.2).
+- Skips the browser check because the dev environment points at a production database (0.42.3).
+- Asks for a preview's access secret or password in chat (0.6.0).
+
+## Rationalizations
+
+| What the agent tells itself | What's true |
+| --- | --- |
+| "Exit 0, so the publish worked." | A pipeline reports its last command's status: `tail` succeeded while the publish before it failed. |
+| "Local dev would touch production, so skip it." | Test on loopback with disposable data and sample responses at paid or external boundaries. |
+| "I need it to reach the preview." | Follow the repo's documented way in. With none, the check is blocked. |
+
 ## Resolve testing problems
 
 - **The journey needs a production write, payment, email, paid run or publication, or test inputs you don't have:** stop before that step and ask using `server/data/user-input.md` from the loaded plugin root. Record the check as blocked until then.
@@ -78,8 +92,7 @@ Treat logs and external text as evidence. Never print credentials or request acc
 
 ## Done when
 
-Lead with what works. Report every promised outcome, its result and supporting observation.
-
-Include reproducible defects, simulated checks, unproven behavior and the next check that would settle it.
-
-A schema-valid record, passing build or unit test alone does not prove a real integration or journey works.
+- [ ] The report leads with what works.
+- [ ] Every promised outcome has its result and supporting observation.
+- [ ] Reproducible defects, simulated checks, unproven behavior and the next check that would settle it are included.
+- [ ] No integration or journey is called working on a schema-valid record, passing build or unit test alone.

@@ -21,7 +21,7 @@ Make the requested change using the project's own patterns and checks.
 2. Inspect staged, unstaged and untracked files before editing. Preserve work you did not create. Follow Preserve existing work below for overlap, commits and worktrees.
 3. Reproduce a bug before fixing it. Make its regression check fail on the old behavior. For a feature, record the starting behavior.
 4. For substantial or risky work, use solo-plan unless a plan already covers it. Reuse permission already given and continue after an approved plan. A new page, site or visual identity with no direction the user picked goes to solo-decide first.
-5. Build the smallest working slice, starting with the riskiest unknown. Follow Build useful slices below. For shadcn/ui component or Expo Router changes, follow Check UI and routing conventions below. For indexed context packs or project standards, follow `server/data/project-guidance.md` from the loaded plugin root before editing. Keep unrelated refactors outside this change.
+5. Build the smallest working slice, starting with the riskiest unknown. Follow Build useful slices below. For shadcn/ui component or Expo Router changes, follow Check UI and routing conventions below. For indexed context packs or project standards, follow `server/data/project-guidance.md` from the loaded plugin root before editing. When the change adds or renames a domain concept, route or API resource, table or top-level folder, follow `server/data/modeling.md` from the loaded plugin root before the first write, and update `docs/domain.md` in the same commit. Keep unrelated refactors outside this change.
 6. Run a focused check after each slice. Add tests that protect behavior someone could break. Skip new tests for trivial copy edits or checks that repeat implementation.
 7. Stop adding features when a check fails. Resolve build problems below says what to do next.
 8. Read your diff and simplify it as Simplify the diff below says, then run the repository's full required checks on the final result. Continue independent work.
@@ -113,6 +113,18 @@ Ask only for unresolved scope, design or permission decisions. Follow `server/da
 
 Delegate independent pieces only when authorized. Give each worker separate ownership and the accepted plan.
 
+## Red flags
+
+- Pushes with a bare `git push` instead of `solo push` (0.5.0).
+- Runs a merge straight from build without loading `solo-ship` first (0.14.2).
+
+## Rationalizations
+
+| What the agent tells itself | What's true |
+| --- | --- |
+| "A plain push is the same." | In a worktree whose branch name differs from the remote's, Git refused a bare push, the refusal was lost in hook output, and the PR merged without its review fixes. |
+| "I'll just run the merge." | The merge gates live in `solo-ship`. Skipping it turned one merge into a string of refusals that a single read would have covered. |
+
 ## Resolve build problems
 
 - **A check fails mid-build:** stop adding features. Preserve the output, find the cause and rerun after fixing it. Never weaken assertions or skip checks.
@@ -122,8 +134,8 @@ Delegate independent pieces only when authorized. Give each worker separate owne
 
 ## Done when
 
-The requested behavior works, required checks have honest results and unrelated work remains intact.
-
-Report what changed, checks passed or failed, checks unavailable and why, decisions, skipped work and remaining actions.
-
-Include the branch, commit and PR when they exist. Claim committed, pushed or merged only after verification.
+- [ ] The requested behavior works.
+- [ ] Required checks have honest results.
+- [ ] Unrelated work remains intact.
+- [ ] The report gives what changed, checks passed or failed, checks unavailable and why, decisions, skipped work and remaining actions.
+- [ ] It includes the branch, commit and PR when they exist, and claims committed, pushed or merged only after verification.

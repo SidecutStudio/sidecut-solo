@@ -36,9 +36,9 @@ For example, an Expo project's index can link **Expo routing** to `expo-routing/
 
 1. Find the repository's agent instructions, coding standards and review docs, including scoped guidance. Check which reviewers it actually uses from their configuration or PR history. Read the relevant tests, lint rules and CI. Record the history range and any access or coverage limits.
 2. Build the case for each rule from accepted review fixes, corrective commits, documented solutions and rules already in the instructions. Count each PR or standalone change as one incident, however many bot comments repeat it. Give each proposed rule a source link or commit. Leave a rule out when it has no evidence or a check already covers it. Take review severity and findings to suppress from the team's demonstrated review decisions.
-3. To scaffold, draft missing guidance at its documented location, or use root `CODING_STANDARDS.md` and `REVIEW.md` when there is none. If the project's checks limit top-level files, use `docs/coding-standards.md` and `docs/review.md`. Keep code conventions in the standards and review behavior in the review guidance. Leave existing docs intact.
+3. To scaffold, draft missing guidance at its documented location, or use root `CODING_STANDARDS.md` and `REVIEW.md` when there is none. If the project's checks limit top-level files, use `docs/coding-standards.md` and `docs/review.md`. Keep code conventions in the standards and review behavior in the review guidance. Leave existing docs intact. When the repo has no `docs/domain.md`, offer to seed one from the schema, core types and routes, in the glossary shape `solo-model` writes, with the evidence for each term, previewed before writing.
 4. Add a short pointer in the main instructions saying when each new doc applies. Wire confirmed reviewer configs through their documented pointer or include mechanism when supported, and skip unused reviewers. If instructions are generated, update their owning source only when that change is in scope.
-5. To refresh, work in the existing files. Find the commits that last changed the rules and examine the evidence since. Review old rules as well as new candidates: a new check may supersede a rule, a removed feature may make it obsolete, and accepted fixes may show it needs revision. Cite each addition, revision or retirement.
+5. To refresh, work in the existing files. Find the commits that last changed the rules and examine the evidence since. Review old rules as well as new candidates: a new check may supersede a rule, a removed feature may make it obsolete, and accepted fixes may show it needs revision. Cite each addition, revision or retirement, and offer the `docs/domain.md` seed when the repo has none.
 6. Show a short preview grouped by file with its changes and evidence. Record no change when the guidance still fits. Verify final pointer targets and confirm unrelated instructions and uncovered sections were preserved.
 
 ## Match reality
@@ -58,6 +58,19 @@ Other skills read packs and standards through `server/data/project-guidance.md` 
 
 Resolve the helper through `server/data/helper-launcher.md` from the loaded plugin root.
 
+## Red flags
+
+- Leaves a "still open" or "planned" status in a plan or ROADMAP for work that already landed (0.36.0).
+- Leaves a count or "complete list" claim that no longer matches the repo (0.36.0).
+- Takes a clean `docs-check` as proof the docs match the repo and skips the claim-by-claim read (0.40.2).
+
+## Rationalizations
+
+| What the agent tells itself | What's true |
+| --- | --- |
+| "The ROADMAP is current." | One ROADMAP item had landed days earlier while the plan still treated it as open. Search the code and merged PRs. |
+| "The doc already says it." | A README said three hooks when four events were wired. Compare each list with its source. |
+
 ## Resolve context problems
 
 - **Too little evidence for a rule:** report the gap instead of filling a template with generic rules.
@@ -67,4 +80,7 @@ Resolve the helper through `server/data/helper-launcher.md` from the loaded plug
 
 ## Done when
 
-The requested packs, standards or review docs exist or are refreshed, every new pointer resolves, a matching task finds them and an unrelated one skips them. For a preview, the user has the intended files and their evidence, and nothing was written.
+- [ ] The requested packs, standards or review docs exist or are refreshed.
+- [ ] Every new pointer resolves.
+- [ ] A matching task finds them and an unrelated one skips them.
+- [ ] For a preview, the user has the intended files and their evidence, and nothing was written.
