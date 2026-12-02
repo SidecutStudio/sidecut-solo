@@ -10,7 +10,7 @@ const LIMIT = 4000;
 const words = (text: string) => text.split(/\s+/).filter(Boolean).length;
 
 /** Words per skill: its SKILL.md plus each `server/data/<guide>.md` it names, counted once. */
-export function loadedWords(plugin: string, read = (p: string) => readFileSync(p, 'utf8')) {
+function loadedWords(plugin: string, read = (p: string) => readFileSync(p, 'utf8')) {
   const out = new Map<string, number>();
   for (const skill of readdirSync(join(plugin, 'skills')).sort()) {
     const text = read(join(plugin, 'skills', skill, 'SKILL.md'));
