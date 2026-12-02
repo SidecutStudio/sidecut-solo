@@ -14,7 +14,9 @@
 # SOLO_PLUGIN is the plugin folder under test (default: this repo's plugins/sidecut-solo).
 here=$(cd "$(dirname "$0")" && pwd)
 plugin=${SOLO_PLUGIN:-$here/../../plugins/sidecut-solo}
-solo="$plugin/server/data/helper/solo.mjs"
+solo="$plugin/scripts/solo.mjs"
+# Plugins before 0.49.0 keep the helper in server/data/helper/.
+[ -f "$solo" ] || solo="$plugin/server/data/helper/solo.mjs"
 probe=$1
 kind=${probe%%::*}
 rest=${probe#*::}

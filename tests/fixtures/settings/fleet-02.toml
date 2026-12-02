@@ -1,0 +1,12 @@
+# Sidecut Solo settings, read by the Solo skills. Every key is optional.
+# Personal overrides go in solo-workflow.local.toml, which is gitignored.
+base_branch = "main"
+merge = "when-green"            # CI merges eligible PRs carrying the automerge label.
+merge_method = "squash"
+required_checks = ["gate"]      # ci.yml's gate job, which requires its check job
+worktrees = "when-overlapping"  # always | when-overlapping | never
+protected_paths = ["package-lock.json", "plugins/**/*.mjs"]   # generated: npm install and npm run build, never by hand
+
+[checks]
+check = "npm run check:strict"
+hooks = "sh dev/scripts/test_hooks.sh && node --test tests/hooks.test.ts"   # hook tests; check runs both

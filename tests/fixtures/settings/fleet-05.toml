@@ -1,0 +1,10 @@
+base_branch = "main"
+merge = "when-green"
+merge_method = "squash"
+# The gate job in .github/workflows/check.yml covers check and secrets; the required-checks ruleset enforces it.
+# "check" stays listed because the Sidecut house-style check (sidecut-check) requires it.
+required_checks = ["gate", "check"]
+worktrees = "when-overlapping"
+
+[checks]
+check = "npm run check"

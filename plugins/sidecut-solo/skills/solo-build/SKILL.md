@@ -3,15 +3,15 @@ name: solo-build
 description: "Implements a requested change and checks its behavior. Use when a feature, bug fix or small edit is clear, or built from a mockup. Not for diagnosing an unknown cause (use solo-debug) or merging work (use solo-ship)."
 argument-hint: "[change to make]"
 allowed-tools:
-  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" config *)
-  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" user-facing *)
+  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" config *)
+  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" user-facing *)
   - mcp__plugin_sidecut-solo_solo__get_settings
   - mcp__plugin_sidecut-solo_solo__get_user_facing_changes
 ---
 
 # Build
 
-Start project work with `solo config` as `server/data/settings.md` from the loaded plugin root says.
+Start project work with `solo config` as `references/settings.md` from the loaded plugin root says.
 
 Make the requested change using the project's own patterns and checks.
 
@@ -21,7 +21,7 @@ Make the requested change using the project's own patterns and checks.
 2. Inspect staged, unstaged and untracked files before editing. Preserve work you did not create. Follow Preserve existing work below for overlap, commits and worktrees.
 3. Reproduce a bug before fixing it. Make its regression check fail on the old behavior. For a feature, record the starting behavior.
 4. For substantial or risky work, use solo-plan unless a plan already covers it. Reuse permission already given and continue after an approved plan. A new page, site or visual identity with no direction the user picked goes to solo-decide first.
-5. Build the smallest working slice, starting with the riskiest unknown. Follow Build useful slices below. For shadcn/ui component or Expo Router changes, follow Check UI and routing conventions below. For indexed context packs or project standards, follow `server/data/project-guidance.md` from the loaded plugin root before editing. When the change adds or renames a domain concept, route or API resource, table or top-level folder, follow `server/data/modeling.md` from the loaded plugin root before the first write, and update `docs/domain.md` in the same commit. Keep unrelated refactors outside this change.
+5. Build the smallest working slice, starting with the riskiest unknown. Follow Build useful slices below. For shadcn/ui component or Expo Router changes, follow Check UI and routing conventions below. Before the first write, run `solo packs --files <path>` for the paths you'll touch and follow `references/project-guidance.md` from the loaded plugin root for the rules it lists and any project standards. When the change adds or renames a domain concept, route or API resource, table or top-level folder, follow `references/modeling.md` from the loaded plugin root before the first write, and update `docs/domain.md` in the same commit. Keep unrelated refactors outside this change.
 6. Run a focused check after each slice. Add tests that protect behavior someone could break. Skip new tests for trivial copy edits or checks that repeat implementation.
 7. Stop adding features when a check fails. Resolve build problems below says what to do next.
 8. Read your diff and simplify it as Simplify the diff below says, then run the repository's full required checks on the final result. Continue independent work.
@@ -30,7 +30,7 @@ Make the requested change using the project's own patterns and checks.
 11. Review the changed head after fixes. If starting from a design, follow Build from a design below and report intentional differences.
 12. Commit only this task's changes using repository conventions. Use `solo push` to confirm the remote tip. Open a PR when the repository uses them.
 13. Use solo-ship whenever merging is requested or `merge = "when-green"` permits it. Carry forward the setup decision from the start of the task.
-14. With `merge = "ask"`, ask once when the result is ready unless permission already exists. Keep merge and publication permission separate. In a hands-off task, `server/data/hands-off.md` from the loaded plugin root replaces these questions.
+14. With `merge = "ask"`, ask once when the result is ready unless permission already exists. Keep merge and publication permission separate. In a hands-off task, `references/hands-off.md` from the loaded plugin root replaces these questions.
 
 ## Preserve existing work
 
@@ -101,7 +101,7 @@ Rerun the focused checks after simplifying. If a removal changes behavior, it wa
 
 ## Rules
 
-Resolve the plugin root and run `solo COMMAND` via `server/data/helper-launcher.md` from the loaded plugin root.
+Resolve the plugin root and run `solo COMMAND` via `references/helper-launcher.md` from the loaded plugin root.
 
 Push the task branch with `solo push`, not `git push`, so the remote tip is confirmed.
 
@@ -109,7 +109,7 @@ Change protected generated files through their source and documented generator. 
 
 For trivial edits, make the edit and check it without adding a plan, task record or test suite.
 
-Ask only for unresolved scope, design or permission decisions. Follow `server/data/user-input.md` from the loaded plugin root. Required checks remain mandatory.
+Ask only for unresolved scope, design or permission decisions. Follow `references/user-input.md` from the loaded plugin root. Required checks remain mandatory.
 
 Delegate independent pieces only when authorized. Give each worker separate ownership and the accepted plan.
 

@@ -1,0 +1,22 @@
+base_branch = "main"
+merge = "when-green"
+merge_method = "squash"
+# The gate job in .github/workflows/check.yml, which fails unless check (the app and the collector)
+# and secrets pass. The required-checks ruleset enforces it; only the app builder may push straight to
+# main past it.
+required_checks = ["gate"]
+worktrees = "when-overlapping"
+# Upstream upstream copies and builder-managed paths.
+protected_paths = [
+  "src/upstream/rules/",  # copied verbatim from the upstream upstream project
+  "src/upstream/server/",  # copied verbatim from the upstream upstream project
+  ".env",
+  ".builder/",
+  "src/routeTree.gen.ts",
+  "src/integrations/builder/",
+  "src/integrations/supabase/",
+  "vite.config.ts",
+]
+
+[checks]
+check = "bun run check"

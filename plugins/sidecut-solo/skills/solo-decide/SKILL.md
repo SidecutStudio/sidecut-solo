@@ -3,26 +3,26 @@ name: solo-decide
 description: "Compares workable approaches for a grounded recommendation. Use when the user asks what to do, which option fits, or which of two libraries or tools to pick. Not for fact gathering (use solo-research)."
 argument-hint: "[idea or decision]"
 allowed-tools:
-  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" config *)
+  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" config *)
   - mcp__plugin_sidecut-solo_solo__get_settings
 ---
 
 # Decide
 
-Start project work with `solo config` as `server/data/settings.md` from the loaded plugin root says.
+Start project work with `solo config` as `references/settings.md` from the loaded plugin root says.
 
 Turn an open question into a recommendation grounded in this project. Keep settled choices unless new evidence breaks a constraint.
 
 ## Steps
 
 1. Read the request, current product, code and guidance. Establish who needs the change and what outcome would make it worthwhile.
-2. Ask only about a missing decision that changes the choice. Follow `server/data/user-input.md` from the loaded plugin root. Use `solo-research` when outside facts decide the answer.
+2. Ask only about a missing decision that changes the choice. Follow `references/user-input.md` from the loaded plugin root. Use `solo-research` when outside facts decide the answer.
 3. Compare two or three materially different approaches that fit the constraints. Include the smallest reversible trial when one exists.
 4. Explain each approach's benefit, cost, risk and future limits, including what it asks of the user: reviews, approvals, decisions. Don't guess how long anything takes.
 5. Find the premise that would defeat the leading approach. Make the smallest real observation that could disprove it, as Check the weakest premise below says.
 6. For a new page, site or visual identity, use [directions.md](references/directions.md). For drafts judged without knowing their makers, use [bake-off.md](references/bake-off.md). For priorities, rank value against cost and name what would change the order.
-7. Recommend one approach and the cheapest experiment that could prove it wrong. Separate facts from unresolved assumptions. Before presenting the recommendation, use `server/data/visual-reports.md` from the loaded plugin root for visual comparisons and bakeoff galleries.
-8. If progress depends on the user choosing, deliver the comparison and links in a completed response first so they are visible before any question prompt that would hide them, then ask for that choice (`server/data/user-input.md` from the loaded plugin root). For advice alone, give the recommendation and next useful step. Continue through `solo-plan` or `solo-build` when implementation is authorized and the choice is settled.
+7. Recommend one approach and the cheapest experiment that could prove it wrong. Separate facts from unresolved assumptions. Before presenting the recommendation, use `references/visual-reports.md` from the loaded plugin root for visual comparisons and bakeoff galleries.
+8. If progress depends on the user choosing, deliver the comparison and links in a completed response first so they are visible before any question prompt that would hide them, then ask for that choice (`references/user-input.md` from the loaded plugin root). For advice alone, give the recommendation and next useful step. Continue through `solo-plan` or `solo-build` when implementation is authorized and the choice is settled.
 
 ## Check the weakest premise
 

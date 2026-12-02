@@ -3,13 +3,13 @@ name: solo-ship
 description: "Delivers authorized work through project checks, merge and cleanup. Use when asked to merge a PR, ship a change, resume delivery, or clean up or delete merged branches and old worktrees. Not for a review verdict (use solo-review)."
 argument-hint: "[PR number or branch]"
 allowed-tools:
-  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" config *)
-  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" docs-check *)
-  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" inventory *)
-  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" user-facing *)
-  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" authorization *)
-  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" merged *)
-  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" checks *)
+  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" config *)
+  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" docs-check *)
+  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" inventory *)
+  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" user-facing *)
+  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" authorization *)
+  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" merged *)
+  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" checks *)
   - mcp__plugin_sidecut-solo_solo__get_settings
   - mcp__plugin_sidecut-solo_solo__get_work_state
   - mcp__plugin_sidecut-solo_solo__get_user_facing_changes
@@ -19,7 +19,7 @@ allowed-tools:
 
 # Ship
 
-Start project work with `solo config` as `server/data/settings.md` from the loaded plugin root says.
+Start project work with `solo config` as `references/settings.md` from the loaded plugin root says.
 
 Bring the requested work to a verified end state while preserving everything the task does not own. When the request is only to clean up merged branches or old worktrees, go straight to Clean up task resources.
 
@@ -34,6 +34,7 @@ Bring the requested work to a verified end state while preserving everything the
 7. Resolve conflicts while preserving unrelated edits. Rerun checks after resolutions. Ask before including unknown ownership or overlapping changes.
 8. Confirm review and test results cover the current head. Fill missing coverage with `solo-review` at the suggested level and `solo-qa` for runtime behavior.
 9. Run `solo docs-check` on the head. Fix the problems this change caused, such as a doc it edited or a path or script it renamed or removed, and report the rest without blocking.
+   In a plugin repo that follows the Agentskills house style, list the tree each plugin ships (`git ls-files plugins/<id>`), check it against the house style's Plugin layout and report anything outside it; only the checker's blocking findings block delivery, and files the CHANGELOG names as kept for one release are expected.
    Run `solo user-facing` and use solo-design when needed. Record unavailable design coverage and its reason. Open Critical design findings block delivery.
 10. After fixes, review the new head as solo-review's after-fixes rules say. Name only workers that actually reviewed it. A same-agent reread remains same-agent, including heads that only merge main.
 11. Push through `solo push` and confirm that the PR head matches. Save the review of that head with `solo review`, stating its level, then run `solo checks PR --reviewed-head SHA` for that exact commit.
@@ -45,11 +46,11 @@ Bring the requested work to a verified end state while preserving everything the
 
 ## Rules
 
-Resolve the plugin root and run `solo COMMAND` via `server/data/helper-launcher.md` from the loaded plugin root.
+Resolve the plugin root and run `solo COMMAND` via `references/helper-launcher.md` from the loaded plugin root.
 
 Push only with `solo push`, never `git push`. Where your shell can't reach the remote, as in Cowork's sandbox, call the `push_branch` tool instead: it runs `solo push` on the user's computer. Give the clone a remote with the repository's own URL first (`git remote add github URL`) and pass `remote`. Merge only with `solo merge` or `solo automerge`, never `gh pr merge`, a GitHub API call or the web merge button: they skip the reviewed-head and required-check proof.
 
-Reuse permission already given. Ask only when delivery or publication permission remains missing, after preparing the concrete result. In a hands-off task under `merge = "ask"`, the merge answer recorded at its start (`server/data/hands-off.md`) is the merge permission. Follow `server/data/user-input.md` from the loaded plugin root.
+Reuse permission already given. Ask only when delivery or publication permission remains missing, after preparing the concrete result. In a hands-off task under `merge = "ask"`, the merge answer recorded at its start (`references/hands-off.md`) is the merge permission. Follow `references/user-input.md` from the loaded plugin root.
 
 Never skip a required check or a Git hook (`--no-verify`, a changed `core.hooksPath`), whatever permission is given. A failing hook is a failing check. Never overwrite a branch on GitHub or rewrite shared history without explicit permission covering the effect and possible loss.
 

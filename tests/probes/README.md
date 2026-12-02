@@ -17,7 +17,7 @@ SOLO_BEFORE=<0.37.0>/plugins/sidecut-solo SOLO_AFTER=<0.39.0>/plugins/sidecut-so
   agent-issue run --config helper.yaml --no-cache
 ```
 
-An installed or copied plugin folder works too: it needs `server/data/helper/solo.mjs` and `hooks/`. `--filter-metadata status=open` runs only the open work.
+An installed or copied plugin folder works too: it needs the bundled helper (`solo.mjs` in the plugin's scripts folder, or in server/data/helper before 0.49.0) and `hooks/`. `--filter-metadata status=open` runs only the open work.
 
 ## Add a probe from a finding
 

@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // Disposable Git repos and a scripted `gh` for helper tests.
 import { afterAll, afterEach } from 'vitest';
-import { git } from '../../plugins/sidecut-solo/server/src/helper/lib/git.ts';
+import { git } from '../../src/helper/lib/git.ts';
 import { runCommand } from '../process.ts';
 
 const SOLO = join(
@@ -20,9 +20,7 @@ const SOLO = join(
   '..',
   'plugins',
   'sidecut-solo',
-  'server',
-  'data',
-  'helper',
+  'scripts',
   'solo.mjs',
 );
 

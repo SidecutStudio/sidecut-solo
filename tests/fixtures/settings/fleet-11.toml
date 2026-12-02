@@ -1,0 +1,13 @@
+base_branch = "main"
+merge = "when-green"         # ask | when-green | never
+merge_method = "squash"
+worktrees = "always"         # always | when-overlapping | never
+# The required-checks ruleset (scripts/github-settings.ts) makes GitHub enforce this list.
+required_checks = ["scripts"]
+protected_paths = [
+  "plugins/example-ci/server/index.mjs",                # built by `bun run build`
+  "plugins/example-ci/server/THIRD_PARTY_LICENSES.txt", # built by `bun run build`
+]
+
+[checks]
+verify = "bun run verify"

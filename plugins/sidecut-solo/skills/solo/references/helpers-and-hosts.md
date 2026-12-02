@@ -12,7 +12,7 @@ Preserve unknown work and unique copies. Never skip required checks. Never overw
 
 If another session owns a worktree, use a separate branch and worktree. Do not take ownership because Git reports the branch is already in use.
 
-Ask before expanding scope, dropping requested outcomes or making unsettled product decisions. Ask before new spending, access or irreversible effects unless the user already authorized them. Follow `server/data/user-input.md` from the loaded plugin root.
+Ask before expanding scope, dropping requested outcomes or making unsettled product decisions. Ask before new spending, access or irreversible effects unless the user already authorized them. Follow `references/user-input.md` from the loaded plugin root.
 
 Do the reversible preparation before requesting a real approval. Explain the concrete action, cost and consequences, then carry out authorized steps yourself.
 
@@ -23,7 +23,7 @@ A background worker sends a blocking question to its parent. Do not leave an una
 Resolve the installed plugin root before running its launcher. Claude Code supplies `CLAUDE_PLUGIN_ROOT`; Codex and Gemini/Antigravity derive it from the loaded skill directory, two directories above (following symlinks when `skills/` is symlinked).
 
 ```bash
-sh "<absolute-plugin-root>/server/data/helper/solo" <command> --repo "<absolute-repo>" [--task <id>] [options]
+sh "<absolute-plugin-root>/scripts/solo" <command> --repo "<absolute-repo>" [--task <id>] [options]
 ```
 
 The launcher runs the bundled helper on Node.js 24 or later. No dependency installation is needed. Git operations require Git; GitHub delivery also requires authenticated gh.
@@ -42,6 +42,7 @@ Run the launcher's `--help` and each command's `--help` for exact options. Host 
 | `worktree`, `cleanup`, `delete-merged` | Manage task-owned copies and proven-safe cleanup |
 | `report` | Produce a shareable result summary |
 | `qa-check`, `qa-compare` | Validate records and compare supported with-plugin and without-plugin pairs |
+| `packs` | Resolve the declared packs, or `docs/context-packs/`, with each rule's `applies_when`; `--files` or `--diff` lists the rules a change touches |
 | `docs-check` | Find doc paths, links, anchors, scripts and Solo names that no longer match the repository |
 | `retired-names` | Find instructions, marketplace files and hooks that still name a retired Solo plugin, repository, helper or skill |
 
@@ -49,9 +50,9 @@ If the helper cannot run, report helper blocked. Read settings and Git directly 
 
 ## Settings
 
-Read `solo-workflow.toml` and optional `solo-workflow.local.toml`. The local file overrides committed settings.
+Read `.solo/config.toml` and optional `.solo/config.local.toml`; the local file overrides committed settings. Until Solo 0.50.0 a repo without `.solo/` is read from `solo-workflow.toml` and `solo-workflow.local.toml`.
 
-Settings cover named `checks`, `base_branch`, `merge`, `merge_method`, `required_checks`, `worktrees`, `protected_paths`, `review`, `review_model`, `codex_review_model` and `review_effort`. Use `solo-setup` for changes.
+Settings cover named `checks`, `base_branch`, `merge`, `merge_method`, `required_checks`, `worktrees`, `protected_paths`, `review`, `review_model`, `codex_review_model`, `review_effort`, `deep_review_rounds`, `voice_guide`, `[integrations]` and `[[packs]]`. The plugin's `assets/settings/config.template.toml` lists each with its default. Use `solo-setup` for changes.
 
 Only the repository's generator changes protected paths. Invalid settings block delivery commands; fix them before continuing delivery.
 

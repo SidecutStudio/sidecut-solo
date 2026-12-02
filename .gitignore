@@ -9,3 +9,4 @@ solo-workflow.local.toml
 .codex/agents/
 # sidecut:end house-style
 dist/
+.solo/*.local.toml

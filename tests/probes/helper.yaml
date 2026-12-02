@@ -33,7 +33,7 @@ tests:
     metadata: { session: 2026-11-12, finding: guard-ask-in-bypass, status: fixed, kind: regression }
     vars:
       {
-        probe: "guard::bypassPermissions::sh plugins/sidecut-solo/server/data/helper/solo merge 42 --authorized",
+        probe: "guard::bypassPermissions::sh plugins/sidecut-solo/scripts/solo merge 42 --authorized",
       }
     assert:
       - { type: not-contains, value: "decision=ask" }

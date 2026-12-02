@@ -1,11 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
-import {
-  deleteMerged,
-  markPrMerged,
-  testHooks,
-} from '../../plugins/sidecut-solo/server/src/helper/lib/delivery.ts';
+import { deleteMerged, markPrMerged, testHooks } from '../../src/helper/lib/delivery.ts';
 import {
   cUnquote,
   forceGitVersion,
@@ -13,7 +9,7 @@ import {
   gitRun,
   inventory,
   mergedBranches,
-} from '../../plugins/sidecut-solo/server/src/helper/lib/git.ts';
+} from '../../src/helper/lib/git.ts';
 import { runCommand } from '../process.ts';
 import { cli, commit, fakeGh, makeRepo, scratch } from './fixture.ts';
 
@@ -527,7 +523,7 @@ describe('cli', () => {
     const { repo } = makeRepo();
     const gone = join(scratch(), 'gone');
     mkdirSync(gone);
-    const script = `cd ${JSON.stringify(gone)} && rmdir ${JSON.stringify(gone)} && exec node ${JSON.stringify(join(import.meta.dirname, '..', '..', 'plugins/sidecut-solo/server/src/helper/solo.ts'))}`;
+    const script = `cd ${JSON.stringify(gone)} && rmdir ${JSON.stringify(gone)} && exec node ${JSON.stringify(join(import.meta.dirname, '..', '..', 'src/helper/solo.ts'))}`;
     const withRepo = runCommand(
       ['sh', '-c', `${script} --repo ${JSON.stringify(repo)} inventory`],
       { env: process.env },

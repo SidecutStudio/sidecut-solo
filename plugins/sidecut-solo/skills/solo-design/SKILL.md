@@ -3,15 +3,15 @@ name: solo-design
 description: "Reviews rendered screens for concrete design improvements. Use when the user asks about layout, clarity or accessibility of a screen. Not for functional journey verification (use solo-qa) or rewriting its words (use solo-write)."
 argument-hint: "[URL, PR, branch or mockup]"
 allowed-tools:
-  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" config *)
-  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" user-facing *)
+  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" config *)
+  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" user-facing *)
   - mcp__plugin_sidecut-solo_solo__get_settings
   - mcp__plugin_sidecut-solo_solo__get_user_facing_changes
 ---
 
 # Design
 
-Start project work with `solo config` as `server/data/settings.md` from the loaded plugin root says.
+Start project work with `solo config` as `references/settings.md` from the loaded plugin root says.
 
 Review what people actually see and explain the most useful improvements. Report findings without editing the product.
 
@@ -20,7 +20,7 @@ Review what people actually see and explain the most useful improvements. Report
 1. Identify the URL, commit, account and fixture data. Prefer a rendered preview or running page over screenshots and inspect the product's design guidance.
 2. Gather what is already known about the surface: earlier review findings, open issues, roadmap or plan items and user reports, including notes kept outside the repository. Each one is re-checked and reported as fixed, still open or not reached, never dropped.
 3. For a PR, use `get_user_facing_changes` or the helper's `solo user-facing` command to locate affected surfaces. Review them at the requested head.
-4. Use `server/data/screen-walkthrough.md` for browser setup, viewport and captures. Inspect relevant themes and states. Open a disclosure beside closed neighbors to see how the full layout responds.
+4. Use `references/screen-walkthrough.md` from the loaded plugin root for browser setup, viewport and captures. Inspect relevant themes and states. Open a disclosure beside closed neighbors to see how the full layout responds.
 5. Keep production read-only. Open safe navigation and disclosure controls, but do not send, save, publish, pay, invite, delete or change settings.
 6. Consider first impression, the main job, hierarchy, consistency, words and accessibility. Look beyond the main content to navigation, headers and small print. Check that UI copy uses the words in `docs/domain.md` when the repo has one. Judge each screen with Check the rendered screen below.
 7. Collect broad candidate findings before selecting them. Do not invent a quota when the surface is small.
@@ -30,7 +30,7 @@ Review what people actually see and explain the most useful improvements. Report
 11. Challenge surprising findings and findings feeding a merge or build. Use a refuter (solo-review's refuter prompt) for code claims and a read-only verifier for rendered claims.
 12. Pass exact head and file lines for code claims, or URL, width, theme and observation for rendered claims. Permit no new effects during challenge.
 13. Classify confirmed findings as Critical, Moderate or Minor.
-14. Write the report as Write the report below describes. Start with first impression and plain-language fixes, then provide implementation evidence separately. Use `server/data/visual-reports.md` from the loaded plugin root for the HTML report while preserving this skill's findings and handoff requirements.
+14. Write the report as Write the report below describes. Start with first impression and plain-language fixes, then provide implementation evidence separately. Use `references/visual-reports.md` from the loaded plugin root for the HTML report while preserving this skill's findings and handoff requirements.
 
 ## Check the rendered screen
 
@@ -71,9 +71,9 @@ Critical findings prevent the page's main job or exclude users. Moderate finding
 
 A screenshot cannot prove interaction behavior.
 
-Code review remains `solo-review`'s job. Name any missing code coverage when reviewing a PR. If requested follow-through depends on a design choice, show the relevant screens before asking. Follow `server/data/user-input.md` from the loaded plugin root.
+Code review remains `solo-review`'s job. Name any missing code coverage when reviewing a PR. If requested follow-through depends on a design choice, show the relevant screens before asking. Follow `references/user-input.md` from the loaded plugin root.
 
-When testing the same flow, follow the shared walkthrough and report from `server/data/screen-walkthrough.md`.
+When testing the same flow, follow the shared walkthrough and report from `references/screen-walkthrough.md` at the loaded plugin root.
 
 ## Red flags
 

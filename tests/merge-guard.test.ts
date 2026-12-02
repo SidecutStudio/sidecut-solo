@@ -50,6 +50,14 @@ const decision = (out: string) =>
   out ? JSON.parse(out).hookSpecificOutput.permissionDecision : 'none';
 
 describe('merge guard hook', () => {
+  test('applies in a repo whose settings are in .solo/', async () => {
+    const moved = join(dir, 'moved');
+    await mkdir(join(moved, '.solo'), { recursive: true });
+    execFileSync('git', ['-C', moved, 'init', '-q']);
+    await writeFile(join(moved, '.solo', 'config.toml'), 'merge = "when-green"\n');
+    expect(decision(guard('gh pr merge 42 --squash', moved).out)).toBe('deny');
+  });
+
   const merges = [
     'gh pr merge 42 --squash',
     'gh pr merge 42 --squash --admin',
@@ -80,7 +88,7 @@ describe('merge guard hook', () => {
     'gh pr checks 42',
     'git merge origin/main',
     'git fetch && git merge --ff-only origin/main',
-    'sh plugins/sidecut-solo/server/data/helper/solo merge 42 --authorized',
+    'sh plugins/sidecut-solo/scripts/solo merge 42 --authorized',
     'solo automerge 42 --label automerge',
     'gh pr merge 42 --disable-auto',
     'gh pr edit 42 --add-label automerge',

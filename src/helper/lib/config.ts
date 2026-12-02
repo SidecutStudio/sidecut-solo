@@ -1,0 +1,341 @@
+// Personal defaults, repository settings, then the local override. Tables merge one level.
+// Repository settings live in .solo/; the old solo-workflow.toml files are read for one release.
+import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { parse } from 'smol-toml';
+import { git } from './git.ts';
+import { REVIEW_POLICIES } from './review.ts';
+
+const LAYERS = ['.solo/config.toml', '.solo/config.local.toml'] as const;
+const OLD_LAYERS = ['solo-workflow.toml', 'solo-workflow.local.toml'] as const;
+/** The legacy layout: the team's old file, then whichever local override exists. */
+const LEGACY_LAYERS = [...OLD_LAYERS, '.solo/config.local.toml'] as const;
+/** The files that hold the team's settings: packs declared there are the repo's own. */
+export const REPO_LAYERS = new Set(['.solo/config.toml', 'solo-workflow.toml']);
+export const MERGE_POLICIES = ['ask', 'when-green', 'never'] as const;
+export const MERGE_METHODS = ['squash', 'merge', 'rebase'] as const;
+const WORKTREE_POLICIES = ['always', 'when-overlapping', 'never'] as const;
+const REVIEW_EFFORTS = ['low', 'medium', 'high'] as const;
+const INTEGRATIONS = ['issue_tracker', 'task_board', 'ci'];
+const PERSONAL_KEYS = new Set([
+  'worktrees',
+  'review',
+  'review_model',
+  'codex_review_model',
+  'review_effort',
+  'deep_review_rounds',
+  'voice_guide',
+  'packs',
+]);
+
+type Kind = 'string' | 'table' | 'list' | 'number' | 'packs';
+export const KEYS: Record<string, Kind> = {
+  base_branch: 'string',
+  checks: 'table',
+  merge: 'string',
+  merge_method: 'string',
+  required_checks: 'list',
+  worktrees: 'string',
+  protected_paths: 'list',
+  review: 'string',
+  review_model: 'string',
+  codex_review_model: 'string',
+  review_effort: 'string',
+  deep_review_rounds: 'number',
+  voice_guide: 'string',
+  integrations: 'table',
+  packs: 'packs',
+};
+/** Fields a [[packs]] entry may hold. */
+const PACK_FIELDS = ['source', 'ref', 'path', 'pack'];
+// What the skills do for a key nobody set. base_branch has no default: read it from the repo.
+// review_model is the Claude Code model; codex_review_model has none, so Codex keeps the parent's.
+export const DEFAULTS = {
+  merge: 'ask',
+  merge_method: 'squash',
+  worktrees: 'when-overlapping',
+  review: 'auto',
+  review_model: 'sonnet',
+  review_effort: 'medium',
+  deep_review_rounds: 3,
+};
+const CHOICES: Record<string, readonly string[]> = {
+  merge: MERGE_POLICIES,
+  merge_method: MERGE_METHODS,
+  worktrees: WORKTREE_POLICIES,
+  review: REVIEW_POLICIES,
+  review_effort: REVIEW_EFFORTS,
+};
+
+type Settings = {
+  base_branch?: string;
+  checks?: Record<string, string>;
+  merge?: string;
+  merge_method?: string;
+  required_checks?: string[];
+  worktrees?: string;
+  protected_paths?: string[];
+  review?: string;
+  review_model?: string;
+  codex_review_model?: string;
+  review_effort?: string;
+  deep_review_rounds?: number;
+  voice_guide?: string;
+  integrations?: Record<string, string>;
+  packs?: DeclaredPack[];
+};
+
+type PackEntry = { source: string; ref?: string; path?: string; pack?: string | string[] };
+/** A [[packs]] entry with the file and position that declared it, so errors can name it. */
+export type DeclaredPack = PackEntry & { declared_in: string };
+
+/** A git source: a URL, scp-style address or a path ending in .git. Anything else is a folder. */
+export function isGitSource(source: string): boolean {
+  return (
+    /^(https?|ssh|git|file):\/\//.test(source) ||
+    /^[\w.-]+@[\w.-]+:/.test(source) ||
+    /\.git\/?$/.test(source)
+  );
+}
+
+/** Why a [[packs]] entry can't be used, or undefined when it can. */
+function packProblem(entry: unknown): string | undefined {
+  if (kindOf(entry) !== 'table') return 'must be a table';
+  const e = entry as Record<string, unknown>;
+  const extra = Object.keys(e).filter((k) => !PACK_FIELDS.includes(k));
+  if (extra.length) return `unknown field ${extra.map((k) => `'${k}'`).join(', ')}`;
+  if (typeof e.source !== 'string' || !e.source.trim()) return "needs a 'source'";
+  for (const k of ['ref', 'path'])
+    if (k in e && (typeof e[k] !== 'string' || !(e[k] as string).trim()))
+      return `'${k}' must be a nonempty string`;
+  if (
+    'pack' in e &&
+    !(
+      typeof e.pack === 'string' ||
+      (Array.isArray(e.pack) && e.pack.length && e.pack.every((p) => typeof p === 'string'))
+    )
+  )
+    return "'pack' must be an id or a list of ids";
+  const git = isGitSource(e.source);
+  if (git && !e.ref) return "a git source needs a 'ref' (a tag or a full commit sha)";
+  if (!git && 'ref' in e) return "'ref' is only for a git source; a folder is read as it is";
+  if (!git && 'path' in e) return "'path' is only for a git source; name the folder in 'source'";
+  if (!git && (e.source.startsWith('/') || e.source.split('/').includes('..')))
+    return "a folder 'source' is a path inside the repo or under ~/";
+  if (
+    'path' in e &&
+    ((e.path as string).startsWith('/') || (e.path as string).split('/').includes('..'))
+  )
+    return "'path' is a folder inside the source repo";
+  return undefined;
+}
+
+function kindOf(value: unknown): Kind | 'other' {
+  if (typeof value === 'string') return 'string';
+  if (typeof value === 'number') return 'number';
+  if (Array.isArray(value)) return 'list';
+  if (
+    value &&
+    typeof value === 'object' &&
+    [Object.prototype, null].includes(Object.getPrototypeOf(value))
+  ) {
+    return 'table';
+  }
+  return 'other';
+}
+
+/** [key, message] for every key that is unknown or holds a value the skills can't use. */
+function problems(
+  data: Record<string, unknown>,
+  name: string,
+  personal: boolean,
+): [string, string][] {
+  const found: [string, string][] = [];
+  for (const [key, value] of Object.entries(data)) {
+    const kind = Object.hasOwn(KEYS, key) ? KEYS[key] : undefined;
+    if (!kind) found.push([key, `${name}: unknown key '${key}'`]);
+    else if (kind === 'packs') {
+      // Each bad entry is named; the good ones still load.
+      if (!Array.isArray(value)) found.push([key, `${name}: 'packs' must be [[packs]] tables`]);
+      else
+        value.forEach((entry, i) => {
+          const home =
+            REPO_LAYERS.has(name) &&
+            typeof (entry as { source?: unknown })?.source === 'string' &&
+            (entry as { source: string }).source.startsWith('~/');
+          const why = home
+            ? "a ~/ source belongs in a local or personal file, not the team's settings"
+            : packProblem(entry);
+          if (why) found.push([`${key}#${i}`, `${name}: packs[${i}] ${why}`]);
+        });
+    } else if (personal && !PERSONAL_KEYS.has(key)) {
+      found.push([key, `${name}: '${key}' belongs in repository settings`]);
+    } else if (kindOf(value) !== kind) found.push([key, `${name}: '${key}' must be a ${kind}`]);
+    else if (CHOICES[key] && !CHOICES[key].includes(value as string)) {
+      found.push([key, `${name}: '${key}' must be one of ${CHOICES[key].join(', ')}`]);
+    } else if (
+      key === 'checks' &&
+      !Object.values(value as object).every((v) => typeof v === 'string')
+    ) {
+      found.push([key, `${name}: every [checks] entry must be a command string`]);
+    } else if (
+      key === 'integrations' &&
+      !Object.entries(value as object).every(
+        ([setting, service]) =>
+          INTEGRATIONS.includes(setting) && typeof service === 'string' && service.trim(),
+      )
+    ) {
+      found.push([
+        key,
+        `${name}: [integrations] accepts nonempty strings for ${INTEGRATIONS.join(', ')}`,
+      ]);
+    } else if (kind === 'number' && !(Number.isInteger(value) && (value as number) >= 1)) {
+      found.push([key, `${name}: '${key}' must be a whole number of at least 1`]);
+    } else if (kind === 'list' && !(value as unknown[]).every((v) => typeof v === 'string')) {
+      found.push([key, `${name}: '${key}' must list strings`]);
+    }
+  }
+  return found;
+}
+
+function gitRoot(repo: string): string | undefined {
+  try {
+    return realpathSync(git(repo, ['rev-parse', '--show-toplevel']));
+  } catch {
+    return undefined;
+  }
+}
+
+export function repoRoot(repo: string): string {
+  return gitRoot(repo) ?? resolve(repo);
+}
+
+function present(path: string): boolean {
+  return existsSync(path) || Boolean(lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink());
+}
+
+/** True when package.json pins sidecut-agentskills to a release before 2.28.0, which reads only solo-workflow.toml. */
+/**
+ * True when the repo runs an Agentskills older than 2.28.0, the first to read `.solo/`: the
+ * installed copy's version, else the lockfile's, else an exact pin (`2.27.0`, `#v2.27.0`). A
+ * range such as `^2.27.0` or `>=2.20.0` says nothing on its own.
+ */
+function pinsOldAgentskills(root: string): boolean {
+  const old = (version: string | undefined) => {
+    const match = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(version ?? '');
+    if (!match) return undefined;
+    const [major, minor] = [Number(match[1]), Number(match[2])];
+    return major < 2 || (major === 2 && minor < 28);
+  };
+  const read = (file: string) => {
+    try {
+      return JSON.parse(readFileSync(join(root, file), 'utf8'));
+    } catch {
+      return undefined;
+    }
+  };
+  const installed = old(read('node_modules/sidecut-agentskills/package.json')?.version);
+  if (installed !== undefined) return installed;
+  const locked = old(
+    read('package-lock.json')?.packages?.['node_modules/sidecut-agentskills']?.version,
+  );
+  if (locked !== undefined) return locked;
+  const pkg = read('package.json');
+  const spec = String(
+    pkg?.devDependencies?.['sidecut-agentskills'] ??
+      pkg?.dependencies?.['sidecut-agentskills'] ??
+      '',
+  );
+  return old(/#(v\d+\.\d+\.\d+)$/.exec(spec)?.[1] ?? spec) ?? false;
+}
+
+export type Loaded = {
+  root: string;
+  files: string[];
+  user_preferences?: string;
+  setup_needed: boolean;
+  config: Settings;
+  defaults: Partial<typeof DEFAULTS>;
+  problems: string[];
+  /** True while the settings are still in solo-workflow.toml, read until 0.50.0. */
+  legacy_settings?: boolean;
+  /** Old settings files left beside .solo/, which Solo no longer reads. */
+  stale_files?: string[];
+  hint?: string;
+};
+
+/**
+ * Settings from the files, the defaults used for keys they leave unset, and any problems.
+ * `config` holds only what the files set; invalid keys are dropped and fall back to defaults.
+ */
+export function load(repo: string): Loaded {
+  const gitRepo = gitRoot(repo);
+  const root = gitRepo ?? resolve(repo);
+  const preferences = join(homedir(), '.config', 'solo', 'preferences.toml');
+  const merged: Record<string, unknown> = Object.create(null);
+  const files: string[] = [];
+  const found: string[] = [];
+  let userPreferences: string | undefined;
+  // The layout is the team's file: a lone gitignored local override never hides solo-workflow.toml.
+  const fresh = present(join(root, LAYERS[0]));
+  const legacy = !fresh && OLD_LAYERS.some((name) => present(join(root, name)));
+  for (const name of [preferences, ...(legacy ? LEGACY_LAYERS : LAYERS)]) {
+    const personal = name === preferences;
+    const path = personal ? name : join(root, name);
+    if (!present(path)) continue;
+    let data: Record<string, unknown>;
+    try {
+      data = parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
+    } catch (error) {
+      found.push(`${name}: can't be read (${(error as Error).message})`);
+      continue;
+    }
+    if (personal) userPreferences = name;
+    else files.push(name);
+    const issues = problems(data, name, personal);
+    found.push(...issues.map(([, message]) => message));
+    const bad = new Set(issues.map(([key]) => key));
+    for (const [key, value] of Object.entries(data)) {
+      if (bad.has(key)) continue;
+      const prior = merged[key];
+      if (key === 'packs') {
+        // Every layer adds packs; none removes another's. Each entry keeps where it was declared.
+        const added = (value as PackEntry[])
+          .map((entry, i) => ({ entry, i }))
+          .filter(({ i }) => !bad.has(`packs#${i}`))
+          .map(({ entry, i }) => ({ ...entry, declared_in: `${name} packs[${i}]` }));
+        merged[key] = [...((prior as DeclaredPack[]) ?? []), ...added];
+        continue;
+      }
+      merged[key] =
+        kindOf(value) === 'table' && kindOf(prior) === 'table'
+          ? { ...(prior as object), ...(value as object) }
+          : value;
+    }
+  }
+  const defaults = Object.fromEntries(Object.entries(DEFAULTS).filter(([key]) => !(key in merged)));
+  const setupNeeded = Boolean(gitRepo && !files.length && !userPreferences && !found.length);
+  const result: Loaded = {
+    root,
+    files,
+    setup_needed: setupNeeded,
+    config: merged as Settings,
+    defaults,
+    problems: found,
+  };
+  if (userPreferences) result.user_preferences = userPreferences;
+  const stale = fresh ? OLD_LAYERS.filter((name) => present(join(root, name))) : [];
+  if (legacy) result.legacy_settings = true;
+  if (stale.length) result.stale_files = stale;
+  if (setupNeeded) {
+    result.hint = 'No Solo settings found. Offer setup through solo-setup before acting.';
+  } else if (legacy) {
+    result.hint = pinsOldAgentskills(root)
+      ? 'Solo settings are still in solo-workflow.toml, read until Solo 0.50.0. Keep them there for now: this repo pins sidecut-agentskills below 2.28.0, whose house-style check needs solo-workflow.toml (SOLO_REQUIRED). Move them with `solo config --migrate` after that pin moves.'
+      : 'Solo settings are still in solo-workflow.toml, read until Solo 0.50.0. Say once that a move is due: solo-setup moves them to .solo/config.toml with `solo config --migrate`.';
+  } else if (stale.length) {
+    result.hint = `${stale.join(' and ')} sit beside .solo/ and are no longer read; remove them once their values are in .solo/.`;
+  }
+  return result;
+}

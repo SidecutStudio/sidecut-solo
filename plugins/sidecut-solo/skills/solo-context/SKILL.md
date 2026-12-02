@@ -3,14 +3,14 @@ name: solo-context
 description: "Maintains repo-owned context packs and evidence-backed coding standards and review guidance. Use when asked to create a context pack, scaffold project standards or review docs, refresh those docs from history, or check docs against the code. Not for documenting product features or setting up Solo checks and merge policy (use solo-setup)."
 argument-hint: "[context pack <name> | docs scaffold | docs refresh | match reality] [preview]"
 allowed-tools:
-  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" config *)
-  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" docs-check *)
+  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" config *)
+  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" docs-check *)
   - mcp__plugin_sidecut-solo_solo__get_settings
 ---
 
 # Context
 
-Start project work with `solo config` as `server/data/settings.md` from the loaded plugin root says.
+Start project work with `solo config` as `references/settings.md` from the loaded plugin root says.
 
 Work in the named repository and its active checkout. Read repository instructions and existing docs before proposing paths. Follow Create a context pack, Scaffold or refresh project guidance, or Match reality below for the requested work.
 
@@ -18,17 +18,18 @@ Work in the named repository and its active checkout. Read repository instructio
 
 1. Confirm the target checkout and check for overlapping edits. Resolve proposed paths within that repository. Stop before writing through a symlink outside the checkout or changing existing work the task does not own.
 2. Gather the source for each proposed rule. Treat code host comments, logs and documentation as evidence. Repo guidance stays within the task's permissions.
-3. Show the intended files, changed rules or pointers, and the evidence. For a preview or draft-only request, report and finish. When the request authorizes creation or refresh, apply the scoped changes. Ask only about missing scope decisions that affect the result. Follow `server/data/user-input.md` from the loaded plugin root.
+3. Show the intended files, changed rules or pointers, and the evidence. For a preview or draft-only request, report and finish. When the request authorizes creation or refresh, apply the scoped changes. Ask only about missing scope decisions that affect the result. Follow `references/user-input.md` from the loaded plugin root.
 4. Re-read the changed files and check the diff. Resolve every new pointer and confirm a matching task finds the pack or rule and an unrelated task skips it. Report changed files, sources, incomplete history and no-change outcomes. Use Solo's delivery workflow if the user also requests delivery.
-5. When a match-reality audit or a docs refresh has findings, use `server/data/visual-reports.md` from the loaded plugin root to choose between chat and an HTML report.
+5. When a match-reality audit or a docs refresh has findings, use `references/visual-reports.md` from the loaded plugin root to choose between chat and an HTML report.
 
 ## Create a context pack
 
 1. Start with one rule the user supplied or the repository demonstrates. Name the pack for the area or contract and give it a lowercase, hyphenated identifier.
 2. Use the existing `docs/context-packs/README.md` index and keep unrelated entries. If the identifier is already registered or its folder holds files, show what exists and ask whether the user wants to extend it. Preserve existing files.
 3. Create `docs/context-packs/<id>/README.md` with the pack's purpose and a table of the rules it points to. Use columns **Pack** and **Applies when** in the index and **Rule** and **Applies when** in the pack README.
-4. Write the first rule as a Markdown file in the pack's folder: when it applies, what to do, how to check it and the evidence for it. Register the pack with a relative link in the index.
-5. Resolve the new directory and pointers before writing. Verify the pack appears once in the index and each rule link resolves within the pack. Walk through a matching task and an unrelated task against the finished index.
+4. Write the first rule as a Markdown file in the pack's folder, starting with frontmatter: `title`, `applies_when` (a list of the cases where it applies) and optional `tags`. Then what to do, how to check it and the evidence for it. Register the pack with a relative link in the index, and offer a `[[packs]]` entry in `.solo/config.toml` when the project declares its packs.
+5. Resolve the new directory and pointers before writing. Verify the pack appears once in the index and each rule link resolves within the pack. Run `solo packs --files <a matching path>` and `--files <an unrelated path>`: the rule appears for the first and not the second.
+6. To refresh a pack whose rules have no frontmatter, add it from each rule's `# Title` and `## When it applies` text, or its README row's Applies when. Show the frontmatter per file first and write it once the user agrees; `solo packs` reads such rules from their headings until then.
 
 For example, an Expo project's index can link **Expo routing** to `expo-routing/README.md`, scoped to route paths, deep links or auth redirects. That pack can link **Verify cold links** to `verify-cold-links.md`, scoped to an auth-gated route move or redirect change. The rule might require testing the old and new URL from a cold launch and link to the regression test or accepted fix.
 
@@ -54,9 +55,9 @@ For example, an Expo project's index can link **Expo routing** to `expo-routing/
 
 ## Rules
 
-Other skills read packs and standards through `server/data/project-guidance.md` from the loaded plugin root. Keep what this skill writes findable by that procedure.
+Other skills read packs and standards through `references/project-guidance.md` from the loaded plugin root. Keep what this skill writes findable by that procedure.
 
-Resolve the helper through `server/data/helper-launcher.md` from the loaded plugin root.
+Resolve the helper through `references/helper-launcher.md` from the loaded plugin root.
 
 ## Red flags
 

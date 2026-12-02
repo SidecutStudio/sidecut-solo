@@ -33,10 +33,10 @@
   "files": {
     "includes": [
       "**",
-      "!plugins/sidecut-solo/server/data/workflows",
+      "!plugins/sidecut-solo/scripts/workflows",
       "!**/*.md",
-      "!plugins/sidecut-solo/server/index.mjs",
-      "!**/server/data/helper/solo.mjs",
+      "!plugins/sidecut-solo/scripts/server.mjs",
+      "!**/scripts/solo.mjs",
       "!package-lock.json"
     ]
   }

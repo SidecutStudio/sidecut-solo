@@ -1,0 +1,10 @@
+base_branch = "main"
+merge = "when-green"
+merge_method = "squash"
+# GitHub's main-branch ruleset enforces these jobs from .github/workflows/check.yml.
+required_checks = ["check", "e2e", "links", "starters"]
+worktrees = "when-overlapping"
+
+[checks]
+# Local check command. The e2e job provisions Chromium in CI.
+check = "npm run check"

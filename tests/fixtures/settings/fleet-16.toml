@@ -1,0 +1,10 @@
+base_branch = "main"
+merge = "when-green"         # ask | when-green | never
+merge_method = "squash"
+# A merge to main is a production release on Vercel (docs/shipping.md), so confirm it with the owner.
+worktrees = "when-overlapping"
+# The gate job in .github/workflows/ci.yml; it passes only when check and secrets pass on the latest PR commit.
+required_checks = ["gate"]
+
+[checks]
+check = "cd web && bun run check"

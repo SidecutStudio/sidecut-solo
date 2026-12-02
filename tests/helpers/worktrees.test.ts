@@ -1,13 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import {
-  cleanupWorktree,
-  createWorktree,
-} from '../../plugins/sidecut-solo/server/src/helper/lib/delivery.ts';
-import { run } from '../../plugins/sidecut-solo/server/src/helper/lib/execution.ts';
-import { git } from '../../plugins/sidecut-solo/server/src/helper/lib/git.ts';
-import { owns, Store } from '../../plugins/sidecut-solo/server/src/helper/lib/state.ts';
+import { cleanupWorktree, createWorktree } from '../../src/helper/lib/delivery.ts';
+import { run } from '../../src/helper/lib/execution.ts';
+import { git } from '../../src/helper/lib/git.ts';
+import { owns, Store } from '../../src/helper/lib/state.ts';
 import { makeRepo } from './fixture.ts';
 
 describe('task worktrees', () => {

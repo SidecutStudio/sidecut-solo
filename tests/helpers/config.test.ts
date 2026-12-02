@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { load } from '../../plugins/sidecut-solo/server/src/helper/lib/config.ts';
+import { load } from '../../src/helper/lib/config.ts';
 import { cli, makeRepo, scratch } from './fixture.ts';
 
 function write(repo: string, files: Record<string, string>) {
@@ -103,7 +103,8 @@ describe('settings', () => {
       review_effort: 'medium',
       deep_review_rounds: 3,
     });
-    expect(result.hint).toBeUndefined();
+    expect(result.legacy_settings).toBe(true);
+    expect(result.hint).toContain('solo config --migrate');
   });
 
   test('review takes auto, deep or light', () => {

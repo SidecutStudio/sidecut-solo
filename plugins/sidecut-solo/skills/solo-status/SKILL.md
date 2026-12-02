@@ -3,9 +3,9 @@ name: solo-status
 description: "Shows unfinished work and what could be lost. Use when the user asks about branches, project copies, open PRs or whether a branch is safe to delete. Not for deleting it (use solo-ship)."
 argument-hint: "[branch, PR or question]"
 allowed-tools:
-  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" config *)
-  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" inventory *)
-  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" merged *)
+  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" config *)
+  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" inventory *)
+  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" merged *)
   - mcp__plugin_sidecut-solo_solo__get_settings
   - mcp__plugin_sidecut-solo_solo__get_work_state
   - mcp__plugin_sidecut-solo_solo__list_merged_branches
@@ -13,7 +13,7 @@ allowed-tools:
 
 # Status
 
-Start project work with `solo config` as `server/data/settings.md` from the loaded plugin root says.
+Start project work with `solo config` as `references/settings.md` from the loaded plugin root says.
 
 Inspect the project's current work without changing it. Explain ownership, unfinished outcomes and cleanup risks in plain words.
 

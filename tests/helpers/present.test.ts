@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { safeText, textReport } from '../../plugins/sidecut-solo/server/src/helper/lib/present.ts';
+import { safeText, textReport } from '../../src/helper/lib/present.ts';
 
 function report() {
   return {

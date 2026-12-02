@@ -189,12 +189,12 @@
     {
       "id": "plugin-scaffold-templates",
       "files": [
-        "plugins/sidecut-agentskills/server/data/templates/router/SKILL.md.tmpl",
-        "plugins/sidecut-agentskills/server/data/templates/router/agents/openai.yaml.tmpl",
-        "plugins/sidecut-agentskills/server/data/templates/repo/.gitignore.tmpl",
-        "plugins/sidecut-agentskills/server/data/templates/repo/package.json.tmpl",
-        "plugins/sidecut-agentskills/server/data/templates/plugin/server/src/index.ts.tmpl",
-        "plugins/sidecut-agentskills/server/src/scaffold.ts"
+        "plugins/sidecut-agentskills/assets/templates/router/SKILL.md.tmpl",
+        "plugins/sidecut-agentskills/assets/templates/router/agents/openai.yaml.tmpl",
+        "plugins/sidecut-agentskills/assets/templates/repo/.gitignore.tmpl",
+        "plugins/sidecut-agentskills/assets/templates/repo/package.json.tmpl",
+        "plugins/sidecut-agentskills/assets/templates/repo/src/server/index.ts.tmpl",
+        "src/server/scaffold.ts"
       ],
       "expected": {
         "design_review": "not needed"
@@ -226,6 +226,24 @@
           "public/manifest.json.tmpl",
           "app/templates/.layout.html.tmpl"
         ]
+      }
+    },
+    {
+      "id": "plugin-qa-schemas",
+      "files": [
+        "plugins/sidecut-solo/assets/qa/run.schema.json",
+        "plugins/sidecut-solo/assets/qa/known-bad-cli.mjs"
+      ],
+      "expected": {
+        "design_review": "not needed"
+      }
+    },
+    {
+      "id": "plugin-settings-template",
+      "files": ["plugins/sidecut-solo/assets/settings/config.template.toml"],
+      "expected": {
+        "design_review": "needed",
+        "includes": ["plugins/sidecut-solo/assets/settings/config.template.toml"]
       }
     }
   ]

@@ -1,11 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import {
-  collectChecks,
-  gate,
-  protectedChecks,
-} from '../../plugins/sidecut-solo/server/src/helper/lib/delivery.ts';
+import { collectChecks, gate, protectedChecks } from '../../src/helper/lib/delivery.ts';
 import { cleanReview, cli, evidence, fakeGh, makeRepo, type Rule } from './fixture.ts';
 import { NO_STATUSES, PR, PROTECTION, provider, restPr, runs } from './gh-replies.ts';
 

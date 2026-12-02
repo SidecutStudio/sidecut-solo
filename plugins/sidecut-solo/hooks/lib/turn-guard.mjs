@@ -58,7 +58,9 @@ const git = (dir, args) => run('git', ['-C', dir, ...args], undefined, 1500);
 function place(dir) {
   try {
     const top = git(dir, ['rev-parse', '--show-toplevel']);
-    if (!existsSync(join(top, 'solo-workflow.toml'))) return undefined;
+    // .solo/ since 0.49.0; solo-workflow.toml is read until 0.50.0.
+    if (!['.solo/config.toml', 'solo-workflow.toml'].some((file) => existsSync(join(top, file))))
+      return undefined;
     const common = git(dir, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
     return { top, dir: join(common, 'solo-handoffs') };
   } catch {

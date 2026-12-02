@@ -3,8 +3,8 @@ name: solo
 description: "Coordinates project work through the appropriate Solo skills. Use when the user wants an outcome spanning diagnosis, implementation, verification or delivery, or a hands-off run taking a bug all the way (lfg). Not for platform administration outside the project."
 argument-hint: "[desired outcome]"
 allowed-tools:
-  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" config *)
-  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" brief *)
+  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" config *)
+  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" brief *)
   - mcp__plugin_sidecut-solo_solo__get_settings
 ---
 
@@ -12,7 +12,7 @@ allowed-tools:
 
 Carry the user's requested outcome through the needed skills. Read the selected skill before acting; this table does not replace its method.
 
-For project requests, run `solo config` for the target checkout before the hands-off questions or work. If `setup_needed` is true, invoke `solo-setup` for first-run setup. Follow `server/data/settings.md` from the loaded plugin root and carry the settings and any setup answer into the selected skills.
+For project requests, run `solo config` for the target checkout before the hands-off questions or work. If `setup_needed` is true, invoke `solo-setup` for first-run setup. Follow `references/settings.md` from the loaded plugin root and carry the settings and any setup answer into the selected skills.
 
 ## Pick a skill
 
@@ -36,9 +36,9 @@ For project requests, run `solo config` for the target checkout before the hands
 | Prevent a recurring project mistake | `solo-retro` |
 | Dogfood a plugin or compare controlled runs | `solo-dogfood`, which only the user starts: tell them to type it |
 
-When the user asks for a hands-off run ("lfg", "hands off", "run it end to end"), follow `server/data/hands-off.md` from the loaded plugin root before the first skill. It answers decisions for the user and leaves the merge policy and every gate in place.
+When the user asks for a hands-off run ("lfg", "hands off", "run it end to end"), follow `references/hands-off.md` from the loaded plugin root before the first skill. It answers decisions for the user and leaves the merge policy and every gate in place.
 
-Reuse settled decisions and permission throughout the task. For a material decision, missing requirement or authorization, follow `server/data/user-input.md` from the loaded plugin root.
+Reuse settled decisions and permission throughout the task. For a material decision, missing requirement or authorization, follow `references/user-input.md` from the loaded plugin root.
 
 When several routes fit, choose the smallest chain that completes the request. Read [orchestration.md](references/orchestration.md) for handoffs and [helpers-and-hosts.md](references/helpers-and-hosts.md) for host behavior.
 
@@ -46,7 +46,7 @@ A request to merge always reaches `solo-ship`, including review then merge. Miss
 
 Use independent agents only when the host, repository and user permit them. Keep small jobs with one agent and never repeat another worker's assigned work.
 
-For work that benefits from visual explanation, follow `server/data/visual-reports.md` from the loaded plugin root. Direct skills use the same report guidance.
+For work that benefits from visual explanation, follow `references/visual-reports.md` from the loaded plugin root. Direct skills use the same report guidance.
 
 ## Not this plugin
 

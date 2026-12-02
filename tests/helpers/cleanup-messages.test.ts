@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { noSectionLeft } from '../../plugins/sidecut-solo/server/src/helper/lib/delivery.ts';
-import { mergeTreeFailure } from '../../plugins/sidecut-solo/server/src/helper/lib/git.ts';
+import { noSectionLeft } from '../../src/helper/lib/delivery.ts';
+import { mergeTreeFailure } from '../../src/helper/lib/git.ts';
 
 describe('delete-merged config cleanup', () => {
   test('a branch with no config section is not a cleanup error', () => {
