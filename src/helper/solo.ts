@@ -522,7 +522,7 @@ async function main(argv: string[]): Promise<number> {
   const settings = loaded.config;
   if (
     loaded.problems.length &&
-    ['checks', 'merge', 'automerge', 'gate', 'authorization', 'review'].includes(command)
+    ['checks', 'merge', 'automerge', 'gate', 'authorization', 'review', 'brief'].includes(command)
   ) {
     // A broken settings file must not quietly drop a rule such as merge = "never".
     throw new WorkflowError(`fix Sidecut Solo settings first: ${loaded.problems.join('; ')}`);

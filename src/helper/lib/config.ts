@@ -2,7 +2,7 @@
 // Repository settings live in .solo/. The old solo-workflow.toml files are found and reported, never read.
 import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { parse } from 'smol-toml';
 import { git } from './git.ts';
 import { REVIEW_POLICIES } from './review.ts';
@@ -152,6 +152,7 @@ function problems(
   data: Record<string, unknown>,
   name: string,
   personal: boolean,
+  root: string,
 ): [string, string][] {
   const found: [string, string][] = [];
   for (const [key, value] of Object.entries(data)) {
@@ -192,7 +193,7 @@ function problems(
         key,
         `${name}: [integrations] accepts nonempty strings for ${INTEGRATIONS.join(', ')}`,
       ]);
-    } else if (key === 'plans_dir' && REPO_LAYERS.has(name) && /^(~|\/)/.test(value as string)) {
+    } else if (key === 'plans_dir' && REPO_LAYERS.has(name) && outsideRepo(root, value as string)) {
       found.push([
         key,
         `${name}: a 'plans_dir' outside the repo belongs in a local or personal file, not the team's settings`,
@@ -204,6 +205,14 @@ function problems(
     }
   }
   return found;
+}
+
+/** True when a `plans_dir` would land outside the checkout: `~`, an absolute, drive or UNC path, or `..` past the root. */
+function outsideRepo(root: string, value: string): boolean {
+  const path = value.replace(/\\/g, '/');
+  if (path.startsWith('~') || isAbsolute(path) || /^[A-Za-z]:/.test(path)) return true;
+  const rel = relative(root, resolve(root, path));
+  return rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel);
 }
 
 function gitRoot(repo: string): string | undefined {
@@ -305,11 +314,13 @@ export function load(repo: string): Loaded {
     }
     if (personal) userPreferences = name;
     else files.push(name);
-    const issues = problems(data, name, personal);
+    const issues = problems(data, name, personal, root);
     found.push(...issues.map(([, message]) => message));
     const bad = new Set(issues.map(([key]) => key));
     for (const [key, value] of Object.entries(data)) {
       if (bad.has(key)) continue;
+      // An empty plans_dir is the template's way of saying "the default": it never hides a lower layer's.
+      if (key === 'plans_dir' && !(value as string).trim()) continue;
       const prior = merged[key];
       if (key === 'packs') {
         // Every layer adds packs; none removes another's. Each entry keeps where it was declared.

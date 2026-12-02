@@ -143,6 +143,11 @@ describe('settings', () => {
     ]);
     expect(blocked.code).toBe(2);
     expect(blocked.stderr).toContain('no longer read; settings now live in .solo/config.toml');
+    // brief would otherwise tell a sub-agent "merge policy: ask" over the unread merge = "never".
+    const brief = cli(['--repo', repo, 'brief']);
+    expect(brief.code).toBe(2);
+    expect(brief.stdout).not.toContain('merge policy');
+    expect(brief.stderr).toContain('no longer read; settings now live in .solo/config.toml');
   });
 
   test("a lone local override doesn't hide the old solo-workflow.toml", () => {
@@ -193,8 +198,36 @@ describe('settings', () => {
       "a 'plans_dir' outside the repo belongs in a local or personal file",
     );
     expect(refused.config.plans_dir).toBe('/shared/plans');
+    for (const outside of [
+      '../elsewhere',
+      'docs/../../x',
+      '/shared/plans',
+      'C:\\plans',
+      'C:/plans',
+      '\\\\server\\plans',
+      '..\\up',
+    ]) {
+      write(repo, { '.solo/config.toml': `plans_dir = ${JSON.stringify(outside)}\n` });
+      expect(load(repo).problems.join(' '), outside).toContain(
+        "a 'plans_dir' outside the repo belongs in a local or personal file",
+      );
+    }
+    write(repo, { '.solo/config.toml': 'plans_dir = "docs/../plans"\n' });
+    expect(load(repo).problems).toEqual([]);
     write(repo, { '.solo/config.toml': 'plans_dir = 3\n' });
     expect(load(repo).problems.join(' ')).toContain("'plans_dir' must be a string");
+  });
+
+  test('an empty plans_dir is unset and never hides a lower layer', () => {
+    const { repo } = makeRepo();
+    write(repo, { '.solo/config.toml': 'plans_dir = ""\n' });
+    const empty = load(repo);
+    expect(empty.problems).toEqual([]);
+    expect(empty.config.plans_dir).toBeUndefined();
+    const preferences = join(process.env.HOME as string, '.config', 'solo');
+    write(preferences, { 'preferences.toml': 'plans_dir = "/shared/plans"\n' });
+    write(repo, { '.solo/config.local.toml': 'plans_dir = " "\n' });
+    expect(load(repo).config.plans_dir).toBe('/shared/plans');
   });
 
   test('review takes auto, deep or light', () => {

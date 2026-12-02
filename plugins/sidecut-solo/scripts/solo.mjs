@@ -8,7 +8,7 @@ import { cwd } from "node:process";
 // src/helper/lib/config.ts
 import { existsSync as existsSync2, lstatSync as lstatSync2, readFileSync as readFileSync2, realpathSync as realpathSync2 } from "node:fs";
 import { homedir } from "node:os";
-import { join as join2, resolve as resolve2 } from "node:path";
+import { isAbsolute as isAbsolute2, join as join2, relative, resolve as resolve2, sep } from "node:path";
 
 // node_modules/smol-toml/dist/error.js
 function getLineColFromPtr(string, ptr) {
@@ -1479,7 +1479,7 @@ function kindOf(value) {
   }
   return "other";
 }
-function problems(data, name, personal) {
+function problems(data, name, personal, root) {
   const found = [];
   for (const [key, value] of Object.entries(data)) {
     const kind = Object.hasOwn(KEYS, key) ? KEYS[key] : void 0;
@@ -1506,7 +1506,7 @@ function problems(data, name, personal) {
         key,
         `${name}: [integrations] accepts nonempty strings for ${INTEGRATIONS.join(", ")}`
       ]);
-    } else if (key === "plans_dir" && REPO_LAYERS.has(name) && /^(~|\/)/.test(value)) {
+    } else if (key === "plans_dir" && REPO_LAYERS.has(name) && outsideRepo(root, value)) {
       found.push([
         key,
         `${name}: a 'plans_dir' outside the repo belongs in a local or personal file, not the team's settings`
@@ -1518,6 +1518,12 @@ function problems(data, name, personal) {
     }
   }
   return found;
+}
+function outsideRepo(root, value) {
+  const path = value.replace(/\\/g, "/");
+  if (path.startsWith("~") || isAbsolute2(path) || /^[A-Za-z]:/.test(path)) return true;
+  const rel = relative(root, resolve2(root, path));
+  return rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute2(rel);
 }
 function gitRoot(repo) {
   try {
@@ -1587,11 +1593,12 @@ function load(repo) {
     }
     if (personal) userPreferences = name;
     else files.push(name);
-    const issues = problems(data, name, personal);
+    const issues = problems(data, name, personal, root);
     found.push(...issues.map(([, message]) => message));
     const bad = new Set(issues.map(([key]) => key));
     for (const [key, value] of Object.entries(data)) {
       if (bad.has(key)) continue;
+      if (key === "plans_dir" && !value.trim()) continue;
       const prior = merged[key];
       if (key === "packs") {
         const added = value.map((entry, i) => ({ entry, i })).filter(({ i }) => !bad.has(`packs#${i}`)).map(({ entry, i }) => ({ ...entry, declared_in: `${name} packs[${i}]` }));
@@ -2956,7 +2963,7 @@ function cleanupWorktree(store, destination, preservedRef) {
 
 // src/helper/lib/docs.ts
 import { existsSync as existsSync8, readdirSync as readdirSync5, readFileSync as readFileSync6, statSync as statSync2 } from "node:fs";
-import { dirname as dirname3, join as join8, normalize as normalize2, relative } from "node:path";
+import { dirname as dirname3, join as join8, normalize as normalize2, relative as relative2 } from "node:path";
 
 // src/helper/lib/names.ts
 import { existsSync as existsSync7, readdirSync as readdirSync4, readFileSync as readFileSync5, statSync } from "node:fs";
@@ -3383,7 +3390,7 @@ function docsCheck(repo, options = {}) {
         const token = span.replace(/^\.\//, "").replace(/(?::\d+(?:-\d+)?|#.*)$/, "").replace(/[.,;:]$/, "");
         if (!token || /[<>$|=()@~\\]|:\/\/|^\//.test(token)) continue;
         if (token.split("/").some((part) => /^[A-Z][A-Z0-9_]+$/.test(part))) continue;
-        const fromDoc = relative(".", join8(here, token));
+        const fromDoc = relative2(".", join8(here, token));
         const first = token.split("/")[0];
         const relativeToDoc = token.startsWith("../") || here !== "." && exists(fromDoc);
         const wasHere = !top.has(first) && deleted.has(token.replace(/\/$/, "")) && !/\b(?:deleted|removed|retired|renamed|moved|gone|dropped|formerly|used to)\b/i.test(raw);
@@ -3417,7 +3424,7 @@ function docsCheck(repo, options = {}) {
         } catch {
           linked = rawPath;
         }
-        const resolved = linked ? relative(".", linked.startsWith("/") ? `.${linked}` : join8(here, linked)) : file;
+        const resolved = linked ? relative2(".", linked.startsWith("/") ? `.${linked}` : join8(here, linked)) : file;
         if (resolved.startsWith("..")) continue;
         if (linked && !exists(resolved) && !existsSync8(join8(root, resolved))) {
           problems2.push({
@@ -3900,7 +3907,7 @@ import {
   writeFileSync as writeFileSync2
 } from "node:fs";
 import { homedir as homedir2, tmpdir } from "node:os";
-import { basename as basename2, dirname as dirname4, join as join10, resolve as resolve5, sep } from "node:path";
+import { basename as basename2, dirname as dirname4, join as join10, resolve as resolve5, sep as sep2 } from "node:path";
 var DEFAULT_PACKS = "docs/context-packs";
 var FULL_SHA2 = /^[0-9a-f]{40}$/;
 var MAX_RULE_BYTES = 2e5;
@@ -3946,7 +3953,7 @@ function inside(path, base) {
   try {
     const real = realpathSync5(path);
     const top = realpathSync5(base);
-    return real === top || real.startsWith(top + sep);
+    return real === top || real.startsWith(top + sep2);
   } catch {
     return false;
   }
@@ -4239,7 +4246,9 @@ function resolvePacks(repo, options = {}) {
 function resolveIn(root, real, options) {
   const loaded = load(root);
   const warnings = [];
-  const errors = loaded.problems.filter((p) => /packs/.test(p));
+  const errors = loaded.problems.filter(
+    (p) => /packs/.test(p) || loaded.move_needed && /no longer read/.test(p)
+  );
   const declared = loaded.config.packs ?? [];
   const teamDeclared = declared.some((e) => REPO_LAYERS.has(e.declared_in.split(" ")[0]));
   const packs = [];
@@ -5641,7 +5650,7 @@ async function main(argv) {
   const explicitTask = leading.task ?? later.task;
   const loaded = load(repo);
   const settings = loaded.config;
-  if (loaded.problems.length && ["checks", "merge", "automerge", "gate", "authorization", "review"].includes(command)) {
+  if (loaded.problems.length && ["checks", "merge", "automerge", "gate", "authorization", "review", "brief"].includes(command)) {
     throw new WorkflowError(`fix Sidecut Solo settings first: ${loaded.problems.join("; ")}`);
   }
   const required = [

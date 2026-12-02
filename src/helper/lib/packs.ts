@@ -485,7 +485,10 @@ function resolvePacks(repo: string, options: Options = {}): Omit<PacksResult, 'n
 function resolveIn(root: string, real: string, options: Options): Omit<PacksResult, 'note'> {
   const loaded = load(root);
   const warnings: string[] = [];
-  const errors = loaded.problems.filter((p) => /packs/.test(p));
+  // Settings that still sit in solo-workflow.toml are not read, so their packs aren't either: an error, not an empty list.
+  const errors = loaded.problems.filter(
+    (p) => /packs/.test(p) || (loaded.move_needed && /no longer read/.test(p)),
+  );
   const declared = (loaded.config.packs ?? []) as DeclaredPack[];
   // The team's own file decides whether docs/context-packs/ is replaced; personal and local
   // entries only ever add.
