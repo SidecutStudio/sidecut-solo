@@ -75,6 +75,23 @@ Code review remains `solo-review`'s job. Name any missing code coverage when rev
 
 When testing the same flow, follow the shared walkthrough and report from `server/data/screen-walkthrough.md`.
 
+## Red flags
+
+- Hands the verifier the reviewer's findings to confirm instead of asking for a cold look (0.31.0).
+- Starts without the surface's known items, or drops one from the report (0.31.0).
+- Checks every finding inline itself when the review feeds a merge, a build or a fix decision (0.14.2).
+- Writes the report from memory instead of following Write the report (0.14.2).
+- Looks only inside an opened card or menu, not at the space between it and its closed neighbours (0.31.0).
+
+## Rationalizations
+
+| What the agent tells itself | What's true |
+| --- | --- |
+| "The verifier can double-check my list." | A verifier handed the findings missed a card-grid gap the user's screenshots had flagged weeks before. |
+| "Start fresh." | That same review skipped the method and lost an issue already reported. Every known item gets a status. |
+| "Verify and design were both loaded, so I checked as I went." | A consequential review needs the refuter or verifier challenge, or a labelled same-agent pass. |
+| "The open card looks right." | The missed gap sat between cards, outside any one of them. |
+
 ## Resolve design review problems
 
 - **There is no rendered page, preview or mockup to look at:** say why design was not reviewed instead of critiquing the diff, and name what would let it run.
@@ -83,4 +100,7 @@ When testing the same flow, follow the shared walkthrough and report from `serve
 
 ## Done when
 
-The report gives first impression, checked findings, strengths and priority fixes. It gives each known item's status, names coverage limits, the cold look and challenge method, and any open Critical finding affecting delivery.
+- [ ] The report gives first impression, checked findings, strengths and priority fixes.
+- [ ] It gives each known item's status.
+- [ ] It names coverage limits, the cold look and the challenge method.
+- [ ] It names any open Critical finding affecting delivery.

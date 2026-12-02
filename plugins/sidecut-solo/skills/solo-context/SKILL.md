@@ -58,6 +58,24 @@ Other skills read packs and standards through `server/data/project-guidance.md` 
 
 Resolve the helper through `server/data/helper-launcher.md` from the loaded plugin root.
 
+## Red flags
+
+- Leaves a "still open" or "planned" status in a plan or ROADMAP for work that already landed (0.36.0).
+- Leaves a count or "complete list" claim that no longer matches the repo (0.36.0).
+- Takes a clean `docs-check` as proof the docs match the repo and skips the claim-by-claim read (0.40.2).
+- Scaffolds standards and review docs at the repo root where the repo's checks limit top-level files (0.40.2).
+- Leaves another plugin's old skill name in instructions or the README after that plugin renamed it (0.47.1).
+
+## Rationalizations
+
+| What the agent tells itself | What's true |
+| --- | --- |
+| "The ROADMAP is current." | One ROADMAP item had landed days earlier while the plan still treated it as open. Search the code and merged PRs. |
+| "The doc already says it." | A README said three hooks when four events were wired. Compare each list with its source. |
+| "docs-check passed." | It once skipped every path whose first folder was gone, and it never reads status claims, lists or copied facts. |
+| "That's the default path." | In a repo whose checks limit top-level files, such as a plugin repo, `docs/` is the place that passes. |
+| "The rename happened in the other repo." | Solo 0.47.0 still named Agentskills' retired usage skill until 0.47.1 fixed it. |
+
 ## Resolve context problems
 
 - **Too little evidence for a rule:** report the gap instead of filling a template with generic rules.
@@ -67,4 +85,7 @@ Resolve the helper through `server/data/helper-launcher.md` from the loaded plug
 
 ## Done when
 
-The requested packs, standards or review docs exist or are refreshed, every new pointer resolves, a matching task finds them and an unrelated one skips them. For a preview, the user has the intended files and their evidence, and nothing was written.
+- [ ] The requested packs, standards or review docs exist or are refreshed.
+- [ ] Every new pointer resolves.
+- [ ] A matching task finds them and an unrelated one skips them.
+- [ ] For a preview, the user has the intended files and their evidence, and nothing was written.

@@ -113,6 +113,18 @@ Ask only for unresolved scope, design or permission decisions. Follow `server/da
 
 Delegate independent pieces only when authorized. Give each worker separate ownership and the accepted plan.
 
+## Red flags
+
+- Pushes with a bare `git push` instead of `solo push` (0.5.0).
+- Runs a merge straight from build without loading `solo-ship` first (0.14.2).
+
+## Rationalizations
+
+| What the agent tells itself | What's true |
+| --- | --- |
+| "A plain push is the same." | In a worktree whose branch name differs from the remote's, Git refused a bare push, the refusal was lost in hook output, and the PR merged without its review fixes. |
+| "I'll just run the merge." | The merge gates live in `solo-ship`. Skipping it turned one merge into a string of refusals that a single read would have covered. |
+
 ## Resolve build problems
 
 - **A check fails mid-build:** stop adding features. Preserve the output, find the cause and rerun after fixing it. Never weaken assertions or skip checks.
@@ -122,8 +134,8 @@ Delegate independent pieces only when authorized. Give each worker separate owne
 
 ## Done when
 
-The requested behavior works, required checks have honest results and unrelated work remains intact.
-
-Report what changed, checks passed or failed, checks unavailable and why, decisions, skipped work and remaining actions.
-
-Include the branch, commit and PR when they exist. Claim committed, pushed or merged only after verification.
+- [ ] The requested behavior works.
+- [ ] Required checks have honest results.
+- [ ] Unrelated work remains intact.
+- [ ] The report gives what changed, checks passed or failed, checks unavailable and why, decisions, skipped work and remaining actions.
+- [ ] It includes the branch, commit and PR when they exist, and claims committed, pushed or merged only after verification.

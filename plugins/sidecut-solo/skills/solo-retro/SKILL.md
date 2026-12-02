@@ -38,6 +38,22 @@ Do not mine unrelated conversations, file tickets or create a backlog without au
 
 Reuse permission already given for this task. Report changes outside that scope as recommendations until authorized.
 
+## Red flags
+
+- Fixes two named problems in one run and one PR (0.12.3).
+- Adds a guard that asks for approval where the user approves every time (0.15.0).
+- Forbids outright something agents keep doing, instead of writing a rule they can follow (0.15.0).
+- Patches a heuristic again after each review finds a new gap, instead of redesigning around recorded state (0.42.0).
+
+## Rationalizations
+
+| What the agent tells itself | What's true |
+| --- | --- |
+| "The user asked for both." | The proven fix waited on the unproven one. Each problem needs its own cause, proof and PR. |
+| "An extra prompt is safer." | The merge guard's ask stopped work even in Bypass mode and was approved 58 of 58 times, adding nothing where GitHub already required the checks. |
+| "Forbid it outright." | Agents kept running the forbidden merge command. The rule that held allowed it at the reviewed head with `--match-head-commit`. |
+| "One more case and it's closed." | Reviews of #22, #24 and #28 each found another shell form, and the fixes never converged. |
+
 ## Resolve prevention problems
 
 - **Only one instance turns up:** report it as a single incident and hand it to `solo-debug` instead of adding guidance.
@@ -46,4 +62,6 @@ Reuse permission already given for this task. Report changes outside that scope 
 
 ## Done when
 
-The report names the repeated behavior, cause, concrete change and rerun evidence. It distinguishes suggested changes from changes actually made.
+- [ ] The report names the repeated behavior and its cause.
+- [ ] It names the concrete change and the rerun evidence.
+- [ ] It keeps suggested changes apart from changes actually made.

@@ -84,6 +84,19 @@ A plan-only request changes no code or configuration. Edit a saved plan only wit
 
 Do not reopen a settled choice without evidence that it cannot work. Do not overwrite another task's unfinished plan.
 
+## Red flags
+
+- Asks where a plan goes when the repo has no plans folder, instead of using `docs/plans/` (0.5.0).
+- Leaves a plan saved before its repo existed outside that repo once the repo exists (0.2.1).
+- Leaves an open question with no recommended answer or no step it blocks (0.9.0).
+
+## Rationalizations
+
+| What the agent tells itself | What's true |
+| --- | --- |
+| "There's no plans folder." | Use `docs/plans/` and say so. A plan saved before its repo existed moves in once it does. |
+| "Build can decide." | Build then decided quietly. Attach each open question, with a recommendation, to the step it blocks. |
+
 ## Resolve planning problems
 
 - **Several plausible plans match "continue the plan":** ask which one, naming each with its location and last change.
@@ -93,4 +106,7 @@ Do not reopen a settled choice without evidence that it cannot work. Do not over
 
 ## Done when
 
-Every requirement has a step and every step has a check. The plan names its riskiest unknown, remaining decisions and saved location when applicable.
+- [ ] Every requirement has a step.
+- [ ] Every step has a check.
+- [ ] The plan names its riskiest unknown and remaining decisions.
+- [ ] It names its saved location when it has one.

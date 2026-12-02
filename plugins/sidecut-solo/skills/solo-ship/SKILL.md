@@ -85,6 +85,20 @@ A worktree Claude Code created for this session, under `.claude/worktrees/`, bel
 
 If `ExitWorktree` is unavailable or refuses, or git refuses for any reason, keep the worktree and name it in the final report as left for the user to remove. Do the same in hosts with no way to leave the session's worktree, such as Claude Desktop, Codex and Gemini/Antigravity.
 
+## Red flags
+
+- Calls a check green when it is queued, missing, cancelled or green only on an older head (0.14.1).
+- Merges a fix pushed after the review without reviewing the fix (0.41.0).
+- Ends the turn after handing the PR to automerge, with post-merge steps still undone (0.41.3).
+
+## Rationalizations
+
+| What the agent tells itself | What's true |
+| --- | --- |
+| "The checks watch came back green." | It reported an older head while the fixes never reached the PR. |
+| "It's a small fix and the review was clean." | `solo merge` refuses commits made after the reviewed head. A small fix once broke what the review had passed. |
+| "The CI watcher will tell me when it merges." | The desktop app's watcher speaks up only on failures. Wait with `solo wait-merge`. |
+
 ## Resolve delivery problems
 
 - **Remote access fails:** as step 3 says, the remote state stays unverified until a fetch succeeds.
@@ -129,11 +143,9 @@ Before `checkpoint finish`, confirm the reviewed head is still current, the work
 
 ## Done when
 
-The provider confirms each requested delivery output, or the reviewable result has a specific remaining permission or blocker.
-
-Report changes, checks, decisions, skipped work and the next action. State the verified merge commit when merged.
-
-Describe local checks as local checks. A merge alone proves neither a release nor deployment.
+- [ ] The provider confirms each requested delivery output, or the reviewable result has a specific remaining permission or blocker.
+- [ ] The report gives changes, checks, decisions, skipped work and the next action, and the verified merge commit when merged.
+- [ ] Local checks are described as local checks, and a merge alone is never reported as a release or deployment.
 
 ## References
 

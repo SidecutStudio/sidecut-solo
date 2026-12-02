@@ -113,6 +113,20 @@ Visible changes require rendered design review, including copy, layout, assets, 
 
 Count open Critical design findings as blockers. Give code workers the code half; assess design against the rendered result.
 
+## Red flags
+
+- Starts a standard reviewer without `review_model` and `review_effort`, so it runs on the parent's model (0.34.0).
+- Sends the fixes for minor findings on a deep-reviewed change back for another full deep round (0.41.1).
+- Reviews a standard change alone and only recommends the reviewer agent (0.21.0).
+
+## Rationalizations
+
+| What the agent tells itself | What's true |
+| --- | --- |
+| "Use the strongest model for the review." | Standard reviews left on the parent model ran at 63k to 130k tokens each. |
+| "Any fix means re-reviewing the whole change." | One change took six full deep rounds, the last only for minor edge cases. Minors get a fix-diff review, and deep rounds stop at three. |
+| "I read it carefully myself." | A standard change gets one independent reviewer reading the diff cold. |
+
 ## Resolve review problems
 
 - **No reviewer agent can run:** make another careful pass yourself and label it same-agent in the report and the record.
@@ -122,13 +136,11 @@ Count open Critical design findings as blockers. Give code workers the code half
 
 ## Done when
 
-State ready, needs fixes or blocked, followed by the evidence and scope covered.
-
-List findings from most serious to least serious, checks and results, uncovered areas and design coverage.
-
-Blocker and major findings block delivery. Minor findings remain recommendations unless repository policy or the user makes them blocking.
-
-For an authorized follow-through, ask only if a fix depends on a material owner decision or missing permission. Follow `server/data/user-input.md` from the loaded plugin root. A review alone finishes with findings or a verdict. No findings means none found in the reviewed scope, and creates no delivery permission.
+- [ ] The report states ready, needs fixes or blocked, followed by the evidence and scope covered.
+- [ ] Findings run from most serious to least, with checks and results, uncovered areas and design coverage.
+- [ ] Blocker and major findings block delivery. Minor findings remain recommendations unless repository policy or the user makes them blocking.
+- [ ] For an authorized follow-through, it asks only if a fix depends on a material owner decision or missing permission, following `server/data/user-input.md` from the loaded plugin root.
+- [ ] A review alone finishes with findings or a verdict. No findings means none found in the reviewed scope, and creates no delivery permission.
 
 ## References
 

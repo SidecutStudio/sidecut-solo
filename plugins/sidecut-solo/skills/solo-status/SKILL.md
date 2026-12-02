@@ -41,6 +41,21 @@ Inspect the project's current work without changing it. Explain ownership, unfin
 
 Do not commit, checkout, stash, delete or change branches and worktrees. Preserve every potentially unique copy.
 
+## Red flags
+
+- Answers "clean up the merged branches" with a list and stops, instead of handing the cleanup to `solo-ship` (0.45.1).
+- Takes a request to delete branches itself instead of routing it to `solo-ship` (0.47.0).
+- Calls a branch unmerged without `solo merged`, missing a squash merge (0.45.1).
+- Reports a worktree as this session's own when Git says another worktree already uses it (0.13.1).
+
+## Rationalizations
+
+| What the agent tells itself | What's true |
+| --- | --- |
+| "Status isn't for cleanup." | `solo-ship` owns cleanup, and `solo merged` finds the squash-merged branches a plain list misses. |
+| "It's about branches, so it's status." | Status shows what could be lost. Deleting belongs to `solo-ship`. |
+| "The worktree is mine." | Two sessions once worked in one worktree within minutes. Report it, or work from a new branch. |
+
 ## Resolve inventory problems
 
 - **The provider can't be reached:** report provider state as unverified. An unavailable provider is never a confirmed absence of work.
@@ -49,4 +64,7 @@ Do not commit, checkout, stash, delete or change branches and worktrees. Preserv
 
 ## Done when
 
-The answer states what is unfinished, who is waiting and what could be lost. A short table explains each branch or worktree's ownership and cleanup evidence.
+- [ ] The answer states what is unfinished.
+- [ ] It says who is waiting.
+- [ ] It says what could be lost.
+- [ ] A short table explains each branch or worktree's ownership and cleanup evidence.

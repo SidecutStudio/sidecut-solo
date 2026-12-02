@@ -41,6 +41,18 @@ Obtain a bounded allowance before new paid runs, and reuse the user's existing a
 
 Use throwaway fixtures for repeated runs. Do not replay production writes, payments, DNS changes or releases to create a pair.
 
+## Red flags
+
+- Reads `claude-proactive` in a usage log as an automatic pick, when the desktop app logs typed slash commands that way (0.11.0).
+- Writes `run.json` from memory and checks it with a different validator instead of `solo qa-check` (0.31.1).
+
+## Rationalizations
+
+| What the agent tells itself | What's true |
+| --- | --- |
+| "The log says it was picked automatically." | The transcript decides how a skill started. A usage log is supporting evidence. |
+| "qa-check can't run here." | It runs on Node.js without Bun. A record checked another way named a finding's `kind` as `type`. |
+
 ## Resolve comparison problems
 
 - **The plugin shows up in the without-plugin session:** the pair doesn't hold. Record nothing as without-plugin and run a fresh session with the plugin absent.
@@ -50,4 +62,5 @@ Use throwaway fixtures for repeated runs. Do not replay production writes, payme
 
 ## Done when
 
-Validated records and retained logs show which skills ran, what helped and what was skipped. The report identifies sample counts, controls, costs and limits accurately.
+- [ ] Validated records and retained logs show which skills ran, what helped and what was skipped.
+- [ ] The report identifies sample counts, controls, costs and limits accurately.
