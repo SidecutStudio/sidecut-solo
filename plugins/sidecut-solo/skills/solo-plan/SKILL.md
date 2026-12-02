@@ -16,7 +16,7 @@ Make the next action clear without making the user manage a process. Keep plans 
 ## Steps
 
 1. Recover the goal, settled decisions, permissions and existing work from the conversation, repository and current settings. Check old notes against code and Git history.
-2. Read `.solo/config.toml` and `.solo/config.local.toml` when present (`solo-workflow.toml` before Solo 0.49.0). Use `get_settings` or the installed helper's `solo config` command when available.
+2. Read `.solo/config.toml` and `.solo/config.local.toml` when present, including `plans_dir`. Use `get_settings` or the installed helper's `solo config` command when available.
 3. Choose direct, brief or saved form as Choose the plan size below says. A small change needs a few sentences, not a document.
 4. Define done through observable behavior and important failure cases. Inspect files and interfaces before naming them in steps. When a change crosses a boundary or affects shared behavior, follow Map the affected context below. If the project has context packs or standards pointers, follow `references/project-guidance.md` from the loaded plugin root, and cite each rule that shapes a requirement, decision or risk as `(pack: <id>, <path>)` on that line of the plan. When the change adds or renames a domain concept, route, table or top-level folder, send it through `solo-model` first, and name the glossary terms the plan uses.
 5. Put the riskiest unknown first. Slice the work as below to deliver independently checkable outcomes rather than separate technical layers.
@@ -34,9 +34,16 @@ Use the lightest form that lets the implementer begin without guessing. A file i
 | --- | --- | --- | --- |
 | Direct | One pass with no unresolved decision or material risk | Change, location and check | A few sentences in chat |
 | Brief | Bounded work with at most one real decision | Ordered steps, files, checks and decision | Chat |
-| Saved | The user requests a file or work must survive interruption or handoff | Goal, decisions, checked steps, risks and open questions | Existing repository plan location |
+| Saved | The user requests a file or work must survive interruption or handoff | Goal, decisions, checked steps, risks and open questions | The plans folder below |
 
-Large changes involving authentication, money, migrations or public contracts usually need a saved plan. A small risky change can remain brief with its risk stated. Prefer the repository's existing plans location. Without one, use `docs/plans/` for a necessary saved plan and explain the location. Do not keep duplicate plans in task lists.
+Large changes involving authentication, money, migrations or public contracts usually need a saved plan. A small risky change can remain brief with its risk stated. Save a plan in the first of these that applies, and say where it went:
+
+1. The folder the user's request names.
+2. `plans_dir` from Solo settings. A relative path is read from the checkout. A folder outside the repo, such as one that holds plans spanning several repos, comes only from `.solo/config.local.toml` or `~/.config/solo/preferences.toml`.
+3. The repository's existing plans folder.
+4. `docs/plans/`.
+
+Do not keep duplicate plans in task lists.
 
 A saved plan defines the goal and observable completion checks; records settled choices, rejected alternatives and reasons; lists changes, locations, dependencies and checks for each step; names material risks and how the plan contains them; and lists only decisions requiring the user, with the step each blocks.
 
@@ -69,7 +76,7 @@ For example, a waitlist on the existing Postgres database: confirm the database 
 
 ## Resume a plan
 
-1. Locate the named plan, task record or repository plan folder.
+1. Locate the named plan, task record or plans folder (`plans_dir` when set).
 2. Confirm claimed progress using code, Git history and focused checks. A checked box is evidence to verify, not proof.
 3. Preserve the goal, settled decisions and constraints. Start from the current diff and active failure. Keep the relevant spec, affected paths and last useful check result. Drop superseded attempts and verbose logs.
 4. Explain steps that became unnecessary instead of silently dropping them. Give the next step and its check. Keep a sound plan rather than rewriting it.
@@ -87,14 +94,15 @@ Do not reopen a settled choice without evidence that it cannot work. Do not over
 ## Red flags
 
 - Asks where a plan goes when the repo has no plans folder, instead of using `docs/plans/` (0.5.0).
-- Leaves a plan saved before its repo existed outside that repo once the repo exists (0.2.1).
+- Leaves a plan saved before its repo existed outside that repo once the repo exists, when no `plans_dir` keeps it there (0.2.1).
+- Saves a plan in the repo when the user or `plans_dir` named another folder (0.50.0).
 - Leaves an open question with no recommended answer or no step it blocks (0.9.0).
 
 ## Rationalizations
 
 | What the agent tells itself | What's true |
 | --- | --- |
-| "There's no plans folder." | Use `docs/plans/` and say so. A plan saved before its repo existed moves in once it does. |
+| "There's no plans folder." | Use `plans_dir` when set, else `docs/plans/`, and say so. A plan saved before its repo existed moves in once it does, unless `plans_dir` keeps plans in a shared folder. |
 | "Build can decide." | Build then decided quietly. Attach each open question, with a recommendation, to the step it blocks. |
 
 ## Resolve planning problems

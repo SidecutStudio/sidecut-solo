@@ -71,6 +71,17 @@ describe('packs', () => {
     expect(frontmatter('# No frontmatter')).toBeUndefined();
   });
 
+  test('a repo still on solo-workflow.toml is an error, not an empty list', () => {
+    const { repo } = makeRepo();
+    write(repo, {
+      'solo-workflow.toml': '[[packs]]\nsource = "packs"\n',
+      'packs/house/README.md': '# House\n',
+    });
+    const { code, out } = packs(repo);
+    expect(code).toBe(1);
+    expect(out.errors.join(' ')).toContain('solo-workflow.toml: no longer read');
+  });
+
   test('with no [[packs]], docs/context-packs/ reads as before, old-layout rules included', () => {
     const { repo } = makeRepo();
     write(repo, {

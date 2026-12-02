@@ -1,8 +1,15 @@
 import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { collectChecks, gate, protectedChecks } from '../../src/helper/lib/delivery.ts';
-import { cleanReview, cli, evidence, fakeGh, makeRepo, type Rule } from './fixture.ts';
+import {
+  cleanReview,
+  cli,
+  evidence,
+  fakeGh,
+  makeRepo,
+  type Rule,
+  settingsPath,
+} from './fixture.ts';
 import { NO_STATUSES, PR, PROTECTION, provider, restPr, runs } from './gh-replies.ts';
 
 describe('checks', () => {
@@ -83,28 +90,24 @@ describe('checks', () => {
   });
 
   const matrix: [Record<string, string>, string[], string[]][] = [
-    [{ 'solo-workflow.toml': '["tests"]' }, ['smoke'], ['tests', 'smoke']],
+    [{ 'config.toml': '["tests"]' }, ['smoke'], ['tests', 'smoke']],
     [
-      { 'solo-workflow.toml': '["obsolete"]', 'solo-workflow.local.toml': '["tests"]' },
+      { 'config.toml': '["obsolete"]', 'config.local.toml': '["tests"]' },
       ['smoke'],
       ['tests', 'smoke'],
     ],
-    [{ 'solo-workflow.toml': '["tests"]' }, [], ['tests']],
+    [{ 'config.toml': '["tests"]' }, [], ['tests']],
     [{}, ['tests', 'smoke'], ['tests', 'smoke']],
-    [
-      { 'solo-workflow.toml': '["tests", "tests"]' },
-      ['tests', 'smoke', 'smoke'],
-      ['tests', 'smoke'],
-    ],
+    [{ 'config.toml': '["tests", "tests"]' }, ['tests', 'smoke', 'smoke'], ['tests', 'smoke']],
   ];
   for (const testsState of ['SUCCESS', 'FAILURE', 'MISSING']) {
     for (const [files, flags, expected] of matrix) {
       test(`extra checks add to repo requirements (${testsState}, ${JSON.stringify(files)} + ${flags})`, () => {
         const { repo } = makeRepo();
         for (const [name, list] of Object.entries(files))
-          writeFileSync(join(repo, name), `required_checks = ${list}\n`);
+          writeFileSync(settingsPath(repo, name), `required_checks = ${list}\n`);
         const saved = Object.fromEntries(
-          Object.keys(files).map((name) => [name, readFileSync(join(repo, name), 'utf8')]),
+          Object.keys(files).map((name) => [name, readFileSync(settingsPath(repo, name), 'utf8')]),
         );
         const reported: [string, string][] = [['smoke', 'success']];
         if (testsState !== 'MISSING') reported.push(['tests', testsState.toLowerCase()]);
@@ -128,7 +131,7 @@ describe('checks', () => {
         expect(shown.required_checks).toHaveLength(expected.length);
         expect(gate('abc', shown, true, cleanReview('abc')).allowed).toBe(testsState === 'SUCCESS');
         for (const [name, content] of Object.entries(saved))
-          expect(readFileSync(join(repo, name), 'utf8')).toBe(content);
+          expect(readFileSync(settingsPath(repo, name), 'utf8')).toBe(content);
       });
     }
   }

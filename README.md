@@ -101,7 +101,7 @@ lint = "npm run lint"
 
 Personal review, worktree and voice defaults can go in `~/.config/solo/preferences.toml`. Shared project settings take precedence. Put personal changes for one project in `.solo/config.local.toml`, which stays out of Git and takes precedence over both files.
 
-Before 0.49.0 the settings lived in `solo-workflow.toml` and `solo-workflow.local.toml` at the repo root. Solo still reads them until 0.50.0 and says a move is due; `solo config --migrate` (run by `solo-setup`) moves them into `.solo/`, keeping every value and comment, and `solo config --refresh` rebuilds a file on a newer template.
+Before 0.49.0 the settings lived in `solo-workflow.toml` and `solo-workflow.local.toml` at the repo root. Since 0.50.0 Solo no longer reads them: `solo config` says it found the old file and that settings now live in `.solo/config.toml`, and lists it under `problems`. `solo config --migrate` (run by `solo-setup`) moves them into `.solo/`, keeping every value and comment, and `solo config --refresh` rebuilds a file on a newer template.
 
 For writing, set `voice_guide` to a path or keep a `VOICE.md` at the repo root. You can start a guide from your own examples, adapt Solo's general guidance or use a guide you already have. To teach the agent your codebase, ask `solo-context` to scaffold context packs and review guidance from your history. To change Solo itself, fork this repo, edit the skills under `plugins/sidecut-solo/skills/`, and add your fork as the marketplace instead.
 

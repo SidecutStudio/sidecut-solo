@@ -1,5 +1,5 @@
 import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // Starts the bundled MCP server over stdio from an unrelated folder, as a host would, and calls it.
@@ -41,7 +41,8 @@ beforeAll(async () => {
   runCommand(['git', 'init', '-q', '-b', 'main', repo]);
   git('config', 'user.email', 'test@example.com');
   git('config', 'user.name', 'Test');
-  writeFileSync(join(repo, 'solo-workflow.toml'), 'base_branch = "main"\n');
+  mkdirSync(join(repo, '.solo'));
+  writeFileSync(join(repo, '.solo/config.toml'), 'base_branch = "main"\n');
   git('add', '.');
   git('commit', '-qm', 'start');
   runCommand(['git', 'init', '-q', '--bare', '-b', 'main', remote]);

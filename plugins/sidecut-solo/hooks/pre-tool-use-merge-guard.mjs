@@ -33,7 +33,7 @@ function soloRepo(dir) {
       stdio: ['ignore', 'pipe', 'ignore'],
       timeout: 1000,
     }).trim();
-    // .solo/ since 0.49.0; solo-workflow.toml is read until 0.50.0.
+    // An unmoved solo-workflow.toml (before 0.49.0) still marks a Solo repo, so the guard holds.
     return ['.solo/config.toml', 'solo-workflow.toml'].some((file) => existsSync(join(top, file)));
   } catch {
     return false;

@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.50.0] - 2026-12-02
+
+### Added
+
+- **`plans_dir`**, the folder `solo-plan` saves plans in. The order is: the folder the user's request names, then `plans_dir`, then the repo's plans folder, then `docs/plans/`. A relative path is read from the checkout. A folder outside the repo, such as one folder for plans that span several repos, goes in `.solo/config.local.toml` or `~/.config/solo/preferences.toml`; the team's `.solo/config.toml` refuses it. The team's file also refuses `..` past the repo root and Windows drive or UNC paths. An empty `plans_dir = ""` counts as unset. `solo config` reads it, the settings template lists it, and `references/settings.md` explains it.
+
+### Changed
+
+- The shipped-tree check in hands-off runs and `solo-ship` reports every file outside the house style's Plugin layout. A file outside it passes only when the CHANGELOG names that exact path as kept. Any other one blocks delivery until it is removed or named, so no transition file ships by default.
+
+### Removed
+
+- **Solo no longer reads `solo-workflow.toml` or `solo-workflow.local.toml`**, as 0.49.0 announced. Every Sidecut repo is on `.solo/`. In a repo that still has the old file and no `.solo/config.toml`, `solo config` says it found the old file and that settings now live in `.solo/config.toml`: it reports `move_needed`, lists the file in `stale_files` and under `problems`, and its hint offers `solo-setup`, which moves it with `solo config --migrate`. Until then the commands that enforce settings refuse, `solo brief` included, so a `merge = "never"` in the old file is never silently dropped. `solo packs` counts the unmoved file as an error and exits 1 rather than reporting no packs. `legacy_settings` is gone. The merge and turn guards still treat an unmoved `solo-workflow.toml` as a Solo repo, and `solo retired-names` still leaves the old names alone until the move.
+
 ## [0.49.1] - 2026-12-02
 
 ### Removed
