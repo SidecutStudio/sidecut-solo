@@ -40,7 +40,7 @@ Use a disposable clone for instrumentation, bisecting or changes needed only for
 
 Run existing tests, linters and builds when they write only ignored build output.
 
-Do not install tools, edit source, change Git state or write elsewhere during diagnosis alone.
+Do not install tools, edit source, change Git state or write elsewhere during diagnosis alone; `solo packs` filling Solo's pack cache is allowed.
 
 Ask before effects not already permitted, including database writes, paid calls, pushes or messages. Follow `references/user-input.md` from the loaded plugin root when missing reproduction details or authorization block a useful check.
 

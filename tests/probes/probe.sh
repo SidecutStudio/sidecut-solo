@@ -15,6 +15,8 @@
 here=$(cd "$(dirname "$0")" && pwd)
 plugin=${SOLO_PLUGIN:-$here/../../plugins/sidecut-solo}
 solo="$plugin/scripts/solo.mjs"
+# Plugins before 0.49.0 keep the helper in server/data/helper/.
+[ -f "$solo" ] || solo="$plugin/server/data/helper/solo.mjs"
 probe=$1
 kind=${probe%%::*}
 rest=${probe#*::}

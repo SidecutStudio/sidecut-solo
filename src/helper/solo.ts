@@ -86,7 +86,12 @@ const COMMANDS: Record<string, Spec> = {
     help: 'Resolve the declared packs (or docs/context-packs/), fetch git sources at their ref, list each rule with its applies_when; --files or --diff list the rules a change touches. Exits 1 on a bad entry',
     options: {
       files: { kind: 'list', about: 'a changed path to match the rules against (repeat it)' },
-      diff: { kind: 'string', about: 'match what differs from this base, committed or not' },
+      diff: {
+        kind: 'string',
+        about:
+          'match what differs from this base, committed or not; base..head reads the settings and packs at base and matches base against head',
+      },
+      offline: { kind: 'flag', about: 'read git sources from the cache only; fetch nothing' },
     },
   },
   inventory: { help: 'Branch, head, uncommitted files, worktrees and branches; no fetch' },
@@ -590,7 +595,7 @@ async function main(argv: string[]): Promise<number> {
           action,
           ...(from ? { from } : {}),
         })),
-        dropped: plan.dropped,
+        unread: plan.unread,
         notes: plan.notes,
         diff,
         ...(written || !plan.changes.length
@@ -605,6 +610,7 @@ async function main(argv: string[]): Promise<number> {
         repo,
         args.files as string[] | undefined,
         args.diff as string | undefined,
+        Boolean(args.offline),
       );
       break;
     case 'inventory':

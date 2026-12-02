@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { frontmatter, packsCommand } from '../../src/helper/lib/packs.ts';
@@ -225,5 +225,81 @@ describe('packs', () => {
     });
     expect(packs(repo).code).toBe(0);
     expect(existsSync(marker)).toBe(false);
+  });
+  test('a personal or local pack adds to docs/context-packs/ and never switches it off', () => {
+    const { repo } = makeRepo();
+    const home = process.env.HOME as string;
+    write(home, {
+      '.config/solo/preferences.toml': '[[packs]]\nsource = "~/my-rules"\n',
+      'my-rules/mine.md': RULE('Mine', ['always']),
+    });
+    write(repo, { 'docs/context-packs/api/owner.md': RULE('Owner check', ['adding a route']) });
+    const { out } = packs(repo);
+    expect(out.packs.map((p: { id: string }) => p.id).sort()).toEqual(['api', 'my-rules']);
+  });
+
+  test("a ~/ source in the team's settings is an error naming the entry", () => {
+    const { repo } = makeRepo();
+    write(repo, { '.solo/config.toml': '[[packs]]\nsource = "~/rules"\n' });
+    const { code, out } = packs(repo);
+    expect(code).toBe(1);
+    expect(out.errors).toEqual([
+      expect.stringContaining(
+        '.solo/config.toml: packs[0] a ~/ source belongs in a local or personal file',
+      ),
+    ]);
+  });
+
+  test('a folder that leads outside the repo through a symlink is refused', () => {
+    const { repo, tmp } = makeRepo();
+    write(tmp, { 'outside/rules/x.md': RULE('Outside', ['always']) });
+    mkdirSync(join(repo, 'links'), { recursive: true });
+    symlinkSync(join(tmp, 'outside'), join(repo, 'links', 'escape'));
+    write(repo, { '.solo/config.toml': '[[packs]]\nsource = "links/escape/rules"\n' });
+    const { out } = packs(repo);
+    expect(out.packs).toEqual([]);
+    expect(out.errors).toEqual([
+      expect.stringContaining('leads outside the repo through a symlink'),
+    ]);
+  });
+
+  test('a README table gives "Applies when" from its own column', () => {
+    const { repo } = makeRepo();
+    write(repo, {
+      'docs/context-packs/api/README.md':
+        '# API\n\n| Rule | Applies when | Owner |\n| --- | --- | --- |\n| [Owner](owner-check.md) | A new route | team |\n',
+      'docs/context-packs/api/owner-check.md': '# Owner check\n\nBody.\n',
+    });
+    const { out } = packs(repo);
+    expect(out.packs[0].rules[0].applies_when).toEqual(['A new route']);
+  });
+
+  test('base..head reads the packs at base, and --offline fetches nothing', () => {
+    const { repo, tmp } = makeRepo();
+    write(repo, {
+      '.solo/config.toml': '[[packs]]\nsource = "docs/context-packs"\n',
+      'docs/context-packs/api/owner.md': RULE('Owner check', ['adding a route'], ['routes']),
+    });
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'Packs');
+    const base = git(repo, 'rev-parse', 'HEAD');
+    // The change edits its own rule and adds a route; the review judges it by the rule at base.
+    write(repo, {
+      'docs/context-packs/api/owner.md': RULE('Weakened', ['never']),
+      'src/routes/snooze.js': 'export const route = "/snooze";\n',
+    });
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'Change');
+    const shown = packsCommand(repo, undefined, `${base}..HEAD`);
+    expect(shown.packs[0]?.rules.map((r) => r.title)).toEqual(['Owner check']);
+    expect(shown.matches?.map((m) => m.title)).toEqual(['Owner check']);
+    expect(shown.files).toContain('src/routes/snooze.js');
+    const bare = houseRepo(tmp);
+    write(repo, {
+      '.solo/config.local.toml': `[[packs]]\nsource = "${bare}"\nref = "v1.0.0"\npath = "packs"\n`,
+    });
+    const offline = packs(repo, '--offline');
+    expect(offline.out.warnings).toEqual([expect.stringContaining('--offline fetches nothing')]);
+    expect(existsSync(join(repo, '.git', 'solo-packs'))).toBe(false);
   });
 });

@@ -1,13 +1,13 @@
 // Writes .solo/config.toml from the plugin's commented template: a first write (--init), a move from
 // the old solo-workflow.toml (--migrate) and a rebuild on a newer template (--refresh). Each keeps
-// every value and every comment written beside a key, proves it before writing, and only reports
-// what it would change unless asked to write.
+// every value, every comment and every key Solo doesn't read, proves it before writing, and only
+// reports what it would change unless asked to write.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { parse } from 'smol-toml';
+import { parse, stringify } from 'smol-toml';
 import { gitRun, WorkflowError } from './git.ts';
 import { pluginRoot } from './paths.ts';
 
@@ -19,6 +19,10 @@ const LOCAL_IGNORE = '.solo/*.local.toml';
 export const TEMPLATE_VERSION = 1;
 const TABLES = ['checks', 'integrations'];
 const VERSION_LINE = /^#\s*solo-template-version:\s*(\d+)\s*$/;
+/** Commented lines of earlier template versions, which a rebuild may replace. None before 1. */
+const PREVIOUS_TEMPLATE_LINES: string[] = [];
+const UNREAD_NOTE =
+  "# Solo doesn't read the keys below; they are kept as written. Fix their names or remove them.";
 const AGENTS_START = '<!-- solo-workflow:start -->';
 const AGENTS_END = '<!-- solo-workflow:end -->';
 
@@ -51,6 +55,8 @@ type Parts = {
   header: string[];
   keys: Map<string, Entry>;
   tables: Map<string, Entry>;
+  /** A person's own commented key lines (`key` or `table.key`), written in place of the template's. */
+  commented: Map<string, string[]>;
   tail: string[];
 };
 
@@ -74,33 +80,58 @@ function depthChange(line: string): number {
   return depth;
 }
 
-/** A template-shaped comment line, which a rebuild writes afresh rather than keeping. */
-function templateShaped(line: string, current: Set<string>, keys: Set<string>): boolean {
-  const text = line.trim();
-  if (current.has(text) || VERSION_LINE.test(text) || /^# --- .+ ---$/.test(text)) return true;
-  const key = /^#\s*([a-z_]+)\s*=/.exec(text)?.[1];
-  if (key && keys.has(key)) return true;
-  return new RegExp(`^#\\s*\\[(?:${TABLES.join('|')})\\]$`).test(text);
+/** The template's commented lines, and the keys it shows commented (`key` or `table.key`). */
+function templateKeys(): { lines: Set<string>; keys: Set<string> } {
+  const lines = new Set<string>(PREVIOUS_TEMPLATE_LINES);
+  const keys = new Set<string>();
+  let scope: string | undefined;
+  for (const raw of template().split('\n')) {
+    const line = raw.trim();
+    if (!line) scope = undefined;
+    if (!line.startsWith('#')) continue;
+    lines.add(line);
+    const table = /^#\s*\[(\[?)([a-z_]+)\]?\]$/.exec(line);
+    if (table) scope = table[1] ? 'packs' : table[2];
+    const key = /^#\s*([a-z_]+)\s*=/.exec(line)?.[1];
+    if (key && scope !== 'packs') keys.add(scope ? `${scope}.${key}` : key);
+  }
+  return { lines, keys };
+}
+
+/** Where a line's own comment starts (a `#` outside strings), or -1. */
+function commentAt(line: string): number {
+  let quote: string | undefined;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i] as string;
+    if (quote) {
+      if (c === '\\' && quote === '"') i++;
+      else if (c === quote) quote = undefined;
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === '#') return i;
+  }
+  return -1;
 }
 
 /**
  * Splits a settings file into the comments above each key or table, its own lines (kept as
  * written, inline comments included), the file's leading notes and its trailing ones. A file built
- * on a template loses the template's own commented lines, which the rebuild writes again.
+ * on a template loses only lines that are exactly the template's own text, which the rebuild writes
+ * again; a commented key line the person wrote is kept and written in place of the template's.
  */
-function split(text: string, keys: Set<string>): Parts {
+function split(text: string): Parts {
   const lines = text.replace(/\n+$/, '').split('\n');
   const fromTemplate = versionOf(text) !== undefined;
-  const current = new Set(
-    template()
-      .split('\n')
-      .map((line) => line.trim())
-      .filter((line) => line.startsWith('#')),
-  );
-  const parts: Parts = { header: [], keys: new Map(), tables: new Map(), tail: [] };
+  const shown = templateKeys();
+  const parts: Parts = {
+    header: [],
+    keys: new Map(),
+    tables: new Map(),
+    commented: new Map(),
+    tail: [],
+  };
   let groups: string[][] = [[]];
   let table: Entry | undefined;
-  let inCommentedTable = false;
+  let commentedTable: string | undefined;
   const take = (): string[] => {
     const kept = groups.filter((group) => group.length);
     groups = [[]];
@@ -113,16 +144,25 @@ function split(text: string, keys: Set<string>): Parts {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] as string;
     if (isBlank(line)) {
-      inCommentedTable = false;
+      commentedTable = undefined;
       if (table) table.lines.push(line);
       else if ((groups.at(-1) as string[]).length) groups.push([]);
       continue;
     }
     if (isComment(line)) {
       if (fromTemplate) {
-        if (/^#\s*\[[a-z_]+\]\s*$/.test(line.trim())) inCommentedTable = true;
-        if (templateShaped(line, current, keys)) continue;
-        if (inCommentedTable && /^#\s*[a-z_]+\s*=/.test(line.trim())) continue;
+        const trimmed = line.trim();
+        const opened = /^#\s*\[(\[?)([a-z_]+)\]?\]\s*$/.exec(trimmed);
+        if (opened) commentedTable = opened[1] ? 'packs' : opened[2];
+        if (shown.lines.has(trimmed) || VERSION_LINE.test(trimmed)) continue;
+        const key = /^#\s*([a-z_]+)\s*=/.exec(trimmed)?.[1];
+        // Inside a table a commented line is the table's own, unless a commented header opened.
+        const scoped =
+          key && (commentedTable ? `${commentedTable}.${key}` : table ? undefined : key);
+        if (scoped && shown.keys.has(scoped)) {
+          parts.commented.set(scoped, [...(parts.commented.get(scoped) ?? []), line]);
+          continue;
+        }
       }
       if (table) table.lines.push(line);
       else (groups.at(-1) as string[]).push(line);
@@ -199,11 +239,29 @@ function carryComments(table: Entry): string[] {
 
 const comments = (lines: string[]) => lines.filter(isComment).map((line) => line.trim());
 
-type Rebuilt = { text: string; dropped: string[] };
+type Rebuilt = { text: string; unread: string[] };
+
+/** A known table or [[packs]] given inline (`checks = { ... }`) becomes its block form. */
+function blockForm(parts: Parts, data: Record<string, unknown>) {
+  for (const key of [...TABLES, 'packs']) {
+    const entry = parts.keys.get(key);
+    if (!entry) continue;
+    const notes = entry.lines.flatMap((line) => {
+      if (isComment(line)) return [line.trim()];
+      const at = commentAt(line);
+      return at < 0 ? [] : [line.slice(at).trim()];
+    });
+    const lines = stringify({ [key]: data[key] })
+      .trimEnd()
+      .split('\n');
+    parts.keys.delete(key);
+    parts.tables.set(key, { key, above: [...entry.above, ...notes], lines });
+  }
+}
 
 /**
  * The template with each key and table the source sets written in place of its commented line,
- * the comments above it kept, and keys the template no longer has dropped and reported.
+ * the comments above it kept, and keys Solo doesn't read kept as written and reported.
  */
 function rebuild(source: string, known: Set<string>): Rebuilt {
   let data: Record<string, unknown>;
@@ -218,13 +276,17 @@ function rebuild(source: string, known: Set<string>): Rebuilt {
       `the settings were written on template version ${version}, newer than this Solo's ${TEMPLATE_VERSION}; update Solo first`,
     );
   }
-  const parts = split(source, known);
+  const parts = split(source);
+  blockForm(parts, data);
   const rename = (lines: string[]) =>
     lines.map((line) => (isComment(line) ? renameInComment(line) : line));
   const out: string[] = [];
   const lines = template().replace(/\n+$/, '').split('\n');
   const used = new Set<string>();
+  const usedCommented = new Set<string>();
   let introDone = false;
+  let introAt = 0;
+  let scope: string | undefined;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] as string;
     if (!introDone && isBlank(line)) {
@@ -232,10 +294,16 @@ function rebuild(source: string, known: Set<string>): Rebuilt {
       if (parts.header.length)
         out.push('', ...rename(parts.header).filter((l, n, all) => n < all.length - 1 || l));
       out.push(line);
+      introAt = out.length;
       continue;
     }
+    if (isBlank(line)) scope = undefined;
     const key = /^#\s*([a-z_]+)\s*=/.exec(line)?.[1];
     const tableName = /^#\s*\[([a-z_]+)\]$/.exec(line)?.[1];
+    if (tableName) scope = tableName;
+    if (/^#\s*\[\[packs\]\]$/.test(line.trim())) scope = 'packs';
+    const scoped = key && scope !== 'packs' ? (scope ? `${scope}.${key}` : key) : undefined;
+    const mine = scoped ? parts.commented.get(scoped) : undefined;
     if (/^#\s*\[\[packs\]\]$/.test(line.trim()) && parts.tables.has('packs')) {
       const entry = parts.tables.get('packs') as Entry;
       out.push(...rename(entry.above), ...entry.lines);
@@ -249,10 +317,17 @@ function rebuild(source: string, known: Set<string>): Rebuilt {
         i++;
       continue;
     }
-    if (key && known.has(key) && parts.keys.has(key)) {
+    if (!scope && key && known.has(key) && parts.keys.has(key)) {
       const entry = parts.keys.get(key) as Entry;
-      out.push(...rename(entry.above), ...entry.lines);
+      out.push(...rename(entry.above), ...entry.lines, ...rename(mine ?? []));
       used.add(key);
+      if (mine) usedCommented.add(scoped as string);
+      continue;
+    }
+    if (mine) {
+      // The person's own commented line takes the template's place.
+      out.push(...rename(mine));
+      usedCommented.add(scoped as string);
       continue;
     }
     if (tableName && parts.tables.has(tableName)) {
@@ -265,13 +340,32 @@ function rebuild(source: string, known: Set<string>): Rebuilt {
     }
     out.push(line);
   }
-  const dropped = [...parts.keys.keys(), ...parts.tables.keys()].filter((key) => !used.has(key));
-  if (parts.tail.length) out.push('', ...rename(parts.tail));
+  // Keys Solo doesn't read stay, as written: top-level ones before any table, tables at the end.
+  const unreadKeys = [...parts.keys.keys()].filter((key) => !used.has(key));
+  const unreadTables = [...parts.tables.keys()].filter((key) => !used.has(key));
+  if (unreadKeys.length)
+    out.splice(
+      introAt,
+      0,
+      UNREAD_NOTE,
+      ...unreadKeys.flatMap((key) => {
+        const entry = parts.keys.get(key) as Entry;
+        return [...rename(entry.above), ...entry.lines];
+      }),
+      '',
+    );
+  for (const key of unreadTables) {
+    const entry = parts.tables.get(key) as Entry;
+    out.push('', UNREAD_NOTE, ...rename(entry.above), ...entry.lines);
+  }
+  const leftover = [...parts.commented]
+    .filter(([key]) => !usedCommented.has(key))
+    .flatMap(([, own]) => own);
+  if (parts.tail.length || leftover.length) out.push('', ...rename([...leftover, ...parts.tail]));
+  const unread = [...unreadKeys, ...unreadTables];
   const text = `${out.join('\n').replace(/\n{3,}/g, '\n\n')}\n`;
   // Prove nothing was lost before anyone writes it.
-  const expected = Object.fromEntries(
-    Object.entries(data).filter(([key]) => !dropped.includes(key)),
-  );
+  const expected = data;
   let got: unknown;
   try {
     got = parse(text);
@@ -281,12 +375,6 @@ function rebuild(source: string, known: Set<string>): Rebuilt {
   if (!isDeepStrictEqual(JSON.parse(JSON.stringify(got)), JSON.parse(JSON.stringify(expected)))) {
     throw new WorkflowError('the rebuilt settings would change a value; nothing was written');
   }
-  const droppedComments = new Set(
-    dropped.flatMap((key) => {
-      const entry = parts.keys.get(key) ?? parts.tables.get(key);
-      return entry ? comments(rename([...entry.above, ...entry.lines])) : [];
-    }),
-  );
   const have = new Set(comments(text.split('\n')));
   const sourceComments = comments(
     rename([
@@ -295,16 +383,17 @@ function rebuild(source: string, known: Set<string>): Rebuilt {
         ...e.above,
         ...e.lines,
       ]),
+      ...[...parts.commented.values()].flat(),
       ...parts.tail,
     ]),
   );
-  const lost = sourceComments.filter((c) => !have.has(c) && !droppedComments.has(c));
+  const lost = sourceComments.filter((c) => !have.has(c));
   if (lost.length) {
     throw new WorkflowError(
       `the rebuilt settings would lose a comment: ${lost[0]}; nothing was written`,
     );
   }
-  return { text, dropped };
+  return { text, unread };
 }
 
 /** The template with the given answers uncommented in place: `key=<TOML value>` or `table.key=<value>`. */
@@ -321,6 +410,10 @@ function initial(answers: string[], known: Set<string>): Rebuilt {
     } catch {
       throw new WorkflowError(`--set ${answer}: the value isn't TOML (quote strings: key="value")`);
     }
+    if (key === 'packs')
+      throw new WorkflowError(
+        '--set takes no packs: declare each one as a [[packs]] entry in .solo/config.toml after setup',
+      );
     if (sub) {
       if (!TABLES.includes(key)) throw new WorkflowError(`--set ${answer}: [${key}] isn't a table`);
       tables.set(key, [...(tables.get(key) ?? []), line]);
@@ -401,7 +494,7 @@ function withAgentsBlock(root: string): Change | undefined {
   return { path: 'AGENTS.md', action: 'edit', text: text.slice(0, start) + next + text.slice(end) };
 }
 
-export type Plan = { changes: Change[]; dropped: string[]; notes: string[] };
+export type Plan = { changes: Change[]; unread: string[]; notes: string[] };
 
 /** What --migrate would do: move the old files into .solo/ and rebuild the shared one on the template. */
 export function planMigrate(root: string, known: Set<string>): Plan {
@@ -410,12 +503,20 @@ export function planMigrate(root: string, known: Set<string>): Plan {
       `${SETTINGS_FILE} already exists; use --refresh, and remove the old files by hand`,
     );
   }
+  if (
+    existsSync(join(root, LOCAL_SETTINGS_FILE)) &&
+    existsSync(join(root, OLD_LOCAL_SETTINGS_FILE))
+  ) {
+    throw new WorkflowError(
+      `${LOCAL_SETTINGS_FILE} already exists beside ${OLD_LOCAL_SETTINGS_FILE}; merge them by hand first`,
+    );
+  }
   const notes: string[] = [];
   const changes: Change[] = [];
-  let dropped: string[] = [];
+  let unread: string[] = [];
   if (existsSync(join(root, OLD_SETTINGS_FILE))) {
     const rebuilt = rebuild(readFileSync(join(root, OLD_SETTINGS_FILE), 'utf8'), known);
-    dropped = rebuilt.dropped;
+    unread = rebuilt.unread;
     changes.push({
       path: SETTINGS_FILE,
       action: 'move',
@@ -439,8 +540,9 @@ export function planMigrate(root: string, known: Set<string>): Plan {
   if (!changes.length)
     throw new WorkflowError(`no ${OLD_SETTINGS_FILE} or ${OLD_LOCAL_SETTINGS_FILE} to move`);
   for (const change of [withIgnore(root), withAgentsBlock(root)]) if (change) changes.push(change);
-  if (dropped.length) notes.push(`dropped keys this Solo no longer reads: ${dropped.join(', ')}`);
-  return { changes, dropped, notes };
+  if (unread.length)
+    notes.push(`keys this Solo doesn't read, kept as written: ${unread.join(', ')}`);
+  return { changes, unread, notes };
 }
 
 /** What --refresh would do: rebuild .solo/config.toml on the current template. */
@@ -454,12 +556,12 @@ export function planRefresh(root: string, known: Set<string>): Plan {
     rebuilt.text === text ? [] : [{ path: SETTINGS_FILE, action: 'edit', text: rebuilt.text }];
   const ignore = withIgnore(root);
   if (ignore) changes.push(ignore);
-  const notes = rebuilt.dropped.length
-    ? [`dropped keys this Solo no longer reads: ${rebuilt.dropped.join(', ')}`]
+  const notes = rebuilt.unread.length
+    ? [`keys this Solo doesn't read, kept as written: ${rebuilt.unread.join(', ')}`]
     : [];
   if (!changes.length)
     notes.push(`${SETTINGS_FILE} is current (template version ${TEMPLATE_VERSION})`);
-  return { changes, dropped: rebuilt.dropped, notes };
+  return { changes, unread: rebuilt.unread, notes };
 }
 
 /** What --init would do: write .solo/config.toml from the template with the answers set. */
@@ -471,11 +573,14 @@ export function planInit(root: string, answers: string[], known: Set<string>): P
       );
     }
   }
-  const { text } = initial(answers, known);
+  const { text, unread } = initial(answers, known);
   const changes: Change[] = [{ path: SETTINGS_FILE, action: 'write', text }];
   const ignore = withIgnore(root);
   if (ignore) changes.push(ignore);
-  return { changes, dropped: [], notes: [] };
+  const notes = unread.length
+    ? [`keys this Solo doesn't read, kept as written: ${unread.join(', ')}`]
+    : [];
+  return { changes, unread, notes };
 }
 
 /** Applies a plan: a move goes through git mv when Git tracks the old file, so history follows. */

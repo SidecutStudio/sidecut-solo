@@ -109,9 +109,11 @@ For writing, set `voice_guide` to a path or keep a `VOICE.md` at the repo root. 
 
 Solo is mostly instructions. The parts that execute are:
 
-- **The helper**, `scripts/solo`: a small shell launcher that runs the bundled Node.js file (`solo.mjs`) with no dependencies to install. It reads Git and GitHub with your existing sign-in and does the pushes, merges and deletions the skills ask for, after its own checks.
+- **The helper**, `plugins/sidecut-solo/scripts/solo`: a small shell launcher that runs the bundled Node.js file (`solo.mjs`) with no dependencies to install. It reads Git and GitHub with your existing sign-in and does the pushes, merges and deletions the skills ask for, after its own checks.
 - **An MCP server** with views of settings, work state, PR checks, merged branches and user-facing changes, plus tools that push a branch and delete merged branches with Solo's checks, on your computer even when the agent's shell is sandboxed (Cowork).
 - **Hooks.** In projects with Solo settings, a merge guard sends every merge through the helper, and a turn guard keeps the session going until a PR it handed to automerge has merged, reading GitHub so a handoff made by hand is caught too. They guard against mistakes and aren't a security boundary. Another writes the skill log below.
+
+- **Packs.** When the settings declare a git source under `[[packs]]`, `solo packs` clones it into `.git/solo-packs/` (or `~/.cache/solo/packs/` outside a repo) and checks out the pinned tag or commit; for a tag it runs `git ls-remote` once a run to report a tag that moved. It reads the rules as text and runs nothing from them, with your global and system Git config switched off, so credential helpers don't apply: a private source needs SSH. `--offline` reads the cache only.
 
 Codex runs hooks only after you trust them.
 

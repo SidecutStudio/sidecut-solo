@@ -9,6 +9,10 @@ import { REVIEW_POLICIES } from './review.ts';
 
 const LAYERS = ['.solo/config.toml', '.solo/config.local.toml'] as const;
 const OLD_LAYERS = ['solo-workflow.toml', 'solo-workflow.local.toml'] as const;
+/** The legacy layout: the team's old file, then whichever local override exists. */
+const LEGACY_LAYERS = [...OLD_LAYERS, '.solo/config.local.toml'] as const;
+/** The files that hold the team's settings: packs declared there are the repo's own. */
+export const REPO_LAYERS = new Set(['.solo/config.toml', 'solo-workflow.toml']);
 export const MERGE_POLICIES = ['ask', 'when-green', 'never'] as const;
 export const MERGE_METHODS = ['squash', 'merge', 'rebase'] as const;
 const WORKTREE_POLICIES = ['always', 'when-overlapping', 'never'] as const;
@@ -156,7 +160,13 @@ function problems(
       if (!Array.isArray(value)) found.push([key, `${name}: 'packs' must be [[packs]] tables`]);
       else
         value.forEach((entry, i) => {
-          const why = packProblem(entry);
+          const home =
+            REPO_LAYERS.has(name) &&
+            typeof (entry as { source?: unknown })?.source === 'string' &&
+            (entry as { source: string }).source.startsWith('~/');
+          const why = home
+            ? "a ~/ source belongs in a local or personal file, not the team's settings"
+            : packProblem(entry);
           if (why) found.push([`${key}#${i}`, `${name}: packs[${i}] ${why}`]);
         });
     } else if (personal && !PERSONAL_KEYS.has(key)) {
@@ -205,6 +215,24 @@ function present(path: string): boolean {
   return existsSync(path) || Boolean(lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink());
 }
 
+/** True when package.json pins sidecut-agentskills to a release before 2.28.0, which reads only solo-workflow.toml. */
+function pinsOldAgentskills(root: string): boolean {
+  try {
+    const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+    const spec = String(
+      pkg.devDependencies?.['sidecut-agentskills'] ??
+        pkg.dependencies?.['sidecut-agentskills'] ??
+        '',
+    );
+    const match = /(\d+)\.(\d+)\.(\d+)/.exec(spec);
+    if (!match) return false;
+    const [major, minor] = [Number(match[1]), Number(match[2])];
+    return major < 2 || (major === 2 && minor < 28);
+  } catch {
+    return false;
+  }
+}
+
 export type Loaded = {
   root: string;
   files: string[];
@@ -232,10 +260,10 @@ export function load(repo: string): Loaded {
   const files: string[] = [];
   const found: string[] = [];
   let userPreferences: string | undefined;
-  const has = (names: readonly string[]) => names.some((name) => present(join(root, name)));
-  const fresh = has(LAYERS);
-  const legacy = !fresh && has(OLD_LAYERS);
-  for (const name of [preferences, ...(legacy ? OLD_LAYERS : LAYERS)]) {
+  // The layout is the team's file: a lone gitignored local override never hides solo-workflow.toml.
+  const fresh = present(join(root, LAYERS[0]));
+  const legacy = !fresh && OLD_LAYERS.some((name) => present(join(root, name)));
+  for (const name of [preferences, ...(legacy ? LEGACY_LAYERS : LAYERS)]) {
     const personal = name === preferences;
     const path = personal ? name : join(root, name);
     if (!present(path)) continue;
@@ -286,8 +314,9 @@ export function load(repo: string): Loaded {
   if (setupNeeded) {
     result.hint = 'No Solo settings found. Offer setup through solo-setup before acting.';
   } else if (legacy) {
-    result.hint =
-      'Solo settings are still in solo-workflow.toml, read until Solo 0.50.0. Say once that a move is due: solo-setup moves them to .solo/config.toml with `solo config --migrate`.';
+    result.hint = pinsOldAgentskills(root)
+      ? 'Solo settings are still in solo-workflow.toml, read until Solo 0.50.0. Keep them there for now: this repo pins sidecut-agentskills below 2.28.0, whose house-style check needs solo-workflow.toml (SOLO_REQUIRED). Move them with `solo config --migrate` after that pin moves.'
+      : 'Solo settings are still in solo-workflow.toml, read until Solo 0.50.0. Say once that a move is due: solo-setup moves them to .solo/config.toml with `solo config --migrate`.';
   } else if (stale.length) {
     result.hint = `${stale.join(' and ')} sit beside .solo/ and are no longer read; remove them once their values are in .solo/.`;
   }

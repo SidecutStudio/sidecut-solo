@@ -27,14 +27,14 @@ Use the interface a customer or operator actually touches. Check a specific prom
 9. Diagnose failures enough to provide useful reproduction steps. Use solo-debug for deeper investigation.
 10. Use solo-build for authorized fixes. Rerun affected checks on the new subject after fixes. Results never transfer automatically to a later commit.
 11. Save scenarios only for repeatable regression, handoff or comparison needs. Follow Save repeatable verification below and validate records with `solo qa-check`.
-12. When both testing and design review are requested, share the walkthrough and record behavior results before design findings. Follow `references/screen-walkthrough.md`.
+12. When both testing and design review are requested, share the walkthrough and record behavior results before design findings. Follow `references/screen-walkthrough.md` from the loaded plugin root.
 13. When presenting a QA report with five or more checks or findings, or a comparison of runs, use `references/visual-reports.md` from the loaded plugin root to choose between chat and an HTML report.
 
 ## Exercise the real surface
 
 | Surface | Check |
 | --- | --- |
-| Web | Follow the shared setup in `references/screen-walkthrough.md`. Check reachability, interaction, console errors and relevant request results. |
+| Web | Follow the shared setup in `references/screen-walkthrough.md` from the loaded plugin root. Check reachability, interaction, console errors and relevant request results. |
 | Native app | Build and exercise the simulator or device flow. Capture meaningful states. |
 | CLI | Run the documented built command and inspect its actual exit status. |
 | API | Call the local or preview endpoint, including authorization failures and malformed bodies. |

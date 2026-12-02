@@ -3,7 +3,7 @@
 // add the old name here so every project's next setup refresh reports it.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { repoRoot } from './config.ts';
+import { load, repoRoot } from './config.ts';
 import { git } from './git.ts';
 import { pluginRoot } from './paths.ts';
 
@@ -170,7 +170,10 @@ function candidates(root: string): string[] {
   });
 }
 
-function scan(text: string, current: ReturnType<typeof manifest>) {
+/** A line that documents the move itself (`before 0.49.0`, `until 0.50.0`) keeps the old name. */
+const TRANSITION = /\b0\.(?:49|50)\.0\b/;
+
+function scan(text: string, current: ReturnType<typeof manifest>, legacy = false) {
   const known = new Set([...current.skills, ...current.agents]);
   const hits: { at: number; found: string; use: string }[] = [];
   const taken: [number, number][] = [];
@@ -185,10 +188,14 @@ function scan(text: string, current: ReturnType<typeof manifest>) {
       add(match.index, old, now);
     }
   }
-  for (const [old, now] of RETIRED_SETTINGS) {
+  // While the settings are still in solo-workflow.toml, the old names are the right ones.
+  for (const [old, now] of legacy ? [] : RETIRED_SETTINGS) {
     for (const match of text.matchAll(
       new RegExp(`(?<![\\w./-])${old.replaceAll('.', '\\.')}`, 'g'),
     )) {
+      const start = text.lastIndexOf('\n', match.index) + 1;
+      const end = text.indexOf('\n', match.index);
+      if (TRANSITION.test(text.slice(start, end < 0 ? undefined : end))) continue;
       add(match.index, old, now);
     }
   }
@@ -197,6 +204,8 @@ function scan(text: string, current: ReturnType<typeof manifest>) {
       const after = text.slice(match.index + old.length);
       const before = text.slice(Math.max(0, match.index - 60), match.index);
       if (CURRENT_AFTER.test(after)) continue;
+      // The settings file names are the settings scan's to report, or to leave while still read.
+      if (/^\.(?:local\.)?toml\b/.test(after)) continue;
       if (after.startsWith('/') && CURRENT_DIR.test(before)) continue;
       // OWNER/solo-workflow is the old repository when it is on GitHub or under Solo's own owner.
       const owner =
@@ -238,6 +247,7 @@ export function retiredNames(repo: string) {
   const root = repoRoot(repo);
   const current = manifest();
   const files = candidates(root);
+  const legacy = Boolean(load(root).legacy_settings);
   const findings: Finding[] = [];
   for (const file of files) {
     const path = join(root, file);
@@ -249,7 +259,7 @@ export function retiredNames(repo: string) {
       continue;
     }
     if (text.includes('\0')) continue;
-    for (const hit of scan(text, current)) findings.push({ file, ...hit });
+    for (const hit of scan(text, current, legacy)) findings.push({ file, ...hit });
   }
   findings.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
   return {
@@ -260,6 +270,7 @@ export function retiredNames(repo: string) {
       skills: current.skills,
     },
     scanned: files.length,
+    ...(legacy ? { legacy_settings: true } : {}),
     findings,
     note: findings.length
       ? 'These name a retired Solo plugin, repository, helper path or skill. Replace each with the current name.'

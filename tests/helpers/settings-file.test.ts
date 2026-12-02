@@ -146,17 +146,93 @@ describe('.solo/config.toml', () => {
     expect(load(repo).config).toEqual(before.config);
   });
 
-  test('a key this Solo no longer reads is dropped and reported', () => {
+  test("a key this Solo doesn't read is kept as written and reported", () => {
     const { repo } = makeRepo();
     write(repo, {
       'solo-workflow.toml': '# kept\nmerge = "ask"\n# about the old key\nold_key = 1\n',
     });
     const shown = config(repo, '--migrate', '--write');
-    expect(shown.dropped).toEqual(['old_key']);
+    expect(shown.unread).toEqual(['old_key']);
     expect(shown.notes.join(' ')).toContain('old_key');
     const text = readFileSync(join(repo, '.solo/config.toml'), 'utf8');
-    expect(parse(text)).toEqual({ merge: 'ask' });
+    expect(parse(text)).toEqual({ merge: 'ask', old_key: 1 });
     expect(text).toContain('# kept');
+    expect(text).toContain('# about the old key');
+    expect(text).toMatch(/doesn't read the keys below/);
+  });
+
+  test('known tables and packs given inline become their blocks, comments kept', () => {
+    const { repo } = makeRepo();
+    write(repo, {
+      'solo-workflow.toml': [
+        'merge = "ask"',
+        'checks = { test = "npm test" } # the one check',
+        'integrations = { ci = "Buildkite" }',
+        'packs = [{ source = "docs/context-packs", pack = "api" }]',
+        '',
+      ].join('\n'),
+    });
+    const shown = config(repo, '--migrate', '--write');
+    expect(shown.unread).toEqual([]);
+    const text = readFileSync(join(repo, '.solo/config.toml'), 'utf8');
+    expect(parse(text)).toEqual({
+      merge: 'ask',
+      checks: { test: 'npm test' },
+      integrations: { ci: 'Buildkite' },
+      packs: [{ source: 'docs/context-packs', pack: 'api' }],
+    });
+    expect(text).toMatch(/^\[checks\]$/m);
+    expect(text).toMatch(/^\[\[packs\]\]$/m);
+    expect(text).toContain('# the one check');
+  });
+
+  test('refresh keeps a commented key line someone wrote, in place of the template line', () => {
+    const { repo } = makeRepo();
+    config(repo, '--init', '--write');
+    const path = join(repo, '.solo/config.toml');
+    const mine = '# merge_method = "rebase"   # switch to rebase once the release bot handles it';
+    const own = '# ci = "Buildkite"   # once the runners move';
+    const text = readFileSync(path, 'utf8')
+      .replace(/^# merge_method = .*$/m, mine)
+      .replace(/^# ci = .*$/m, own);
+    writeFileSync(path, text);
+    const shown = config(repo, '--refresh', '--write');
+    expect(shown.changes).toEqual([]);
+    const after = readFileSync(path, 'utf8');
+    expect(after).toContain(mine);
+    expect(after).toContain(own);
+    expect(after).not.toMatch(/^# merge_method = "squash"/m);
+    expect(after).not.toMatch(/^# ci = "Your CI/m);
+  });
+
+  test('--init takes no packs, and migrate never overwrites a local file', () => {
+    const { repo } = makeRepo();
+    const run = cli(['--repo', repo, 'config', '--init', '--set', 'packs=[]']);
+    expect(run.code).not.toBe(0);
+    expect(run.stderr + run.stdout).toMatch(/takes no packs/);
+    write(repo, {
+      'solo-workflow.toml': 'merge = "ask"\n',
+      'solo-workflow.local.toml': 'review = "deep"\n',
+      '.solo/config.local.toml': 'review = "light"\n',
+    });
+    expect(() => config(repo, '--migrate')).toThrow(/already exists beside/);
+  });
+
+  test("a lone local override never hides the team's solo-workflow.toml", () => {
+    const { repo } = makeRepo();
+    write(repo, {
+      'solo-workflow.toml': 'merge = "never"\nrequired_checks = ["ci"]\n',
+      '.solo/config.local.toml': '# my overrides\nreview = "deep"\n',
+    });
+    const result = load(repo);
+    expect(result.legacy_settings).toBe(true);
+    expect(result.config).toMatchObject({
+      merge: 'never',
+      required_checks: ['ci'],
+      review: 'deep',
+    });
+    expect(result.files).toEqual(['solo-workflow.toml', '.solo/config.local.toml']);
+    expect(result.stale_files).toBeUndefined();
   });
 
   test('both layouts present: .solo/ wins and the old files are reported stale', () => {

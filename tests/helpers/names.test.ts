@@ -138,7 +138,12 @@ describe('retired-names', () => {
         '',
       ].join('\n'),
     );
+    write(repo, 'docs/moving.md', 'Before 0.49.0, settings lived in `solo-workflow.toml`.\n');
+    // Still on the old file: the old names are right until the move.
     write(repo, 'solo-workflow.toml', 'merge = "ask"\n');
+    expect(findings(repo)).toEqual([]);
+    // Moved: the names left behind are reported, and a line about the move itself is not.
+    write(repo, '.solo/config.toml', 'merge = "ask"\n');
     expect(findings(repo)).toEqual([
       { file: 'AGENTS.md', line: 2, found: 'solo-workflow.toml', use: '.solo/config.toml' },
       {

@@ -19,13 +19,13 @@
 
 # review = "auto"                  # auto | deep | light: how hard a review looks
 # review_model = "sonnet"          # Claude Code model for standard reviews
-# codex_review_model = ""          # Codex model for standard reviews; unset keeps the parent's
+# codex_review_model = ""          # Codex model for standard reviews, one the host lists; unset keeps the parent's
 # review_effort = "medium"         # low | medium | high, both hosts
 # deep_review_rounds = 3           # deep reviews of one change before solo review refuses another
 
 # --- Writing ---
 
-# voice_guide = ""                 # a voice guide's path from the repo root; "" uses Solo's own
+# voice_guide = ""                 # a guide's path from the repo root (absolute only in personal settings); "" uses Solo's own
 
 # --- Checks to run (name = command) ---
 
@@ -43,7 +43,7 @@
 # With no [[packs]], docs/context-packs/ is read as before.
 
 # [[packs]]
-# source = "docs/context-packs"    # a folder in the repo, a ~/ path, or a git source
+# source = "docs/context-packs"    # a folder in the repo, a git source (private ones over SSH), or a ~/ path in a local file
 # pack = "api"                     # one id or a list, when the folder holds several packs
 
 # [[packs]]

@@ -227,6 +227,24 @@
           "app/templates/.layout.html.tmpl"
         ]
       }
+    },
+    {
+      "id": "plugin-qa-schemas",
+      "files": [
+        "plugins/sidecut-solo/assets/qa/run.schema.json",
+        "plugins/sidecut-solo/assets/qa/known-bad-cli.mjs"
+      ],
+      "expected": {
+        "design_review": "not needed"
+      }
+    },
+    {
+      "id": "plugin-settings-template",
+      "files": ["plugins/sidecut-solo/assets/settings/config.template.toml"],
+      "expected": {
+        "design_review": "needed",
+        "includes": ["plugins/sidecut-solo/assets/settings/config.template.toml"]
+      }
     }
   ]
 }

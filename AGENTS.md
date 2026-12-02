@@ -56,11 +56,11 @@ dogfood/            scrubbed example records; the full history is in the private
 
 - Read the specification and the affected skill before changing behavior.
 - Use Node.js 24 and npm; preserve the pinned tools. Keep `package-lock.json` as the only package lockfile.
-- Keep runtime source under `src/`. The installed helper launcher is `scripts/solo` and has no runtime dependencies.
+- Keep runtime source under `src/`. The installed helper launcher is `plugins/sidecut-solo/scripts/solo` and has no runtime dependencies.
 - Resolve installed files from the loaded plugin root. MCP tools use fixed argument arrays and keep existing tool outputs. The get_ and list_ tools stay read-only; a tool that changes Git runs one helper command that keeps its own checks, and no skill lists it in `allowed-tools`.
 - When renaming a skill, or retiring a skill, add the old name and what to use now to `SOLO_SKILL_ALIASES`, and when renaming the plugin, its repository or the helper path, add the old one; all of these are in `src/helper/lib/names.ts`. `solo retired-names` then reports them in every project.
 - Keep skill procedures in their owning folders. Name other skills instead of linking across their supporting files.
-- Subagent prompts live beside the skills that use them: `reviewer-agent.md` and `refuter-agent.md` in solo-review's references, `investigator-agent.md` in solo-debug's, `verifier-agent.md` in solo-qa's. Solo ships no agent types or Codex profiles. After changing the reviewer or refuter prompt, copy its text into `ROLES` in `scripts/workflows/review-change.js`; a test keeps them equal.
+- Subagent prompts live beside the skills that use them: `reviewer-agent.md` and `refuter-agent.md` in solo-review's references, `investigator-agent.md` in solo-debug's, `verifier-agent.md` in solo-qa's. Solo ships no agent types or Codex profiles. After changing the reviewer or refuter prompt, copy its text into `ROLES` in `plugins/sidecut-solo/scripts/workflows/review-change.js`; a test keeps them equal.
 - Rebuild bundles and notices after changing their sources. Commit generated output with its source change.
 - Follow [RELEASING.md](RELEASING.md) for versioning, artifacts and the marketplace handoff. Keep the copied README and LICENSE aligned for installed-content changes.
 - Preserve all required checks in `solo-workflow.toml`. Every check must pass on the exact reviewed current PR head before merging.

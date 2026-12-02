@@ -33,6 +33,6 @@ Stop and ask, using [user-input.md](user-input.md), for anything outside the tas
 
 ## Done when
 
-In a plugin repo, list the tree the plugin ships (`git ls-files plugins/<id>`) and check it against the house style's Plugin layout before reporting done.
+In a plugin repo that follows the Agentskills house style, list the tree the plugin ships (`git ls-files plugins/<id>`), check it against the house style's Plugin layout before reporting done, and report anything outside it; files its CHANGELOG names as kept for one release are expected.
 
 Report the result as usual, then the "Decided for you" list, what ran, what was skipped, and where it stopped and why.

@@ -60,7 +60,7 @@ Explicit scaffold and refresh requests use `solo-context`. Preview and audit req
 
 The package lives under plugins/sidecut-solo in its source repository. Its install ID is sidecut-solo; the product remains Sidecut Solo.
 
-Host manifests agree on identity, version and shared metadata: Claude Code uses `.claude-plugin/plugin.json`, Codex uses `.codex-plugin/plugin.json` and Gemini/Antigravity uses `.antigravity-plugin/plugin.json`.
+Host manifests agree on identity, version and shared metadata: Claude Code uses `plugins/sidecut-solo/.claude-plugin/plugin.json`, Codex uses `plugins/sidecut-solo/.codex-plugin/plugin.json` and Gemini/Antigravity uses `plugins/sidecut-solo/.antigravity-plugin/plugin.json`.
 
 Keep the package without a root Agent Plugins manifest because its hooks use the host-specific manifest discovery paths.
 
