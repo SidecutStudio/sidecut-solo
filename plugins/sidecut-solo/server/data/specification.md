@@ -32,6 +32,7 @@ Verify claimed provider outcomes before reporting them. Report decisions, skippe
 | solo-decide | Compare grounded options and recommend a direction, including rendered visual directions for a new page or identity and blind draft comparisons when useful. |
 | solo-research | Report outside evidence with source links and dates. |
 | solo-plan | Produce ordered steps and acceptance checks without implementation. |
+| solo-model | Settle names, states, routes and folder layout before code spreads them, and propose restructures without moving files. |
 | solo-build | Implement scoped working slices, meaningful checks and product-system designs. |
 | solo-debug | Reproduce failures and test explanations without fixing them. |
 | solo-status | Inspect branches, worktrees, dirty files, PRs, checks and preservation risks without mutation. |

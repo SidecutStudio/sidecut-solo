@@ -57,7 +57,7 @@ Read `review_model`, `codex_review_model` and `review_effort` from `solo config`
 
 Say which model and effort ran in the review record.
 
-After fixes, decide coverage with Review a changed head in the same reference, then pick the level:
+After fixes, decide coverage with Review a changed head in [heads-and-records.md](references/heads-and-records.md), then pick the level:
 
 - **After a light or standard review:** review the fix diff alone. Its level is what `solo user-facing --base <reviewed-head> --head <new-head>` suggests. That is still never below what the fix diff itself calls for.
 - **After a deep review with blocker or major findings:** review the full change again at deep.
@@ -113,7 +113,7 @@ Count open Critical design findings as blockers. Give code workers the code half
 - **No reviewer agent can run:** make another careful pass yourself and label it same-agent in the report and the record.
 - **Design can't be reviewed, or the user excludes it:** begin the report with `Design not reviewed: REASON`.
 - **`solo review` refuses another deep round:** the cap is reached. Stop and give the owner two choices: rethink the design, or accept the remaining minor findings. Minors they accept go in the report as known gaps or follow-ups.
-- **The head moved while you reviewed:** the review covers only the head you read. Report it against that SHA and review the new head under Review a changed head in the same reference.
+- **The head moved while you reviewed:** the review covers only the head you read. Report it against that SHA and review the new head under Review a changed head in [heads-and-records.md](references/heads-and-records.md).
 
 ## Done when
 

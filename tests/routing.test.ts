@@ -113,9 +113,10 @@ function firstRate(texts: Map<string, string>) {
 test('every skill has 3 requests, and each negative names a neighbouring skill as its owner', () => {
   const skills = readdirSync(skillsDir).sort();
   expect(Object.keys(data.skills).sort()).toEqual(skills);
-  if (skills.length > 1) expect(negatives.length).toBeGreaterThanOrEqual(1);
   for (const [skill, s] of Object.entries(data.skills)) {
     expect(s.requests.length, skill).toBe(3);
+    // Every Solo skill has a neighbour whose request it must not take.
+    expect(s.negatives.length, skill).toBeGreaterThanOrEqual(1);
     for (const m of s.negatives) {
       expect(skills, skill).toContain(m.owner);
       expect(m.owner, skill).not.toBe(skill);

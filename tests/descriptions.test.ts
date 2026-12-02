@@ -3,8 +3,8 @@ import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { PLUGIN } from './package-rules.ts';
 
-// Keep the descriptions within the total context budget: 3,645 characters in 0.47.0, plus room for
-// solo-model's in 0.48.0. Raise it only for a new skill.
+// Keep the descriptions within the total context budget: 3,645 characters through 0.47.x, raised in
+// 0.48.0 for solo-model's description and the request words three others gained. Raise it only for a new skill.
 const BUDGET = 3900;
 
 test('all skill descriptions together stay within the budget', async () => {

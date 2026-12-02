@@ -8,7 +8,7 @@ Every new head needs its own review, whether fixes, a rebase or a target-branch 
 
 1. Use a scoped review only when the original review covered a committed head and was not a multi-agent review. After a deep-level review, use one only when its report found no blocker or major findings, fixed or not; the saved record's blocking count doesn't show this.
 2. Require the reviewed commit to remain an ancestor of the new head (`git merge-base --is-ancestor REVIEWED NEW`) and the merge base with the target to remain unchanged.
-3. When all conditions hold, inspect `git diff REVIEWED..NEW`. Check finding closure, nearby behavior and new risks introduced by fixes. Give an independent reviewer the old head, new head and prior findings so it checks closure, at the level the after-fixes rules set.
+3. When all conditions hold, inspect `git diff REVIEWED..NEW`. Check finding closure, nearby behavior and new risks introduced by fixes. Give an independent reviewer the old head, new head and prior findings so it checks closure, at the level the after-fixes rules (in solo-review's Review levels) set.
 4. Otherwise review the full change against its current base. After a rebase, use `git range-diff` as supporting evidence, then examine conflict resolutions and behavior against the new base.
 5. Return to full review when fixes rewrite much of the change or touch previously uncovered code. After fixes to a multi-agent review, or to blocker or major findings from a deep-level review, require another full review at that depth before reporting ready.
 

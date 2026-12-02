@@ -35,16 +35,16 @@ For "how should this be structured", change nothing until the user picks:
 
 ## Red flags
 
-- Adds a new name for a concept the glossary already has (seen in an app, 0.48.0).
-- Adds a boolean to describe a state instead of extending the lifecycle (seen in an app, 0.48.0).
-- Names a route after a function, like `/api/getBoardData` (seen in an app, 0.48.0).
-- Puts a domain rule in `utils/` or a component (seen in an app, 0.48.0).
+- Declares a type that copies another under a new name, or re-declares a union by hand (review, 0.48.0).
+- Adds a boolean beside a lifecycle, like an `archived` flag next to the stage (review, 0.48.0).
+- Copies one domain rule into several route components or a flat `lib/` folder (review, 0.48.0).
+- Names server functions after a verb and the technology they use, not the resource they act on (review, 0.48.0).
 
 ## Rationalizations
 
 | What the agent tells itself | What's true |
 | --- | --- |
-| "It's just a small flag." | Each flag doubles the states; two flags already allow an offer that was rejected. |
+| "It's just a small flag." | Each flag doubles the states: an `archived` flag beside the stage allows an archived application still at Offer. |
 | "`utils/` is where shared code goes." | A rule used by one context belongs to that context's model. |
 | "The table already has these columns, so the API can match." | The API shape is what callers need, not how rows are stored. |
 
