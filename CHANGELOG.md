@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.49.1] - 2026-12-02
+
+### Removed
+
+- The plugin no longer ships a `server/` folder. The one-line pointers 0.49.0 left at the old `server/data/<name>.md` guide paths and the forwarding `server/data/helper/solo` are gone a release early: every skill, hook and the server already use `references/`, `assets/` and `scripts/`, so the plugin holds only `skills/`, `references/`, `assets/`, `scripts/`, `hooks/`, its manifests, README, LICENSE and CHANGELOG. `solo retired-names` still reports `server/data/helper/solo`, with `scripts/solo` to use now.
+
 ## [0.49.0] - 2026-12-02
 
 ### Added
@@ -29,7 +35,7 @@
 - In a repo on the Agentskills house style, hands-off runs and `solo-ship`'s delivery check list the tree each plugin ships (`git ls-files plugins/<id>`) and report anything outside the house style's Plugin layout before reporting done; only the checker's blocking findings block delivery, and files kept for one release are expected.
 - Context-pack rules carry frontmatter, and `solo-context` writes it on new rules; its refresh adds it to existing rules from their `# Title` and `## When it applies` text or the README's Applies when column, previewed first. Rules without it are still read from those headings, so today's `docs/context-packs/` keeps working; a rule with frontmatter but no `title` or `applies_when` is skipped with one warning naming it.
 - Pins Agentskills 2.27.0.
-- The old paths keep working for this release: each moved guide's `server/data/<name>.md` is a one-line pointer to its new home, and `server/data/helper/solo` forwards to `scripts/solo`. 0.50.0 removes them.
+- The old paths keep working for this release: each moved guide's `server/data/<name>.md` is a one-line pointer to its new home, and `server/data/helper/solo` forwards to `scripts/solo`. 0.49.1 removes them.
 
 ## [0.48.1] - 2026-12-01
 
