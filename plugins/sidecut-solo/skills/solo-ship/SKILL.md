@@ -97,7 +97,6 @@ If `ExitWorktree` is unavailable or refuses, or git refuses for any reason, keep
 | --- | --- |
 | "The checks watch came back green." | It reported an older head while the fixes never reached the PR. |
 | "It's a small fix and the review was clean." | `solo merge` refuses commits made after the reviewed head. A small fix once broke what the review had passed. |
-| "The CI watcher will tell me when it merges." | The desktop app's watcher speaks up only on failures. Wait with `solo wait-merge`. |
 
 ## Resolve delivery problems
 

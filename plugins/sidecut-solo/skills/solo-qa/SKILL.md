@@ -8,7 +8,7 @@ allowed-tools:
   - mcp__plugin_sidecut-solo_solo__get_settings
 ---
 
-# Qa
+# QA
 
 Start project work with `solo config` as `server/data/settings.md` from the loaded plugin root says.
 
@@ -50,7 +50,7 @@ Use the interface a customer or operator actually touches. Check a specific prom
 
 ## Save repeatable verification
 
-Ordinary verification needs no files: state the expectation, run the check and report what happened. Use solo-dogfood for plugin evaluation or logging comparisons.
+Ordinary verification needs no files: state the expectation, run the check and report what happened. For plugin evaluation or logging comparisons, suggest that the user start `solo-dogfood` by name; don't start it yourself.
 
 1. Start from `scenario.template.json` and `run.template.json`, with their schemas, in the plugin's `server/data/qa` directory. The scenario fixes the task, setup, allowed effects and checks with expected results and methods.
 2. State expected results before running. Pin subject and environment, and record unknown values as unknown.

@@ -80,6 +80,11 @@ test('every skill has a trigger eval that names it', async () => {
       if (name && /^min: [1-9]/m.test(text)) fired.add(name);
     }
   }
-  const skills = (await readdir(join(PLUGIN, 'skills'))).sort();
+  // A people-only skill starts only when the user names it, so it has near misses instead.
+  const skills: string[] = [];
+  for (const s of (await readdir(join(PLUGIN, 'skills'))).sort()) {
+    const text = await readFile(join(PLUGIN, 'skills', s, 'SKILL.md'), 'utf8');
+    if (!/^disable-model-invocation: true$/m.test(text)) skills.push(s);
+  }
   expect(skills.filter((s) => !fired.has(s))).toEqual([]);
 });

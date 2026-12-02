@@ -1,6 +1,6 @@
 ---
 name: solo-decide
-description: "Compares workable approaches for a grounded recommendation. Use when the user asks what to do or which option fits. Not for fact gathering (use solo-research)."
+description: "Compares workable approaches for a grounded recommendation. Use when the user asks what to do, which option fits, or which of two libraries or tools to pick. Not for fact gathering (use solo-research)."
 argument-hint: "[idea or decision]"
 allowed-tools:
   - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" config *)

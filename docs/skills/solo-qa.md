@@ -1,4 +1,4 @@
-# Qa
+# QA
 
 ## What it does
 

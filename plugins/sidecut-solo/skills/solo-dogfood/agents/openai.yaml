@@ -5,3 +5,5 @@ interface:
   icon_large: "../../assets/icon.png"
   brand_color: "#FF6B00"
   default_prompt: "Use $solo-dogfood to compare plugin sessions and controlled runs from recorded evidence."
+policy:
+  allow_implicit_invocation: false

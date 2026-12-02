@@ -1,12 +1,13 @@
 ---
 name: solo-dogfood
-description: "Compares plugin sessions and controlled runs from recorded evidence. Use when asked to dogfood a plugin or compare versions or presence. Not for product QA (use solo-qa)."
+description: "Compares plugin sessions and controlled runs from recorded evidence. Use when the user types its name to dogfood a plugin or compare versions or presence; it never starts unasked. Not for product QA (use solo-qa)."
 argument-hint: "[session or comparison]"
 allowed-tools:
   - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" config *)
   - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" qa-check *)
   - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" qa-compare *)
   - mcp__plugin_sidecut-solo_solo__get_settings
+disable-model-invocation: true
 ---
 
 # Dogfood

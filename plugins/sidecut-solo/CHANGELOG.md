@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.48.0] - 2026-12-01
+
+### Added
+
+- `solo-model` shapes an app's domain model before code spreads a second name or a pile of flags: one glossary term per concept, each lifecycle as one union, rules in the model, routes and resources named with the glossary's nouns, and folders by feature. For a restructure it proposes the layout, each moved rule's home and a safe order of moves, and changes nothing until the user picks. `server/data/modeling.md` holds the rules; `docs/domain.md` and `docs/decisions/` are created when first needed.
+- A page per skill in `docs/skills/`, linked from the README's skill table.
+- `tests/size.test.ts` fails a skill whose SKILL.md plus the `server/data/` guides it names passes 4,000 words, and proves itself on a padded guide.
+
+### Changed
+
+- Every skill follows the skeleton from Agentskills 2.26.0: Red flags from real incidents with the release that fixed each, a Rationalizations table, the Resolve section and a Done when checklist.
+- `solo-plan` sends a change that adds or renames a concept, route, table or top-level folder through `solo-model`; `solo-build` follows the modeling guide before its first write and updates `docs/domain.md` in the same commit; `solo-review` reports modeling defects, and one that will spread is major; `solo-design` checks UI copy against the glossary; `solo-context` can seed `docs/domain.md` from the schema, types and routes.
+- `solo-dogfood` starts only when the user types its name; the router and `solo-qa` suggest it instead of starting it.
+- `tests/routing.test.ts` takes Agentskills' shape (requests with an optional `top_k`, negatives owned by a neighbouring skill) and a 95% floor at rank 1. Three descriptions now carry the words their requests use: the router's hands-off run, `solo-debug`'s "fails in one place but not another" and `solo-decide`'s "which of two libraries".
+- `solo-review` keeps changed-head re-review and the merge-gate record in a reference it opens when they apply.
+- The QA skill's title is `# QA`.
+- Sidecut Agentskills is pinned at v2.26.0; the bundled server is minified, as its template now builds it. Evals synced from sidecut-evals, with `solo-model`'s trigger cases and `solo-dogfood` as a near miss.
+
 ## [0.47.1] - 2026-12-01
 
 ### Changed

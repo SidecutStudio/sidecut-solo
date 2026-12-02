@@ -22,7 +22,7 @@ Review what people actually see and explain the most useful improvements. Report
 3. For a PR, use `get_user_facing_changes` or the helper's `solo user-facing` command to locate affected surfaces. Review them at the requested head.
 4. Use `server/data/screen-walkthrough.md` for browser setup, viewport and captures. Inspect relevant themes and states. Open a disclosure beside closed neighbors to see how the full layout responds.
 5. Keep production read-only. Open safe navigation and disclosure controls, but do not send, save, publish, pay, invite, delete or change settings.
-6. Consider first impression, the main job, hierarchy, consistency, words and accessibility. Look beyond the main content to navigation, headers and small print. Judge each screen with Check the rendered screen below.
+6. Consider first impression, the main job, hierarchy, consistency, words and accessibility. Look beyond the main content to navigation, headers and small print. Check that UI copy uses the words in `docs/domain.md` when the repo has one. Judge each screen with Check the rendered screen below.
 7. Collect broad candidate findings before selecting them. Do not invent a quota when the surface is small.
 8. Try to disprove every claim cheaply. Test hidden controls, inspect destination code, measure contrast and target sizes and compare neighboring screens.
 9. Reload suspicious capture artifacts. Drop disproven claims, narrow partial claims and label consequential findings that cannot be checked.
@@ -81,7 +81,6 @@ When testing the same flow, follow the shared walkthrough and report from `serve
 - Starts without the surface's known items, or drops one from the report (0.31.0).
 - Checks every finding inline itself when the review feeds a merge, a build or a fix decision (0.14.2).
 - Writes the report from memory instead of following Write the report (0.14.2).
-- Looks only inside an opened card or menu, not at the space between it and its closed neighbours (0.31.0).
 
 ## Rationalizations
 
@@ -90,7 +89,6 @@ When testing the same flow, follow the shared walkthrough and report from `serve
 | "The verifier can double-check my list." | A verifier handed the findings missed a card-grid gap the user's screenshots had flagged weeks before. |
 | "Start fresh." | That same review skipped the method and lost an issue already reported. Every known item gets a status. |
 | "Verify and design were both loaded, so I checked as I went." | A consequential review needs the refuter or verifier challenge, or a labelled same-agent pass. |
-| "The open card looks right." | The missed gap sat between cards, outside any one of them. |
 
 ## Resolve design review problems
 

@@ -54,45 +54,27 @@ The `solo` skill routes each request to the right step, or you can name one:
 
 | Skill | Does |
 | --- | --- |
-| `solo` | Coordinates project work through the appropriate Solo skills. |
-| `solo-build` | Implements a requested change and checks its behavior. |
-| `solo-context` | Maintains repo-owned context packs and evidence-backed coding standards and review guidance. |
-| `solo-debug` | Investigates a failure or performance problem using evidence. |
-| `solo-decide` | Compares workable approaches for a grounded recommendation. |
-| `solo-design` | Reviews rendered screens for concrete design improvements. |
-| `solo-dogfood` | Compares plugin sessions and controlled runs from recorded evidence. |
-| `solo-plan` | Turns a settled change into ordered steps with checks. |
-| `solo-qa` | Tests what a product does through its real interface. |
-| `solo-research` | Finds outside facts with current sources. |
-| `solo-retro` | Removes the cause of a recurring project mistake. |
-| `solo-review` | Reviews code for defects and delivery risks. |
-| `solo-setup` | Maintains Solo settings and repository instruction wiring. |
-| `solo-ship` | Delivers authorized work through project checks, merge and cleanup. |
-| `solo-status` | Shows unfinished work and what could be lost. |
-| `solo-write` | Writes words people read so they're specific, sound like their author and carry no AI-writing tells. |
+| [`solo`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo.md) | Coordinates project work through the appropriate Solo skills. |
+| [`solo-build`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-build.md) | Implements a requested change and checks its behavior. |
+| [`solo-context`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-context.md) | Maintains repo-owned context packs and evidence-backed coding standards and review guidance. |
+| [`solo-debug`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-debug.md) | Investigates a failure or performance problem using evidence. |
+| [`solo-decide`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-decide.md) | Compares workable approaches for a grounded recommendation. |
+| [`solo-design`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-design.md) | Reviews rendered screens for concrete design improvements. |
+| [`solo-dogfood`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-dogfood.md) | Compares plugin sessions and controlled runs from recorded evidence. |
+| [`solo-model`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-model.md) | Shapes an app's domain model: names, states, routes and folder layout. |
+| [`solo-plan`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-plan.md) | Turns a settled change into ordered steps with checks. |
+| [`solo-qa`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-qa.md) | Tests what a product does through its real interface. |
+| [`solo-research`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-research.md) | Finds outside facts with current sources. |
+| [`solo-retro`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-retro.md) | Removes the cause of a recurring project mistake. |
+| [`solo-review`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-review.md) | Reviews code for defects and delivery risks. |
+| [`solo-setup`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-setup.md) | Maintains Solo settings and repository instruction wiring. |
+| [`solo-ship`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-ship.md) | Delivers authorized work through project checks, merge and cleanup. |
+| [`solo-status`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-status.md) | Shows unfinished work and what could be lost. |
+| [`solo-write`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-write.md) | Writes words people read so they're specific, sound like their author and carry no AI-writing tells. |
 
 ## Skills
 
-Each skill in a line: when to reach for it, and what you see when it's working.
-
-| Skill | Reach for it when | You can tell it's working when |
-| --- | --- | --- |
-| `solo` | You want an outcome that spans several steps, or a hands-off run ("fix signup and get it merged") | It names the skills it chains, stops only at a decision that is yours, and ends with what changed, what was checked and what remains |
-| `solo-build` | The change is settled: a feature, a bug fix or a small edit | A bug gets a failing check before the fix, and the report gives the branch, commit, checks and what it skipped |
-| `solo-context` | You want a context pack, project standards or review docs, or to refresh them from history | New pointers resolve, a matching task finds the docs and an unrelated one skips them |
-| `solo-debug` | Something fails or is slow and nobody knows why yet | It leads with the cause, or with the observation that would settle it, and changes no code |
-| `solo-decide` | You're choosing between approaches, or a new page or visual identity has no direction yet | It leads with one recommendation and its reason, and names the result that would change it |
-| `solo-design` | You want a rendered screen critiqued for layout, clarity or accessibility | Findings come with screenshots or crops, ranked, with what was and wasn't looked at |
-| `solo-dogfood` | You're comparing plugin sessions, versions, or with and without a plugin | Records pass `solo qa-check`, and the report gives sample counts, controls and costs |
-| `solo-plan` | Work is agreed and needs ordered steps before anyone builds it | Every requirement has a step and every step has a check; the riskiest unknown is named |
-| `solo-qa` | You need to know whether a flow really works through the product's own interface | Each promised outcome has a result and an observation, and simulated checks are labelled as such |
-| `solo-research` | You need current outside facts: docs, versions, capabilities or prices | The answer comes first and each finding links its source and date |
-| `solo-retro` | The same wrong command, missed check or instruction conflict keeps happening | It names the cause and the concrete change, and reruns the case to show it's gone |
-| `solo-review` | You want a diff or PR reviewed, or to know whether it's safe to merge | It says ready, needs fixes or blocked, with findings worst first and the scope it covered |
-| `solo-setup` | You're setting Solo up in a repo or changing its checks, merge rule or worktrees | `solo-workflow.toml` matches the repo's real checks, and each changed value is reported |
-| `solo-ship` | Reviewed work is ready to merge, or merged branches and old worktrees need cleaning up | It merges only the reviewed commit after its required checks pass, and states the merge commit |
-| `solo-status` | You want to know what's unfinished, who's waiting and what could be lost | A table gives each branch or worktree its owner and the evidence that it's safe to delete, or not |
-| `solo-write` | Text people read needs writing or fixing: a page, README, release notes or post | The words land where they'll live, and every name, number and link matches its source |
+Each skill's page says when to reach for it and how to tell it's working: follow its name in the table above. `solo-dogfood` starts only when you type its name.
 
 Solo 0.47.0 renamed every skill. `solo retired-names` lists the old names a project still uses, with the new one for each.
 

@@ -75,8 +75,6 @@ Use these with the user's chosen voice.
 - Fixes each note on its own, so every round breaks something the last round fixed (0.28.0).
 - Pitches with counts of tests, PRs, skills or tools (0.27.0).
 - Treats a clean `scan-copy.mjs` run as proof the copy is good (0.26.0).
-- Stops for approval of a brief or a first item before delivering the whole result (0.28.0).
-- Writes page or product copy without reading the repo's voice file and named reference pages (0.43.4).
 
 ## Rationalizations
 
@@ -84,9 +82,6 @@ Use these with the user's chosen voice.
 | --- | --- |
 | "Just address the latest note." | Reread every note and redo the page as one whole. |
 | "Numbers are concrete." | Counts and safety checks back a claim. They are never the pitch, and the scan flags them. |
-| "The scan passed." | A clean scan proves little. Get a cold read. |
-| "Check the direction first." | Write the brief for yourself, deliver the whole result, then take notes in one round. |
-| "I know the house tone." | Read the voice file and reference pages first, and ask once if none exist. |
 
 ## Resolve copy problems
 
