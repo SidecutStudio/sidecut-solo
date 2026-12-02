@@ -2773,8 +2773,8 @@ var SOLO_SKILL_ALIASES = new Map([
   ["solo-check-status", "solo-status"],
   ["solo-workflow-check-status", "solo-status"],
   // Retired in 0.45.0: Sidecut Agentskills reads every plugin's skill log.
-  ["solo-show-usage", "agentskills-show-usage"],
-  ["solo-workflow-show-usage", "agentskills-show-usage"]
+  ["solo-show-usage", "agentskills-usage"],
+  ["solo-workflow-show-usage", "agentskills-usage"]
 ]);
 for (const name of SOLO_SKILLS) {
   if (SOLO_SKILL_ALIASES.has(name)) throw new Error(`${name} is both a current skill and an alias`);

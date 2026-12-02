@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.47.1] - 2026-12-01
+
+### Changed
+
+- Solo states every idea it took from elsewhere in its own words and names or links no outside source. `solo-write`'s homepage and listing templates carry their own sample copy for each shape (thesis, category, three-step, story, numbered problems), and the sources list is gone. `solo-setup`, `solo-context`, `solo-retro`, `solo-plan`, `solo-qa` and `solo-write`'s editing checks drop their reading links; `solo-build` keeps its shadcn/ui and Expo Router checks and links only those frameworks' docs.
+- Solo names `agentskills-usage`, Agentskills' usage skill since 2.25.0, in the router, the README and the `solo-show-usage` and `solo-workflow-show-usage` aliases.
+- Sidecut Agentskills is pinned at v2.25.1, whose `LINK_OUTSIDE` rule now checks Solo's links. `package.json` allows the shadcn/ui and Expo docs and the WCAG spec under `sidecut.links`.
+
 ## [0.47.0] - 2026-12-01
 
 ### Added
@@ -9,7 +17,7 @@
 
 ### Changed
 
-- **Breaking:** every skill but the router has a new name: the `solo-` prefix and one plain word, like Compound Engineering's `ce-plan` and `ce-debug`. A request to an old name no longer loads a skill, so update anything that names one. `solo retired-names` reports each old name a project's instruction files, hooks and Codex marketplace file still use, with its new name, and `solo-setup`'s refresh runs it.
+- **Breaking:** every skill but the router has a new name: the `solo-` prefix and one plain word. A request to an old name no longer loads a skill, so update anything that names one. `solo retired-names` reports each old name a project's instruction files, hooks and Codex marketplace file still use, with its new name, and `solo-setup`'s refresh runs it.
 
 | Was | Now |
 | --- | --- |
