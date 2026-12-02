@@ -63,26 +63,26 @@ dogfood/            scrubbed example records; the full history is in the private
 - Subagent prompts live beside the skills that use them: `reviewer-agent.md` and `refuter-agent.md` in solo-review's references, `investigator-agent.md` in solo-debug's, `verifier-agent.md` in solo-qa's. Solo ships no agent types or Codex profiles. After changing the reviewer or refuter prompt, copy its text into `ROLES` in `plugins/sidecut-solo/scripts/workflows/review-change.js`; a test keeps them equal.
 - Rebuild bundles and notices after changing their sources. Commit generated output with its source change.
 - Follow [RELEASING.md](RELEASING.md) for versioning, artifacts and the marketplace handoff. Keep the copied README and LICENSE aligned for installed-content changes.
-- Preserve all required checks in `solo-workflow.toml`. Every check must pass on the exact reviewed current PR head before merging.
+- Preserve all required checks in `.solo/config.toml`. Every check must pass on the exact reviewed current PR head before merging.
 - Use solo-ship for delivery. Missing, skipped, cancelled, queued or failed checks never count as success.
 - Preserve unrelated work, unique commits and files. Remove only task-created resources whose content is proven preserved.
 - Reuse current-task permission. After `check` and `secrets` pass on main, Release publishes the manifest version if it has no release yet, so a merge of a version bump has publication effect `automatic`. You give standing permission for that release with merge permission here: pass `--publication-authorized`.
 - Confirm requested merges, tags, releases, archives, checksums, deployments and installed updates separately before claiming completion.
 - Keep `hooks/post-tool-use-skill-log.mjs` identical to the Agentskills template; `agentskills-usage` reads its log. Solo keeps no usage report of its own.
 - Historical dogfood and session records live in the private sidecut-evals repo (`records/`); keep them unchanged there. `evals/` is generated from the same repo: edit the cases there and sync, and `evals-source.json` makes `npm run check` fail on an edit here. `dogfood/` here holds only scrubbed examples with placeholder names. Save new records there only when requested, and distinguish observations from attribution.
-- This repo's own settings stay in `solo-workflow.toml` until the house-style checker reads `.solo/`; Solo itself reads both. Keep personal overrides in ignored `solo-workflow.local.toml`. Never write global host configuration through project setup.
+- This repo's settings are in `.solo/config.toml`. Keep personal overrides in ignored `.solo/config.local.toml`. Never write global host configuration through project setup.
 - Use Sidecut Studio attribution and `https://sidecut.dev`. After publication, reconcile the shared marketplace bundle as described in `RELEASING.md`.
 
 ## Decisions
 
 - The product contract is `docs/specification.md`, beside the code it describes; the plugin ships only what installed agents run and read (skills, references, assets, scripts, hooks). This file holds current guidance only; replace stale text rather than adding status ledgers or migration archives.
 - MCP read tools stay read-only. Pushing and deleting merged branches are also MCP tools, so a host whose shell can't reach the remote (Cowork) can use them, but each one only calls the helper, which keeps its own checks. Merging stays a helper command behind Finish.
-- CI runs on GitHub-hosted Linux, and `solo-workflow.toml` names the required checks. Actions and downloaded tools stay pinned.
+- CI runs on GitHub-hosted Linux, and `.solo/config.toml` names the required checks. Actions and downloaded tools stay pinned.
 - The cloud-only dependency bootstrap in `.claude/` stays: it is a repository integration, not an installed plugin file.
 - Claude plugins install through account-synced marketplaces or user scope, never repository plugin overrides.
 
 <!-- solo-workflow:start -->
 ## Sidecut Solo
 
-Follow `solo-workflow.toml`. Use the relevant Solo skill, or `solo` to route the request.
+Follow `.solo/config.toml`. Use the relevant Solo skill, or `solo` to route the request.
 <!-- solo-workflow:end -->
