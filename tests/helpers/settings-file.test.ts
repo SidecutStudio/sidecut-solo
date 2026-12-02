@@ -205,6 +205,36 @@ describe('.solo/config.toml', () => {
     expect(after).not.toMatch(/^# ci = "Your CI/m);
   });
 
+  test('migrate then refresh changes nothing, with keys Solo does not read', () => {
+    const { repo } = makeRepo();
+    write(repo, {
+      'solo-workflow.toml': 'merge = "ask"\nmystery = 42\n\n[extra]\nx = 1\n',
+    });
+    config(repo, '--migrate', '--write');
+    const path = join(repo, '.solo/config.toml');
+    const before = readFileSync(path, 'utf8');
+    const shown = config(repo, '--refresh', '--write');
+    expect(shown.changes).toEqual([]);
+    const after = readFileSync(path, 'utf8');
+    expect(after).toBe(before);
+    expect(after.match(/doesn't read the keys below/g)?.length).toBe(2);
+  });
+
+  test('a note above a commented key stays with that key on refresh', () => {
+    const { repo } = makeRepo();
+    config(repo, '--init', '--set', 'merge="never"', '--write');
+    const path = join(repo, '.solo/config.toml');
+    const note = '# Our trunk is develop, but leave unset';
+    const mine = '# base_branch = "develop"';
+    writeFileSync(
+      path,
+      readFileSync(path, 'utf8').replace(/^# base_branch = .*$/m, `${note}\n${mine}`),
+    );
+    config(repo, '--refresh', '--write');
+    const lines = readFileSync(path, 'utf8').split('\n');
+    expect(lines[lines.indexOf(mine) - 1]).toBe(note);
+  });
+
   test('--init takes no packs, and migrate never overwrites a local file', () => {
     const { repo } = makeRepo();
     const run = cli(['--repo', repo, 'config', '--init', '--set', 'packs=[]']);

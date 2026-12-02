@@ -263,6 +263,32 @@ describe('packs', () => {
     ]);
   });
 
+  test('a damaged cache index reads as empty, and the source is fetched again', () => {
+    const { repo, tmp } = makeRepo();
+    const bare = houseRepo(tmp);
+    write(repo, {
+      '.solo/config.toml': `[[packs]]\nsource = "${bare}"\nref = "v1.0.0"\npath = "packs"\n`,
+    });
+    expect(packs(repo).out.packs).toHaveLength(1);
+    const cache = join(repo, '.git', 'solo-packs');
+    const [dir] = readdirSync(cache).filter((name) => !name.endsWith('.lock'));
+    writeFileSync(join(cache, dir as string, 'refs.json'), '{"v1.0.0": "abc\u0001');
+    const again = packs(repo);
+    expect(again.code).toBe(0);
+    expect(again.out.packs).toHaveLength(1);
+    expect(again.out.errors).toEqual([]);
+  });
+
+  test('a docs/context-packs/ reached through a symlink outside the repo is skipped with a warning', () => {
+    const { repo, tmp } = makeRepo();
+    write(tmp, { 'elsewhere/api/x.md': RULE('Elsewhere', ['always']) });
+    mkdirSync(join(repo, 'docs'), { recursive: true });
+    symlinkSync(join(tmp, 'elsewhere'), join(repo, 'docs', 'context-packs'));
+    const { out } = packs(repo);
+    expect(out.packs).toEqual([]);
+    expect(out.warnings).toEqual([expect.stringContaining('leads outside the repo')]);
+  });
+
   test('a README table gives "Applies when" from its own column', () => {
     const { repo } = makeRepo();
     write(repo, {
@@ -294,6 +320,12 @@ describe('packs', () => {
     expect(shown.packs[0]?.rules.map((r) => r.title)).toEqual(['Owner check']);
     expect(shown.matches?.map((m) => m.title)).toEqual(['Owner check']);
     expect(shown.files).toContain('src/routes/snooze.js');
+    // The scratch copy is gone: the repo's rules are named for git show at base.
+    expect(shown.packs[0]?.folder).toBe(`${base}:docs/context-packs/api`);
+    expect(shown.matches?.[0]?.path).toBe(`${base}:docs/context-packs/api/owner.md`);
+    expect(shown.note).toContain(`git show ${base}:<path>`);
+    expect(shown.note).toContain('config.local.toml');
+    expect(() => packsCommand(repo, undefined, `${base}...HEAD`)).toThrow(/two dots/);
     const bare = houseRepo(tmp);
     write(repo, {
       '.solo/config.local.toml': `[[packs]]\nsource = "${bare}"\nref = "v1.0.0"\npath = "packs"\n`,

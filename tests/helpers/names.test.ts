@@ -139,6 +139,7 @@ describe('retired-names', () => {
       ].join('\n'),
     );
     write(repo, 'docs/moving.md', 'Before 0.49.0, settings lived in `solo-workflow.toml`.\n');
+    write(repo, 'docs/notes.md', 'Solo 0.49.0 reads `solo-workflow.toml`.\n');
     // Still on the old file: the old names are right until the move.
     write(repo, 'solo-workflow.toml', 'merge = "ask"\n');
     expect(findings(repo)).toEqual([]);
@@ -152,6 +153,7 @@ describe('retired-names', () => {
         found: 'solo-workflow.local.toml',
         use: '.solo/config.local.toml',
       },
+      { file: 'docs/notes.md', line: 1, found: 'solo-workflow.toml', use: '.solo/config.toml' },
     ]);
   });
 

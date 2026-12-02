@@ -3,7 +3,15 @@
 // every value, every comment and every key Solo doesn't read, proves it before writing, and only
 // reports what it would change unless asked to write.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -25,6 +33,11 @@ const UNREAD_NOTE =
   "# Solo doesn't read the keys below; they are kept as written. Fix their names or remove them.";
 const AGENTS_START = '<!-- solo-workflow:start -->';
 const AGENTS_END = '<!-- solo-workflow:end -->';
+
+/** True when anything sits at `path`, a dangling symlink included, so a move never writes through it. */
+function taken(path: string): boolean {
+  return lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+}
 
 export function templatePath(): string {
   return join(pluginRoot, 'assets', 'settings', 'config.template.toml');
@@ -150,6 +163,8 @@ function split(text: string): Parts {
       continue;
     }
     if (isComment(line)) {
+      // The rebuild writes its own note above keys Solo doesn't read; an earlier one isn't kept twice.
+      if (line.trim() === UNREAD_NOTE) continue;
       if (fromTemplate) {
         const trimmed = line.trim();
         const opened = /^#\s*\[(\[?)([a-z_]+)\]?\]\s*$/.exec(trimmed);
@@ -160,7 +175,9 @@ function split(text: string): Parts {
         const scoped =
           key && (commentedTable ? `${commentedTable}.${key}` : table ? undefined : key);
         if (scoped && shown.keys.has(scoped)) {
-          parts.commented.set(scoped, [...(parts.commented.get(scoped) ?? []), line]);
+          // The comment written directly above someone's commented key goes with it.
+          const above = table ? trailingComments(table) : (groups.at(-1) as string[]).splice(0);
+          parts.commented.set(scoped, [...(parts.commented.get(scoped) ?? []), ...above, line]);
           continue;
         }
       }
@@ -223,6 +240,15 @@ function split(text: string): Parts {
 
 function trimTrailing(entry: Entry) {
   while (entry.lines.length && isBlank(entry.lines.at(-1) as string)) entry.lines.pop();
+}
+
+/** The comment lines at the end of a table, directly above the next line, taken out of it. */
+function trailingComments(table: Entry): string[] {
+  const taken: string[] = [];
+  let i = table.lines.length - 1;
+  while (i > 0 && isComment(table.lines[i] as string)) taken.unshift(table.lines[i--] as string);
+  table.lines.splice(i + 1);
+  return taken;
 }
 
 /** A table's trailing comment block, after its last entry and a blank line, moves to the next one. */
@@ -498,15 +524,12 @@ export type Plan = { changes: Change[]; unread: string[]; notes: string[] };
 
 /** What --migrate would do: move the old files into .solo/ and rebuild the shared one on the template. */
 export function planMigrate(root: string, known: Set<string>): Plan {
-  if (existsSync(join(root, SETTINGS_FILE))) {
+  if (taken(join(root, SETTINGS_FILE))) {
     throw new WorkflowError(
       `${SETTINGS_FILE} already exists; use --refresh, and remove the old files by hand`,
     );
   }
-  if (
-    existsSync(join(root, LOCAL_SETTINGS_FILE)) &&
-    existsSync(join(root, OLD_LOCAL_SETTINGS_FILE))
-  ) {
+  if (taken(join(root, LOCAL_SETTINGS_FILE)) && existsSync(join(root, OLD_LOCAL_SETTINGS_FILE))) {
     throw new WorkflowError(
       `${LOCAL_SETTINGS_FILE} already exists beside ${OLD_LOCAL_SETTINGS_FILE}; merge them by hand first`,
     );

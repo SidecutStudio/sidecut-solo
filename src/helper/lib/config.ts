@@ -216,21 +216,38 @@ function present(path: string): boolean {
 }
 
 /** True when package.json pins sidecut-agentskills to a release before 2.28.0, which reads only solo-workflow.toml. */
+/**
+ * True when the repo runs an Agentskills older than 2.28.0, the first to read `.solo/`: the
+ * installed copy's version, else the lockfile's, else an exact pin (`2.27.0`, `#v2.27.0`). A
+ * range such as `^2.27.0` or `>=2.20.0` says nothing on its own.
+ */
 function pinsOldAgentskills(root: string): boolean {
-  try {
-    const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-    const spec = String(
-      pkg.devDependencies?.['sidecut-agentskills'] ??
-        pkg.dependencies?.['sidecut-agentskills'] ??
-        '',
-    );
-    const match = /(\d+)\.(\d+)\.(\d+)/.exec(spec);
-    if (!match) return false;
+  const old = (version: string | undefined) => {
+    const match = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(version ?? '');
+    if (!match) return undefined;
     const [major, minor] = [Number(match[1]), Number(match[2])];
     return major < 2 || (major === 2 && minor < 28);
-  } catch {
-    return false;
-  }
+  };
+  const read = (file: string) => {
+    try {
+      return JSON.parse(readFileSync(join(root, file), 'utf8'));
+    } catch {
+      return undefined;
+    }
+  };
+  const installed = old(read('node_modules/sidecut-agentskills/package.json')?.version);
+  if (installed !== undefined) return installed;
+  const locked = old(
+    read('package-lock.json')?.packages?.['node_modules/sidecut-agentskills']?.version,
+  );
+  if (locked !== undefined) return locked;
+  const pkg = read('package.json');
+  const spec = String(
+    pkg?.devDependencies?.['sidecut-agentskills'] ??
+      pkg?.dependencies?.['sidecut-agentskills'] ??
+      '',
+  );
+  return old(/#(v\d+\.\d+\.\d+)$/.exec(spec)?.[1] ?? spec) ?? false;
 }
 
 export type Loaded = {

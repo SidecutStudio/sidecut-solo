@@ -171,7 +171,7 @@ function candidates(root: string): string[] {
 }
 
 /** A line that documents the move itself (`before 0.49.0`, `until 0.50.0`) keeps the old name. */
-const TRANSITION = /\b0\.(?:49|50)\.0\b/;
+const TRANSITION = /\b(?:before|until|since)\s+(?:Solo\s+)?0\.(?:49|50)\.0\b/i;
 
 function scan(text: string, current: ReturnType<typeof manifest>, legacy = false) {
   const known = new Set([...current.skills, ...current.agents]);
