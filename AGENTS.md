@@ -21,7 +21,7 @@ Sidecut Solo is an engineering workflow plugin for AI coding agents. Preserve it
 | `npm run types` | Check TypeScript types. |
 | `npm run package` | Build the local installable archive without publishing. |
 | `npm run check` | Run formatting, types, style, tests, package and generated-output checks. |
-| `npm run build` | Build the MCP server, role profiles and helper bundle (`solo.mjs`). |
+| `npm run build` | Build the MCP server and helper bundle (`solo.mjs`). |
 | `npm run style` | Check the Sidecut plugin standard. |
 | `npm run eval` | Run behavioural evals with Claude Code (explicit, may use model credits). |
 
@@ -30,8 +30,6 @@ Sidecut Solo is an engineering workflow plugin for AI coding agents. Preserve it
 ```text
 .github/workflows/
 plugins/sidecut-solo/
-  agents/
-  codex/
   hooks/
   server/
   skills/
@@ -56,8 +54,8 @@ dogfood/            scrubbed example records; the full history is in the private
 - Resolve installed files from the loaded plugin root. MCP tools use fixed argument arrays and keep existing tool outputs. The get_ and list_ tools stay read-only; a tool that changes Git runs one helper command that keeps its own checks, and no skill lists it in `allowed-tools`.
 - When renaming a skill, or retiring a skill, add the old name and what to use now to `SOLO_SKILL_ALIASES`, and when renaming the plugin, its repository or the helper path, add the old one; all of these are in `server/src/helper/lib/names.ts`. `solo retired-names` then reports them in every project.
 - Keep skill procedures in their owning folders. Name other skills instead of linking across their supporting files.
-- Change specialist instructions in `plugins/sidecut-solo/agents/`, then regenerate packaged and project Codex profiles. Never hand-edit protected generated TOML.
-- Rebuild bundles, notices and profiles after changing their sources. Commit generated output with its source change.
+- Subagent prompts live beside the skills that use them: `reviewer-agent.md` and `refuter-agent.md` in solo-review's references, `investigator-agent.md` in solo-debug's, `verifier-agent.md` in solo-qa's. Solo ships no agent types or Codex profiles. After changing the reviewer or refuter prompt, copy its text into `ROLES` in `server/data/workflows/review-change.js`; a test keeps them equal.
+- Rebuild bundles and notices after changing their sources. Commit generated output with its source change.
 - Follow [RELEASING.md](RELEASING.md) for versioning, artifacts and the marketplace handoff. Keep the copied README and LICENSE aligned for installed-content changes.
 - Preserve all required checks in `solo-workflow.toml`. Every check must pass on the exact reviewed current PR head before merging.
 - Use solo-ship for delivery. Missing, skipped, cancelled, queued or failed checks never count as success.

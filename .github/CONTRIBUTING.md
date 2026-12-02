@@ -19,7 +19,7 @@ npm run check
 ## Make a change
 
 - Read `plugins/sidecut-solo/server/data/specification.md` and the skill you're changing first. Skills keep their own procedures in their own folders.
-- After editing `plugins/sidecut-solo/server/src/` or `plugins/sidecut-solo/agents/`, run `npm run build` and commit what it writes.
+- After editing `plugins/sidecut-solo/server/src/`, run `npm run build` and commit what it writes.
 - A change under `plugins/` needs a version bump and a CHANGELOG entry: add the entry to the root `CHANGELOG.md`, then run `npm exec --no -- sidecut-version <version>`.
 - `tests/portability.test.ts` fails if a file names a private repo, a personal path or someone's email. Use `example-org/example-app` and `me@example.com` style placeholders.
 - `npm run eval` runs behavioural evals through Claude Code and can spend model credits, so it isn't part of the check. Run it when you change when a skill should trigger.

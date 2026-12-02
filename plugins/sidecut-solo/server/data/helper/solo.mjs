@@ -1,20 +1,16 @@
 import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
 
 // plugins/sidecut-solo/server/src/helper/solo.ts
-import { readFileSync as readFileSync11 } from "node:fs";
-import { join as join13 } from "node:path";
+import { readFileSync as readFileSync10 } from "node:fs";
+import { join as join12 } from "node:path";
 import { cwd } from "node:process";
-
-// plugins/sidecut-solo/server/src/helper/lib/agents.ts
-import { existsSync as existsSync4, mkdirSync, readdirSync as readdirSync2, readFileSync as readFileSync3, writeFileSync } from "node:fs";
-import { join as join4 } from "node:path";
 
 // plugins/sidecut-solo/server/src/helper/lib/config.ts
 import { existsSync as existsSync2, lstatSync as lstatSync2, readFileSync as readFileSync2, realpathSync as realpathSync2 } from "node:fs";
 import { homedir } from "node:os";
 import { join as join2, resolve as resolve2 } from "node:path";
 
-// node_modules/smol-toml/dist/error.js
+// ../sidecut-solo/node_modules/smol-toml/dist/error.js
 function getLineColFromPtr(string, ptr) {
   let lines = string.slice(0, ptr).split(/\r?\n/);
   return [lines.length, lines.pop().length + 1];
@@ -58,7 +54,7 @@ ${codeblock}`, options);
   }
 };
 
-// node_modules/smol-toml/dist/primitive.js
+// ../sidecut-solo/node_modules/smol-toml/dist/primitive.js
 function parseString(ctx) {
   let startPtr = ctx.p;
   let c = ctx.s.charCodeAt(ctx.p++);
@@ -159,7 +155,7 @@ function parseString(ctx) {
   TomlError.x("unfinished string", ctx, startPtr);
 }
 
-// node_modules/smol-toml/dist/date.js
+// ../sidecut-solo/node_modules/smol-toml/dist/date.js
 var DATE_TIME_RE = /^(\d{4}-\d{2}-\d{2})?[Tt ]?(?:(\d{2}):\d{2}(?::\d{2}(?:\.\d+)?)?)?(Z|z|[-+]\d{2}:\d{2})?$/i;
 var TomlDate = class _TomlDate extends Date {
   #hasDate = false;
@@ -274,7 +270,7 @@ var TomlDate = class _TomlDate extends Date {
   }
 };
 
-// node_modules/smol-toml/dist/extract.js
+// ../sidecut-solo/node_modules/smol-toml/dist/extract.js
 function isDigit(char, base = 10) {
   return base === 16 ? char > 47 && char < 58 || char > 64 && char < 71 || char > 96 && char < 103 : char > 47 && char < 48 + base;
 }
@@ -483,7 +479,7 @@ function readDate(ctx, str, type, unsafeDelim, errPtr, temporalSuffix) {
   }
 }
 
-// node_modules/smol-toml/dist/util.js
+// ../sidecut-solo/node_modules/smol-toml/dist/util.js
 function skipComment(ctx) {
   for (; ctx.p < ctx.s.length; ctx.p++) {
     let c = ctx.s.charCodeAt(ctx.p);
@@ -509,7 +505,7 @@ function skipVoid(ctx, banNewLines, banComments) {
   }
 }
 
-// node_modules/smol-toml/dist/struct.js
+// ../sidecut-solo/node_modules/smol-toml/dist/struct.js
 function parseKey(ctx, end = 61) {
   let startPtr;
   let state = 0;
@@ -626,7 +622,7 @@ function parseArray(ctx) {
   TomlError.x("unfinished array", ctx, startPtr);
 }
 
-// node_modules/smol-toml/dist/parse.js
+// ../sidecut-solo/node_modules/smol-toml/dist/parse.js
 function peekTable(ctx, key, table, meta, type) {
   let t = table;
   let m = meta;
@@ -769,7 +765,7 @@ function parse(toml, options = {}) {
   return res;
 }
 
-// node_modules/smol-toml/dist/stringify.js
+// ../sidecut-solo/node_modules/smol-toml/dist/stringify.js
 var HAS_WELLFORMED = !!"".isWellFormed;
 
 // plugins/sidecut-solo/server/src/helper/lib/git.ts
@@ -1356,47 +1352,6 @@ function load(repo) {
   return result;
 }
 
-// plugins/sidecut-solo/server/src/helper/lib/paths.ts
-import { existsSync as existsSync3 } from "node:fs";
-import { dirname, join as join3 } from "node:path";
-var root = import.meta.dirname;
-while (!existsSync3(join3(root, ".codex-plugin", "plugin.json"))) {
-  const parent = dirname(root);
-  if (parent === root) throw new Error("Solo plugin root not found");
-  root = parent;
-}
-var pluginRoot = root;
-
-// plugins/sidecut-solo/server/src/helper/lib/agents.ts
-var SOURCE = join4(pluginRoot, "codex", "agents");
-function codexAgents(repo, install) {
-  const target = join4(repoRoot(repo), ".codex", "agents");
-  const profiles = readdirSync2(SOURCE).filter((name) => name.endsWith(".toml")).sort();
-  const rows = profiles.map((name) => {
-    const wanted = readFileSync3(join4(SOURCE, name), "utf8");
-    const path = join4(target, name);
-    if (!existsSync4(path)) return { profile: name, status: "missing" };
-    return {
-      profile: name,
-      status: readFileSync3(path, "utf8") === wanted ? "installed" : "different"
-    };
-  });
-  if (install) {
-    mkdirSync(target, { recursive: true });
-    for (const row of rows.filter((item) => item.status === "missing")) {
-      writeFileSync(join4(target, row.profile), readFileSync3(join4(SOURCE, row.profile)), {
-        flag: "wx"
-      });
-      row.status = "installed now";
-    }
-  }
-  return {
-    directory: target,
-    profiles: rows,
-    note: rows.some((row) => row.status === "different") ? "Some profiles differ from this Solo version; they were left alone. Compare and decide." : void 0
-  };
-}
-
 // plugins/sidecut-solo/server/src/helper/lib/authorization.ts
 var PUBLICATION_EFFECTS = ["none", "automatic", "unknown"];
 var HOST_SCOPES = ["allowed", "approval_required", "unknown"];
@@ -1436,8 +1391,8 @@ function resolveAuthorization(mergePolicy, input) {
 }
 
 // plugins/sidecut-solo/server/src/helper/lib/delivery.ts
-import { existsSync as existsSync7, lstatSync as lstatSync4, realpathSync as realpathSync4, writeFileSync as writeFileSync2 } from "node:fs";
-import { join as join7, resolve as resolve4 } from "node:path";
+import { existsSync as existsSync6, lstatSync as lstatSync4, realpathSync as realpathSync4, writeFileSync } from "node:fs";
+import { join as join6, resolve as resolve4 } from "node:path";
 
 // plugins/sidecut-solo/server/src/helper/lib/present.ts
 function safeText(value) {
@@ -1500,26 +1455,39 @@ function textReport(data) {
 }
 
 // plugins/sidecut-solo/server/src/helper/lib/reviews.ts
-import { existsSync as existsSync6, readdirSync as readdirSync4, readFileSync as readFileSync5 } from "node:fs";
-import { join as join6 } from "node:path";
+import { existsSync as existsSync5, readdirSync as readdirSync3, readFileSync as readFileSync4 } from "node:fs";
+import { join as join5 } from "node:path";
 
 // plugins/sidecut-solo/server/src/helper/lib/state.ts
 import { createHash as createHash2, randomBytes } from "node:crypto";
 import {
   closeSync,
-  existsSync as existsSync5,
+  existsSync as existsSync4,
   fsyncSync,
   lstatSync as lstatSync3,
-  mkdirSync as mkdirSync2,
+  mkdirSync,
   openSync,
-  readdirSync as readdirSync3,
-  readFileSync as readFileSync4,
+  readdirSync as readdirSync2,
+  readFileSync as readFileSync3,
   realpathSync as realpathSync3,
   renameSync,
   rmSync,
   writeSync
 } from "node:fs";
-import { dirname as dirname2, join as join5, resolve as resolve3 } from "node:path";
+import { dirname as dirname2, join as join4, resolve as resolve3 } from "node:path";
+
+// plugins/sidecut-solo/server/src/helper/lib/paths.ts
+import { existsSync as existsSync3 } from "node:fs";
+import { dirname, join as join3 } from "node:path";
+var root = import.meta.dirname;
+while (!existsSync3(join3(root, ".codex-plugin", "plugin.json"))) {
+  const parent = dirname(root);
+  if (parent === root) throw new Error("Solo plugin root not found");
+  root = parent;
+}
+var pluginRoot = root;
+
+// plugins/sidecut-solo/server/src/helper/lib/state.ts
 var RECORD_DIRS = ["solo-workflow"];
 var OWNER_MARKERS = RECORD_DIRS.map((name) => `${name}-owner`);
 var PHASES = ["explore", "investigate", "plan", "build", "verify", "review", "finish"];
@@ -1533,8 +1501,8 @@ function now() {
   return (/* @__PURE__ */ new Date()).toISOString();
 }
 function atomicJson(path, value) {
-  mkdirSync2(dirname2(path), { recursive: true });
-  const temp = join5(dirname2(path), `.write-${randomBytes(6).toString("hex")}`);
+  mkdirSync(dirname2(path), { recursive: true });
+  const temp = join4(dirname2(path), `.write-${randomBytes(6).toString("hex")}`);
   try {
     const fd = openSync(temp, "wx", 384);
     try {
@@ -1558,8 +1526,8 @@ function owns(record) {
   } catch {
     return false;
   }
-  const marker = OWNER_MARKERS.map((name) => join5(admin, name)).find((path) => existsSync5(path));
-  return Boolean(marker) && readFileSync4(marker, "ascii") === record.creation_token;
+  const marker = OWNER_MARKERS.map((name) => join4(admin, name)).find((path) => existsSync4(path));
+  return Boolean(marker) && readFileSync3(marker, "ascii") === record.creation_token;
 }
 function belongsTo(data, root2) {
   return root2 === data.repo || data.owned_worktrees.some(
@@ -1568,9 +1536,9 @@ function belongsTo(data, root2) {
 }
 function defaultTask(repo) {
   const root2 = realpathSync3(git(repo, ["rev-parse", "--show-toplevel"]));
-  const legacy = join5(commonDir(repo), RECORD_DIRS[0], "default", "task.json");
+  const legacy = join4(commonDir(repo), RECORD_DIRS[0], "default", "task.json");
   try {
-    if (belongsTo(JSON.parse(readFileSync4(legacy, "utf8")), root2)) return "default";
+    if (belongsTo(JSON.parse(readFileSync3(legacy, "utf8")), root2)) return "default";
   } catch {
   }
   const digest = createHash2("sha256").update(root2).digest("hex");
@@ -1605,10 +1573,10 @@ var Store = class {
     if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(task)) {
       throw new WorkflowError("Task ID must be a bounded filename, not a path");
     }
-    this.repo = existsSync5(repo) ? realpathSync3(repo) : resolve3(repo);
+    this.repo = existsSync4(repo) ? realpathSync3(repo) : resolve3(repo);
     const common = commonDir(repo);
-    const candidates2 = RECORD_DIRS.map((name) => join5(common, name, task));
-    const existing = candidates2.filter((path) => existsSync5(path));
+    const candidates2 = RECORD_DIRS.map((name) => join4(common, name, task));
+    const existing = candidates2.filter((path) => existsSync4(path));
     if (existing.length > 1) {
       throw new WorkflowError(
         "Ambiguous task records: current and older record directories both exist"
@@ -1616,16 +1584,16 @@ var Store = class {
     }
     this.directory = existing[0] ?? candidates2[0];
     this.others = candidates2.filter((path) => path !== this.directory);
-    this.path = join5(this.directory, "task.json");
-    this.lock = join5(this.directory, "writer.lock");
+    this.path = join4(this.directory, "task.json");
+    this.lock = join4(this.directory, "writer.lock");
   }
   acquire() {
-    if (this.others.some((path) => existsSync5(path))) {
+    if (this.others.some((path) => existsSync4(path))) {
       throw new WorkflowError(
         "Task directory changed or is ambiguous; inspect both records before resuming"
       );
     }
-    mkdirSync2(this.directory, { recursive: true });
+    mkdirSync(this.directory, { recursive: true });
     let fd;
     try {
       fd = openSync(this.lock, "wx", 384);
@@ -1660,20 +1628,20 @@ var Store = class {
     }
   }
   exists() {
-    return existsSync5(this.path);
+    return existsSync4(this.path);
   }
   /** Other task records here with an uncertain action or merge, or awaiting reconciliation. */
   openElsewhere() {
     const common = commonDir(this.repo);
     const names = [];
     for (const dir of RECORD_DIRS) {
-      const base = join5(common, dir);
-      if (!existsSync5(base)) continue;
-      for (const name of readdirSync3(base)) {
-        const path = join5(base, name, "task.json");
-        if (path === this.path || !existsSync5(path)) continue;
+      const base = join4(common, dir);
+      if (!existsSync4(base)) continue;
+      for (const name of readdirSync2(base)) {
+        const path = join4(base, name, "task.json");
+        if (path === this.path || !existsSync4(path)) continue;
         try {
-          const data = JSON.parse(readFileSync4(path, "utf8"));
+          const data = JSON.parse(readFileSync3(path, "utf8"));
           if (finished(data) || unstartedMerge(data)) continue;
           if (data.end_state === "needs_reconciliation" || uncertain(data)) names.push(name);
         } catch {
@@ -1686,14 +1654,14 @@ var Store = class {
   load() {
     let text;
     try {
-      text = readFileSync4(this.path, "utf8");
+      text = readFileSync3(this.path, "utf8");
     } catch {
       const name = this.directory.split("/").pop();
       throw new WorkflowError(
         `No task record for '${name}'. Merge requires task state even for a short task. If the task already exists, use its original --task ID and resume; otherwise run:
 ` + [
           "sh",
-          join5(pluginRoot, "server", "data", "helper", "solo"),
+          join4(pluginRoot, "server", "data", "helper", "solo"),
           "--repo",
           this.repo,
           "--task",
@@ -1721,7 +1689,7 @@ var Store = class {
   }
   start(goal, constraints, budget) {
     return this.writer(() => {
-      if (existsSync5(this.path))
+      if (existsSync4(this.path))
         throw new WorkflowError("Task exists; use resume instead of overwriting");
       if (!goal.trim() || budget !== void 0 && budget < 1) {
         throw new WorkflowError("Goal required and increment budget must be positive");
@@ -1859,7 +1827,7 @@ function reviewProblems(review) {
   return reasons;
 }
 function reviewDir(repo) {
-  return join6(commonDir(repo), "solo-reviews");
+  return join5(commonDir(repo), "solo-reviews");
 }
 function saveReview(repo, review, cap = 3, base, asked = true) {
   const head = review.head ?? "";
@@ -1906,16 +1874,16 @@ function saveReview(repo, review, cap = 3, base, asked = true) {
     ...round ? { deep_round: round } : {},
     at: now()
   };
-  const path = join6(reviewDir(repo), `${head}.json`);
+  const path = join5(reviewDir(repo), `${head}.json`);
   atomicJson(path, record);
   return { path, review: record, ...round ? { deep_rounds: { used: round, cap } } : {} };
 }
 function loadReview(repo, head) {
   if (!FULL_SHA.test(head)) return void 0;
-  const path = join6(reviewDir(repo), `${head}.json`);
-  if (!existsSync6(path)) return void 0;
+  const path = join5(reviewDir(repo), `${head}.json`);
+  if (!existsSync5(path)) return void 0;
   try {
-    return JSON.parse(readFileSync5(path, "utf8"));
+    return JSON.parse(readFileSync4(path, "utf8"));
   } catch {
     return void 0;
   }
@@ -1928,12 +1896,12 @@ function commitsAfter(repo, reviewed, head) {
 }
 function reviewsBelow(repo, head, base) {
   const dir = reviewDir(repo);
-  if (!existsSync6(dir)) return [];
+  if (!existsSync5(dir)) return [];
   const baseRefs = base ? [`refs/remotes/origin/${base}`, `refs/heads/${base}`].filter(
     (ref) => !gitRun(repo, ["rev-parse", "--verify", "--quiet", ref]).code
   ) : [];
   const found = [];
-  for (const name of readdirSync4(dir)) {
+  for (const name of readdirSync3(dir)) {
     const sha = name.replace(/\.json$/, "");
     if (baseRefs.some((ref) => !gitRun(repo, ["merge-base", "--is-ancestor", sha, ref]).code))
       continue;
@@ -2638,7 +2606,7 @@ ${detail}`);
 }
 function createWorktree(store, destination, ref) {
   const path = resolve4(destination);
-  if (existsSync7(path)) throw new WorkflowError("Task worktree destination must not exist");
+  if (existsSync6(path)) throw new WorkflowError("Task worktree destination must not exist");
   return store.writer(() => {
     const data = store.load();
     const oid = git(store.repo, ["rev-parse", "--verify", `${ref}^{commit}`]);
@@ -2654,7 +2622,7 @@ function createWorktree(store, destination, ref) {
     git(store.repo, ["worktree", "add", "--detach", path, oid]);
     record.path = realpathSync4(path);
     const admin = git(record.path, ["rev-parse", "--path-format=absolute", "--git-dir"]);
-    writeFileSync2(join7(admin, "solo-workflow-owner"), record.creation_token, "ascii");
+    writeFileSync(join6(admin, "solo-workflow-owner"), record.creation_token, "ascii");
     record.status = "created";
     Object.assign(data, { snapshot: inventory(record.path), updated_at: now() });
     store.save(data);
@@ -2662,7 +2630,7 @@ function createWorktree(store, destination, ref) {
   });
 }
 function cleanupWorktree(store, destination, preservedRef) {
-  const path = existsSync7(destination) ? realpathSync4(destination) : resolve4(destination);
+  const path = existsSync6(destination) ? realpathSync4(destination) : resolve4(destination);
   return store.writer(() => {
     const data = store.load();
     const owned = data.owned_worktrees.find(
@@ -2694,7 +2662,7 @@ function cleanupWorktree(store, destination, preservedRef) {
     const slash = (item) => item.replaceAll("\\", "/");
     const spellings = new Set([path, resolve4(destination)].map(slash));
     const listed = listing.split("\n").map((line) => slash(line.replace(/^worktree /, "")));
-    if (existsSync7(path) || listed.some((item) => spellings.has(item))) {
+    if (existsSync6(path) || listed.some((item) => spellings.has(item))) {
       throw new WorkflowError("Cleanup postcondition failed");
     }
     if (git(store.repo, ["rev-parse", `${durableRef}^{commit}`]) !== target) {
@@ -2709,12 +2677,12 @@ function cleanupWorktree(store, destination, preservedRef) {
 }
 
 // plugins/sidecut-solo/server/src/helper/lib/docs.ts
-import { existsSync as existsSync9, readdirSync as readdirSync6, readFileSync as readFileSync7, statSync as statSync2 } from "node:fs";
-import { dirname as dirname3, join as join9, normalize as normalize2, relative } from "node:path";
+import { existsSync as existsSync8, readdirSync as readdirSync5, readFileSync as readFileSync6, statSync as statSync2 } from "node:fs";
+import { dirname as dirname3, join as join8, normalize as normalize2, relative } from "node:path";
 
 // plugins/sidecut-solo/server/src/helper/lib/names.ts
-import { existsSync as existsSync8, readdirSync as readdirSync5, readFileSync as readFileSync6, statSync } from "node:fs";
-import { basename, join as join8 } from "node:path";
+import { existsSync as existsSync7, readdirSync as readdirSync4, readFileSync as readFileSync5, statSync } from "node:fs";
+import { basename, join as join7 } from "node:path";
 var SOLO_SKILLS = [
   "solo",
   "solo-decide",
@@ -2814,14 +2782,14 @@ var RETIRED_HELPERS = ["scripts/solo.ts"];
 var CURRENT_AFTER = /^(?:\.toml|\.local\.toml|:start|:end|-owner| marker|\/(?:TASK|<task>))/;
 var CURRENT_DIR = /(?:\.git\/|state\/|\)\/|_HOME\/|\$\{?[A-Z_]*STATE[A-Z_]*\}?\/)$/;
 function manifest() {
-  const data = JSON.parse(readFileSync6(join8(pluginRoot, ".codex-plugin", "plugin.json"), "utf8"));
+  const data = JSON.parse(readFileSync5(join7(pluginRoot, ".codex-plugin", "plugin.json"), "utf8"));
   const name = String(data.name);
   const repository = String(data.repository ?? "").replace(/^https:\/\/github\.com\//, "").replace(/\.git$/, "");
-  const skills = readdirSync5(join8(pluginRoot, "skills")).filter(
-    (entry) => existsSync8(join8(pluginRoot, "skills", entry, "SKILL.md"))
+  const skills = readdirSync4(join7(pluginRoot, "skills")).filter(
+    (entry) => existsSync7(join7(pluginRoot, "skills", entry, "SKILL.md"))
   );
-  const agentDir = join8(pluginRoot, "codex", "agents");
-  const agents = (existsSync8(agentDir) ? readdirSync5(agentDir) : []).filter((entry) => entry.endsWith(".toml")).map((entry) => entry.replace(/\.toml$/, ""));
+  const agentDir = join7(pluginRoot, "codex", "agents");
+  const agents = (existsSync7(agentDir) ? readdirSync4(agentDir) : []).filter((entry) => entry.endsWith(".toml")).map((entry) => entry.replace(/\.toml$/, ""));
   const owner = repository.split("/")[0] || "SidecutStudio";
   return {
     name,
@@ -2904,11 +2872,11 @@ function retiredNames(repo) {
   const files = candidates(root2);
   const findings = [];
   for (const file of files) {
-    const path = join8(root2, file);
+    const path = join7(root2, file);
     let text;
     try {
       if (!statSync(path).isFile() || statSync(path).size > 1e6) continue;
-      text = readFileSync6(path, "utf8");
+      text = readFileSync5(path, "utf8");
     } catch {
       continue;
     }
@@ -2936,13 +2904,13 @@ var NOT_DOCS = /^(?:CHANGELOG|LICENSE|NOTICE)[^/]*$/i;
 var ABBREVIATIONS = /\b(?:e\.g|i\.e|etc|vs|cf|approx|no|Mr|Ms|Dr|St)\.$/i;
 function listFiles(root2) {
   try {
-    return git(root2, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], false).split("\0").filter((path) => path && existsSync9(join9(root2, path)));
+    return git(root2, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], false).split("\0").filter((path) => path && existsSync8(join8(root2, path)));
   } catch {
     const found = [];
     const walk = (dir) => {
       let entries;
       try {
-        entries = readdirSync6(join9(root2, dir), { withFileTypes: true });
+        entries = readdirSync5(join8(root2, dir), { withFileTypes: true });
       } catch {
         return;
       }
@@ -3038,7 +3006,7 @@ function manifestScripts(root2, files) {
   for (const file of manifests) {
     try {
       for (const name of Object.keys(
-        JSON.parse(readFileSync7(join9(root2, file), "utf8")).scripts ?? {}
+        JSON.parse(readFileSync6(join8(root2, file), "utf8")).scripts ?? {}
       ))
         names.add(name);
     } catch {
@@ -3097,7 +3065,7 @@ function docsCheck(repo, options = {}) {
   const read2 = (file) => {
     if (!texts.has(file)) {
       try {
-        texts.set(file, readFileSync7(join9(root2, file), "utf8"));
+        texts.set(file, readFileSync6(join8(root2, file), "utf8"));
       } catch {
         texts.set(file, "");
       }
@@ -3105,7 +3073,7 @@ function docsCheck(repo, options = {}) {
     return texts.get(file);
   };
   for (const file of docs) {
-    const path = join9(root2, file);
+    const path = join8(root2, file);
     if (!statSync2(path).isFile() || statSync2(path).size > 1e6) continue;
     const text = read2(file);
     const here = dirname3(file);
@@ -3119,7 +3087,7 @@ function docsCheck(repo, options = {}) {
         const token = span.replace(/^\.\//, "").replace(/(?::\d+(?:-\d+)?|#.*)$/, "").replace(/[.,;:]$/, "");
         if (!token || /[<>$|=()@~\\]|:\/\/|^\//.test(token)) continue;
         if (token.split("/").some((part) => /^[A-Z][A-Z0-9_]+$/.test(part))) continue;
-        const fromDoc = relative(".", join9(here, token));
+        const fromDoc = relative(".", join8(here, token));
         const first = token.split("/")[0];
         const relativeToDoc = token.startsWith("../") || here !== "." && exists(fromDoc);
         const wasHere = !top.has(first) && deleted.has(token.replace(/\/$/, "")) && !/\b(?:deleted|removed|retired|renamed|moved|gone|dropped|formerly|used to)\b/i.test(raw);
@@ -3153,9 +3121,9 @@ function docsCheck(repo, options = {}) {
         } catch {
           linked = rawPath;
         }
-        const resolved = linked ? relative(".", linked.startsWith("/") ? `.${linked}` : join9(here, linked)) : file;
+        const resolved = linked ? relative(".", linked.startsWith("/") ? `.${linked}` : join8(here, linked)) : file;
         if (resolved.startsWith("..")) continue;
-        if (linked && !exists(resolved) && !existsSync9(join9(root2, resolved))) {
+        if (linked && !exists(resolved) && !existsSync8(join8(root2, resolved))) {
           problems2.push({
             file,
             line,
@@ -3341,18 +3309,18 @@ async function run(store, key, argv, timeout = 120) {
 }
 
 // plugins/sidecut-solo/server/src/helper/lib/handoff.ts
-import { existsSync as existsSync10, readFileSync as readFileSync8, rmSync as rmSync2 } from "node:fs";
-import { join as join10 } from "node:path";
+import { existsSync as existsSync9, readFileSync as readFileSync7, rmSync as rmSync2 } from "node:fs";
+import { join as join9 } from "node:path";
 var GRACE_MS = 6e4;
 function prNumber(pr) {
   return /([1-9][0-9]*)$/.exec(pr)?.[1] ?? pr;
 }
 function recordPath(repo, pr) {
-  return join10(commonDir(repo), "solo-handoffs", `pr-${prNumber(pr)}.json`);
+  return join9(commonDir(repo), "solo-handoffs", `pr-${prNumber(pr)}.json`);
 }
 function read(path) {
   try {
-    return JSON.parse(readFileSync8(path, "utf8"));
+    return JSON.parse(readFileSync7(path, "utf8"));
   } catch {
     return {};
   }
@@ -3460,7 +3428,7 @@ async function waitMerge(repo, pr, require2, timeoutS, intervalS) {
       }
     }
   } finally {
-    if (existsSync10(path)) {
+    if (existsSync9(path)) {
       const record = read(path);
       if (record.waiter?.pid === process.pid) {
         delete record.waiter;
@@ -3620,9 +3588,9 @@ async function automerge(repo, pr, options) {
 }
 
 // plugins/sidecut-solo/server/src/helper/lib/qa.ts
-import { readFileSync as readFileSync9 } from "node:fs";
-import { join as join11 } from "node:path";
-var SCHEMAS = join11(pluginRoot, "server", "data", "qa");
+import { readFileSync as readFileSync8 } from "node:fs";
+import { join as join10 } from "node:path";
+var SCHEMAS = join10(pluginRoot, "server", "data", "qa");
 function typeMatches(type, value) {
   if (type === "null") return value === null;
   if (type === "array") return Array.isArray(value);
@@ -3688,7 +3656,7 @@ function schemaErrors(schema2, value, at = "$") {
   return errors;
 }
 function schema(name) {
-  return JSON.parse(readFileSync9(join11(SCHEMAS, `${name}.schema.json`), "utf8"));
+  return JSON.parse(readFileSync8(join10(SCHEMAS, `${name}.schema.json`), "utf8"));
 }
 function runProblems(scenario, run2) {
   const found = [
@@ -3804,7 +3772,7 @@ function comparePair(withRun, withoutRun) {
   return lines;
 }
 function qaCommand(command, paths) {
-  const [scenario, ...runs] = paths.map((path) => JSON.parse(readFileSync9(path, "utf8")));
+  const [scenario, ...runs] = paths.map((path) => JSON.parse(readFileSync8(path, "utf8")));
   const [first, second] = runs;
   const compare = command === "qa-compare";
   const found = compare ? pairProblems(scenario, first, second) : runProblems(scenario, first);
@@ -3820,8 +3788,8 @@ function qaCommand(command, paths) {
 }
 
 // plugins/sidecut-solo/server/src/helper/lib/surface.ts
-import { readFileSync as readFileSync10 } from "node:fs";
-import { join as join12 } from "node:path";
+import { readFileSync as readFileSync9 } from "node:fs";
+import { join as join11 } from "node:path";
 var NOT_SEEN = [
   /(^|\/)(tests?|__tests__|e2e|fixtures|__snapshots__|node_modules|\.github)\//i,
   /^(dist|build|out)\//,
@@ -3917,7 +3885,7 @@ function userFacing(dir, base, head, policy) {
     ];
     changed = changedLines(from) + untracked.reduce((sum, p) => {
       try {
-        return sum + readFileSync10(join12(repo, p), "utf8").split("\n").length;
+        return sum + readFileSync9(join11(repo, p), "utf8").split("\n").length;
       } catch {
         return sum;
       }
@@ -4107,10 +4075,6 @@ var COMMANDS = {
     help: "Compare with/without-plugin runs",
     positionals: ["scenario", "with", "without"]
   },
-  "codex-agents": {
-    help: "Show or install Solo's agent profiles in this project's .codex/agents/",
-    options: { install: { kind: "flag" } }
-  },
   "docs-check": {
     help: "Check instructions and docs against the repository: paths, links and anchors, package scripts and Solo names; exits 1 on problems",
     options: {
@@ -4240,7 +4204,7 @@ function summary(data) {
   };
 }
 function json(path) {
-  return JSON.parse(readFileSync11(path, "utf8"));
+  return JSON.parse(readFileSync10(path, "utf8"));
 }
 function inlineReview(args) {
   const count = args["blocking-findings"];
@@ -4279,7 +4243,7 @@ function reviewFrom(args, repo, base) {
   );
 }
 function brief(repo, settings) {
-  const solo = `sh ${JSON.stringify(join13(pluginRoot, "server", "data", "helper", "solo"))}`;
+  const solo = `sh ${JSON.stringify(join12(pluginRoot, "server", "data", "helper", "solo"))}`;
   const checks = settings.required_checks?.length ? settings.required_checks.join(", ") : "the base branch's protection rules";
   const policy = settings.merge ?? DEFAULTS.merge;
   return [
@@ -4417,9 +4381,6 @@ async function main(argv) {
       return qaCommand(command, [positional(0), positional(1)]);
     case "qa-compare":
       return qaCommand(command, [positional(0), positional(1), positional(2)]);
-    case "codex-agents":
-      result = codexAgents(repo, Boolean(args.install));
-      break;
     case "docs-check":
       result = docsCheck(repo, { oneSentencePerLine: Boolean(args["one-sentence-per-line"]) });
       break;
@@ -4550,7 +4511,7 @@ if (import.meta.main) {
     console.error(`Blocked: ${message}`);
     if (name === "merge")
       console.error(
-        `Merges follow solo-ship, which lists every requirement: read ${join13(pluginRoot, "skills", "solo-ship", "SKILL.md")}`
+        `Merges follow solo-ship, which lists every requirement: read ${join12(pluginRoot, "skills", "solo-ship", "SKILL.md")}`
       );
     process.exit(2);
   }

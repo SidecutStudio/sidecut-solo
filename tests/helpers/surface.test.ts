@@ -107,14 +107,15 @@ describe('a visual change invoked through review gets the design pass', () => {
     expect(review).toMatch(/design.*(?:coverage|review)|(?:coverage|review).*design/i);
   });
 
-  test('the router, build, finish and the reviewer agent all send visual changes there', () => {
+  test("the router, build, finish and the reviewer's prompt all send visual changes there", () => {
     for (const path of [
       'skills/solo/SKILL.md',
       'skills/solo-build/SKILL.md',
       'skills/solo-ship/SKILL.md',
     ])
       expect(read(path)).toContain('solo-design');
-    for (const path of ['agents/reviewer.md', 'codex/agents/solo-reviewer.toml'])
-      expect(read(path)).toMatch(/rendered design (?:wasn't|was not) reviewed/);
+    expect(read('skills/solo-review/references/reviewer-agent.md')).toMatch(
+      /rendered design (?:wasn't|was not) reviewed/,
+    );
   });
 });

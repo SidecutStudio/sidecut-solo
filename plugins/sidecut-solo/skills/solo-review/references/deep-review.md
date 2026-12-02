@@ -22,7 +22,7 @@ List all skips explicitly.
 
 ## Host execution
 
-In Claude Code, run the bundled review-change workflow by passing the installed plugin file path server/data/workflows/review-change.js to its workflow runner.
+In Claude Code, run the bundled review-change workflow by passing the installed plugin file path server/data/workflows/review-change.js to its workflow runner. It starts every reviewer and refuter as a general-purpose agent with the matching prompt file's text.
 
 Pass repo, base, head, files, requirements, high_risk and behavior_docs.
 
@@ -34,15 +34,13 @@ Inspect ready_allowed, confirmed, unverified, refuted, unreviewed, skipped, area
 
 When ready_allowed is false, do not report ready. Include observed wall time from completion output.
 
-In Codex, use native solo_reviewer workers for each area and interactions.
+In Codex, spawn a general worker for each area and interactions with the text of [reviewer-agent.md](reviewer-agent.md) as its instructions.
 
-Use solo_refuter workers for serious findings and shared minor findings.
-
-If profiles are unavailable, pass the bundled role instructions to native workers.
+Spawn general workers with the text of [refuter-agent.md](refuter-agent.md) for serious findings and shared minor findings.
 
 Pass `model` and `reasoning_effort` on `spawn_agent` for each worker: a listed cheaper model such as `codex_review_model` for ordinary areas when the allowance permits it, and the parent's model and effort for high-risk areas, interactions and serious refuters.
 
-In Gemini/Antigravity, launch `invoke_subagent` with `TypeName` set to `reviewer` for each area and interactions, and `refuter` for findings (`Model: "flash"` for ordinary areas when the allowance permits it, and `"inherit"` for high-risk areas, interactions and serious refuters).
+In Gemini/Antigravity, launch `invoke_subagent` with the text of reviewer-agent.md as the task for each area and interactions, and refuter-agent.md for findings (`Model: "flash"` for ordinary areas when the allowance permits it, and `"inherit"` for high-risk areas, interactions and serious refuters).
 
 Without subagents, report deep review unavailable and perform a normal review.
 

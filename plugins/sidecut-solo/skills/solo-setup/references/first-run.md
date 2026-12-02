@@ -16,4 +16,4 @@ With consent, save project choices in `solo-workflow.toml`. Save personal choice
 
 If the user chooses to keep defaults for this project, offer that as a saved choice in the same question. Save a comment-only `solo-workflow.local.toml` when they explicitly choose to remember it. If they skip for now, write nothing and use the neutral defaults for the rest of the task. Unanswered offers grant no permission to write or merge.
 
-Run `solo config` again after saving. Say in one line where settings live and use them when resuming the task. The first-run offer does not authorize instruction wiring, project profiles, commits or hosted changes.
+Run `solo config` again after saving. Say in one line where settings live and use them when resuming the task. The first-run offer does not authorize instruction wiring, commits or hosted changes.

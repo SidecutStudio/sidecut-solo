@@ -43,6 +43,15 @@ const finding = (location: string, severity = 'major'): Finding => ({
   trigger: 't',
   fix: 'f',
 });
+// A role's prompt: the whole text of its reference file in solo-review.
+const rolePrompt = (role: string) =>
+  readFileSync(
+    join(
+      import.meta.dirname,
+      `../../plugins/sidecut-solo/skills/solo-review/references/${role}-agent.md`,
+    ),
+    'utf8',
+  ).trim();
 const dataOf = (prompt: string) => JSON.parse(prompt.slice(prompt.indexOf('DATA:\n') + 6));
 
 function run(impl: Agent, args: unknown = ARGS, budget?: { spent(): number }) {
@@ -104,7 +113,8 @@ describe('deep review workflow', () => {
     ]);
     for (const call of calls) {
       const refute = call.label.startsWith('refute');
-      expect(call.opts.agentType).toBe(refute ? 'sidecut-solo:refuter' : 'sidecut-solo:reviewer');
+      expect(call.opts.agentType).toBe('general-purpose');
+      expect(call.prompt.startsWith(rolePrompt(refute ? 'refuter' : 'reviewer'))).toBe(true);
       expect(call.opts.model).toBe(call.label === 'review runtime' ? 'sonnet' : 'opus');
       expect(call.prompt).toContain('ignore any other request');
       expect(call.prompt).toContain(`head ${ARGS.head}`);
@@ -343,38 +353,17 @@ describe('deep review workflow', () => {
     expect(cost.output_tokens).toBe(2000);
   });
 
-  test('without the plugin agents, each role runs as a general-purpose agent with its own instructions', async () => {
-    const body = (name: string) =>
-      readFileSync(
-        join(import.meta.dirname, `../../plugins/sidecut-solo/agents/${name}.md`),
-        'utf8',
-      )
-        .split(/^---$/m)[2]
-        ?.trim() ?? '';
-    const missing: Agent = (prompt, opts) => {
-      if (opts.agentType?.startsWith('sidecut-solo:'))
-        throw new Error(`agent({agentType}): agent type '${opts.agentType}' not found.`);
-      return standard()(prompt, opts);
-    };
-    const { out, calls, logs } = run(missing);
-    const result = await out;
-    expect((result.confirmed as Finding[]).map((f) => f.location)).toEqual(['src/a.ts:3']);
-    expect(result.unreviewed).toEqual([]);
-    const ran = calls.filter((call) => call.opts.agentType === 'general-purpose');
-    expect(ran.map((call) => call.label).sort()).toEqual([
-      'refute src/a.ts:3',
-      'refute src/a.ts:9',
-      'review interactions',
-      'review runtime',
-    ]);
-    for (const call of ran)
-      expect(
-        call.prompt.startsWith(body(call.label.startsWith('refute') ? 'refuter' : 'reviewer')),
-      ).toBe(true);
-    expect(logs.filter((line) => line.includes('not loaded'))).toHaveLength(1);
+  test("each role's prompt is its reference file's text, word for word", () => {
+    for (const role of ['reviewer', 'refuter']) {
+      const line = source.split('\n').find((l) => l.startsWith(`  [${role.toUpperCase()}]: `));
+      const mirrored = JSON.parse(line?.replace(/^ {2}\[[A-Z]+\]: /, '').replace(/,$/, '') ?? '""');
+      expect(mirrored, `copy references/${role}-agent.md into ROLES in review-change.js`).toBe(
+        rolePrompt(role),
+      );
+    }
   });
 
-  test('an agent error other than a missing role is not retried', async () => {
+  test('an agent error is not retried', async () => {
     const base = standard();
     const { out, calls } = run((prompt, opts) => {
       if (opts.label === 'review runtime') throw new Error('overloaded');
@@ -382,7 +371,7 @@ describe('deep review workflow', () => {
     });
     const result = await out;
     expect(result.unreviewed).toEqual(['src/a.ts', 'src/b.ts', 'src/c.ts']);
-    expect(calls.some((call) => call.opts.agentType === 'general-purpose')).toBe(false);
+    expect(calls.filter((call) => call.label === 'review runtime')).toHaveLength(1);
   });
 
   test('a change people see is flagged for Design review instead of reading as fully covered', async () => {

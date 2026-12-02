@@ -40,7 +40,7 @@ Verify claimed provider outcomes before reporting them. Report decisions, skippe
 | solo-design | Inspect rendered design starting from what is already known about the surface, get a cold second look, and challenge findings before consequential decisions. |
 | solo-qa | Exercise actual journeys, boundaries, saved state and recovery. |
 | solo-ship | Recover work, verify the latest head, deliver with permission and confirm each requested output. |
-| solo-setup | Offer first-run setup, maintain settings and instruction wiring, and install missing project profiles only on request. |
+| solo-setup | Offer first-run setup and maintain settings and instruction wiring. |
 | solo-context | Discover scoped project guidance and scaffold context packs or maintain evidence-backed coding standards and review docs. |
 | solo-retro | Correct demonstrated recurring working-method failures with a scoped change. |
 | solo-dogfood | Record requested real use or equivalent comparisons without overstating attribution. |
@@ -113,13 +113,11 @@ A malformed or unavailable hook input fails open without becoming merge permissi
 
 The standard skill log is local and on by default (opt out via `SIDECUT_SKILL_LOG=0`, `DO_NOT_TRACK=1`, or CI). Solo has no usage report of its own: Sidecut Agentskills' `agentskills-usage` reads that log.
 
-Reviewer, refuter, investigator and verifier instructions live in agents. Generated Codex profiles use solo role prefixes and remain synchronized with those instructions.
-
-Install missing project profiles only on request. Never overwrite an existing profile or change global configuration through setup.
+Reviewer, refuter, investigator and verifier prompts live beside the skills that use them: `reviewer-agent.md` and `refuter-agent.md` in solo-review's references, `investigator-agent.md` in solo-debug's and `verifier-agent.md` in solo-qa's. Solo ships no agent types or Codex profiles: each host starts a general subagent with the prompt file's text (Claude Code's `general-purpose` agent, a Codex worker, Gemini/Antigravity's `invoke_subagent` or `self`). Setup never changes global configuration.
 
 Native role instructions do not promise filesystem isolation. Check actual host capabilities before claiming parity gaps or enforcement.
 
-Claude deep review uses server/data/workflows/review-change.js. Codex uses native roles and Gemini/Antigravity uses `invoke_subagent` (`TypeName` reviewer, refuter, investigator, verifier) for equivalent area, interactions and refutation coverage.
+Claude deep review uses server/data/workflows/review-change.js, which carries the reviewer and refuter prompts' text and starts each role as a general-purpose agent. Codex workers and Gemini/Antigravity's `invoke_subagent` take the same prompt files for equivalent area, interactions and refutation coverage.
 
 ## Settings and helper commands
 
@@ -148,7 +146,6 @@ A hands-off task ([hands-off.md](hands-off.md)) takes the recommended option at 
 | brief | Print the delivery paragraph a parent pastes into a sub-agent's brief. |
 | worktree, cleanup, delete-merged | Create owned workspaces and remove only proven-preserved task resources. |
 | qa-check, qa-compare, report | Validate saved evidence and compare equivalent executions. |
-| codex-agents | Inspect or install missing project profiles without overwriting existing files. |
 | docs-check | Check project instructions and docs against the repository: paths, links and anchors, package scripts, Solo names and optionally one sentence per line. Exits 1 on problems. |
 | retired-names | Find retired Solo plugin, repository, helper path and skill names in project instructions, the Codex marketplace file and hooks. |
 

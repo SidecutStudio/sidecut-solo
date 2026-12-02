@@ -42,7 +42,6 @@ Run the launcher's `--help` and each command's `--help` for exact options. Host 
 | `worktree`, `cleanup`, `delete-merged` | Manage task-owned copies and proven-safe cleanup |
 | `report` | Produce a shareable result summary |
 | `qa-check`, `qa-compare` | Validate records and compare supported with-plugin and without-plugin pairs |
-| `codex-agents` | Inspect or install project agent profiles |
 | `docs-check` | Find doc paths, links, anchors, scripts and Solo names that no longer match the repository |
 | `retired-names` | Find instructions, marketplace files and hooks that still name a retired Solo plugin, repository, helper or skill |
 
@@ -62,22 +61,24 @@ Only the repository's generator changes protected paths. Invalid settings block 
 
 ## Agents
 
-| Role | Scope |
-| --- | --- |
-| Reviewer | Independent review of the exact change |
-| Refuter | Attempt to disprove one finding |
-| Investigator | Broad inventories and noisy evidence |
-| Verifier | One allowed journey and its observations |
+| Role | Scope | Prompt |
+| --- | --- | --- |
+| Reviewer | Independent review of the exact change | solo-review's `references/reviewer-agent.md` |
+| Refuter | Attempt to disprove one finding | solo-review's `references/refuter-agent.md` |
+| Investigator | Broad inventories and noisy evidence | solo-debug's `references/investigator-agent.md` |
+| Verifier | One allowed journey and its observations | solo-qa's `references/verifier-agent.md` |
+
+Solo ships no agent types. Each role is a general subagent started with its prompt file's whole text, then the brief. The path is under `skills/<skill>/` in the loaded plugin root.
 
 Give workers the goal, permission limits, exact repository and head, prior evidence and stopping point. Check returned claims before relying on them.
 
 Start the reviewer and refuter on the model and effort their review level names, in either host. Keep the parent's model and effort for the investigator and verifier unless the user chooses another.
 
-Claude Code uses `sidecut-solo:reviewer`, `refuter`, `investigator` and `verifier` plugin agents; the Agent tool takes `model` and `effort`.
+Claude Code starts the Agent tool's `general-purpose` agent with the prompt file's text at the top of its prompt; the Agent tool takes `model` and `effort`.
 
-Codex uses installed `solo_reviewer`, `solo_refuter`, `solo_investigator` and `solo_verifier` profiles when available. Otherwise pass the matching agent instructions to a native worker. The profiles carry no model or effort, so pass `model` and `reasoning_effort` on `spawn_agent`; use only model names the host lists.
+Codex spawns a general worker with `spawn_agent`, passing the prompt file's text as its instructions, and `model` and `reasoning_effort` as the role needs them; use only model names the host lists.
 
-Gemini/Antigravity uses `invoke_subagent` with `TypeName` set to `reviewer`, `refuter`, `investigator` or `verifier` (or passes the matching `agents/<role>.md` instructions to `self` when plugin agents are not registered), using `Model` (`inherit`, `flash_lite`, `flash`, or `pro`).
+Gemini/Antigravity uses `invoke_subagent` with the prompt file's text as the task, or `self` with the file's instructions, using `Model` (`inherit`, `flash_lite`, `flash`, or `pro`).
 
 Read-only roles receive no publication or destructive permission. Read-only instructions and tool restrictions are not a sandbox guarantee; shell tools can have effects.
 

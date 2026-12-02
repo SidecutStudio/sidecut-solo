@@ -257,7 +257,7 @@
           "request": "Configure the required checks and merge policy"
         },
         {
-          "request": "Change the worktrees setting and the project agent profiles"
+          "request": "Change the worktrees setting and the checks Solo runs"
         }
       ],
       "negatives": [

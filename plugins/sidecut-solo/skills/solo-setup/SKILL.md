@@ -1,6 +1,6 @@
 ---
 name: solo-setup
-description: "Maintains Solo settings and repository instruction wiring. Use when setting up Solo or configuring checks, merge policy, worktrees or project agent profiles. Not for product code, dependency installation or CI edits (use solo-build)."
+description: "Maintains Solo settings and repository instruction wiring. Use when setting up Solo or configuring checks, merge policy or worktrees. Not for product code, dependency installation or CI edits (use solo-build)."
 argument-hint: "[setting to change]"
 allowed-tools:
   - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" config *)
@@ -34,9 +34,7 @@ Resolve the actual Git checkout and run `solo config`. If called by another skil
 11. Add or refresh only the Solo instruction block using [agents-section.md](references/agents-section.md). Preserve every unrelated instruction.
     Replace each retired Solo plugin, repository, helper path or skill name from step 1 with the current name it gives.
 12. Run `solo config` and `solo retired-names` again and confirm expected files without problems or retired names. Run each configured check once. Report failures without weakening settings.
-13. For project Codex roles, run `solo codex-agents` to list installed and missing profiles: solo_reviewer, solo_refuter, solo_investigator and solo_verifier. Run `solo codex-agents --install` only when the user asks. It copies missing profiles into the project's `.codex/agents` and never overwrites a file.
-    For a modified existing profile, show the difference and let the user decide. Never edit global Codex configuration or `~/.codex`. Without project profiles, use the bundled role instructions for native subagents.
-    Check current host documentation before saying a host cannot register a role or enforce permissions. A role's prose alone is not a sandbox boundary.
+13. Solo before 0.48.1 could copy Codex profiles named `solo-reviewer.toml`, `solo-refuter.toml`, `solo-investigator.toml` and `solo-verifier.toml` into the project's `.codex/agents/`. If any are there, say Solo no longer uses them and delete them only when the user asks. Never edit global Codex configuration or `~/.codex`.
 14. Commit settings, instruction edits and applicable ignore rules together unless the user excludes commits.
 15. In a new repository, include settings in its first PR. Default merge to ask unless already authorized. Record required checks after observing actual PR names.
 

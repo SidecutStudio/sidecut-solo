@@ -6,5 +6,6 @@ eval-results/
 .env*
 solo-workflow.local.toml
 .claude/settings.local.json
+.codex/agents/
 # sidecut:end house-style
 dist/
