@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.48.1] - 2026-12-01
+
+### Changed
+
+- The reviewer, refuter, investigator and verifier prompts live beside the skills that use them: `reviewer-agent.md` and `refuter-agent.md` in `solo-review`'s references, `investigator-agent.md` in `solo-debug`'s and `verifier-agent.md` in `solo-qa`'s. Each host starts a general subagent with the prompt file's text: Claude Code's `general-purpose` agent, a Codex worker from `spawn_agent`, and Gemini/Antigravity's `invoke_subagent` or `self`. The text of each prompt is unchanged; the tool limits the agent frontmatter held are now a line at the top of each prompt, as instructions.
+- The deep-review workflow starts every reviewer and refuter as a general-purpose agent with its prompt file's text, so it no longer depends on Solo's agents being loaded. A test keeps the copy in `review-change.js` equal to the files.
+- `solo-setup` no longer offers Codex profiles. It says when a project still has the `solo-*.toml` profiles an earlier Solo copied into `.codex/agents/`, and deletes them only when asked.
+- The Codex review subagent should be checked by hand once: a standard review in Codex, to see the worker takes the prompt file's text and returns findings.
+
+### Removed
+
+- The `sidecut-solo:reviewer`, `refuter`, `investigator` and `verifier` agent types, the plugin's `agents/` folder and the generated Codex profiles in `codex/agents/` and `.codex/agents/`.
+- The helper's `solo codex-agents` command and `scripts/codex-agents.ts`, with their step in `npm run build`, `npm run check` and the pre-push hook, and the profiles' `protected_paths` entries in `solo-workflow.toml`. The repo's `.gitignore` takes the template's `.codex/agents/` line again.
+
 ## [0.48.0] - 2026-12-01
 
 ### Added
