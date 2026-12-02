@@ -1,5 +1,5 @@
 // Personal defaults, repository settings, then the local override. Tables merge one level.
-// Repository settings live in .solo/; the old solo-workflow.toml files are read for one release.
+// Repository settings live in .solo/. The old solo-workflow.toml files are found and reported, never read.
 import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -8,11 +8,10 @@ import { git } from './git.ts';
 import { REVIEW_POLICIES } from './review.ts';
 
 const LAYERS = ['.solo/config.toml', '.solo/config.local.toml'] as const;
+/** The settings files before .solo/ (0.49.0). Solo 0.50.0 stopped reading them. */
 const OLD_LAYERS = ['solo-workflow.toml', 'solo-workflow.local.toml'] as const;
-/** The legacy layout: the team's old file, then whichever local override exists. */
-const LEGACY_LAYERS = [...OLD_LAYERS, '.solo/config.local.toml'] as const;
-/** The files that hold the team's settings: packs declared there are the repo's own. */
-export const REPO_LAYERS = new Set(['.solo/config.toml', 'solo-workflow.toml']);
+/** The file that holds the team's settings: packs declared there are the repo's own. */
+export const REPO_LAYERS = new Set(['.solo/config.toml']);
 export const MERGE_POLICIES = ['ask', 'when-green', 'never'] as const;
 export const MERGE_METHODS = ['squash', 'merge', 'rebase'] as const;
 const WORKTREE_POLICIES = ['always', 'when-overlapping', 'never'] as const;
@@ -26,6 +25,7 @@ const PERSONAL_KEYS = new Set([
   'review_effort',
   'deep_review_rounds',
   'voice_guide',
+  'plans_dir',
   'packs',
 ]);
 
@@ -44,6 +44,7 @@ export const KEYS: Record<string, Kind> = {
   review_effort: 'string',
   deep_review_rounds: 'number',
   voice_guide: 'string',
+  plans_dir: 'string',
   integrations: 'table',
   packs: 'packs',
 };
@@ -82,6 +83,7 @@ type Settings = {
   review_effort?: string;
   deep_review_rounds?: number;
   voice_guide?: string;
+  plans_dir?: string;
   integrations?: Record<string, string>;
   packs?: DeclaredPack[];
 };
@@ -190,6 +192,11 @@ function problems(
         key,
         `${name}: [integrations] accepts nonempty strings for ${INTEGRATIONS.join(', ')}`,
       ]);
+    } else if (key === 'plans_dir' && REPO_LAYERS.has(name) && /^(~|\/)/.test(value as string)) {
+      found.push([
+        key,
+        `${name}: a 'plans_dir' outside the repo belongs in a local or personal file, not the team's settings`,
+      ]);
     } else if (kind === 'number' && !(Number.isInteger(value) && (value as number) >= 1)) {
       found.push([key, `${name}: '${key}' must be a whole number of at least 1`]);
     } else if (kind === 'list' && !(value as unknown[]).every((v) => typeof v === 'string')) {
@@ -215,7 +222,6 @@ function present(path: string): boolean {
   return existsSync(path) || Boolean(lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink());
 }
 
-/** True when package.json pins sidecut-agentskills to a release before 2.28.0, which reads only solo-workflow.toml. */
 /**
  * True when the repo runs an Agentskills older than 2.28.0, the first to read `.solo/`: the
  * installed copy's version, else the lockfile's, else an exact pin (`2.27.0`, `#v2.27.0`). A
@@ -258,9 +264,9 @@ export type Loaded = {
   config: Settings;
   defaults: Partial<typeof DEFAULTS>;
   problems: string[];
-  /** True while the settings are still in solo-workflow.toml, read until 0.50.0. */
-  legacy_settings?: boolean;
-  /** Old settings files left beside .solo/, which Solo no longer reads. */
+  /** True when the old settings files are here and .solo/config.toml isn't: a move is due. */
+  move_needed?: boolean;
+  /** Old settings files (solo-workflow.toml, solo-workflow.local.toml), which Solo no longer reads. */
   stale_files?: string[];
   hint?: string;
 };
@@ -277,10 +283,16 @@ export function load(repo: string): Loaded {
   const files: string[] = [];
   const found: string[] = [];
   let userPreferences: string | undefined;
-  // The layout is the team's file: a lone gitignored local override never hides solo-workflow.toml.
+  // The old files are never read, but a repo that still has them is told so, never left on defaults.
   const fresh = present(join(root, LAYERS[0]));
-  const legacy = !fresh && OLD_LAYERS.some((name) => present(join(root, name)));
-  for (const name of [preferences, ...(legacy ? LEGACY_LAYERS : LAYERS)]) {
+  const stale = OLD_LAYERS.filter((name) => present(join(root, name)));
+  const moveNeeded = !fresh && stale.length > 0;
+  if (moveNeeded) {
+    found.push(
+      `${stale.join(' and ')}: no longer read; settings now live in .solo/config.toml (move them with \`solo config --migrate\`)`,
+    );
+  }
+  for (const name of [preferences, ...LAYERS]) {
     const personal = name === preferences;
     const path = personal ? name : join(root, name);
     if (!present(path)) continue;
@@ -325,15 +337,15 @@ export function load(repo: string): Loaded {
     problems: found,
   };
   if (userPreferences) result.user_preferences = userPreferences;
-  const stale = fresh ? OLD_LAYERS.filter((name) => present(join(root, name))) : [];
-  if (legacy) result.legacy_settings = true;
+  if (moveNeeded) result.move_needed = true;
   if (stale.length) result.stale_files = stale;
   if (setupNeeded) {
     result.hint = 'No Solo settings found. Offer setup through solo-setup before acting.';
-  } else if (legacy) {
+  } else if (moveNeeded) {
+    const files = stale.join(' and ');
     result.hint = pinsOldAgentskills(root)
-      ? 'Solo settings are still in solo-workflow.toml, read until Solo 0.50.0. Keep them there for now: this repo pins sidecut-agentskills below 2.28.0, whose house-style check needs solo-workflow.toml (SOLO_REQUIRED). Move them with `solo config --migrate` after that pin moves.'
-      : 'Solo settings are still in solo-workflow.toml, read until Solo 0.50.0. Say once that a move is due: solo-setup moves them to .solo/config.toml with `solo config --migrate`.';
+      ? `Found ${files}, which Solo no longer reads: settings now live in .solo/config.toml, so none of its values apply. This repo pins sidecut-agentskills below 2.28.0, whose house-style check needs solo-workflow.toml (SOLO_REQUIRED). Say so plainly: move that pin to 2.28.0 or later, then the settings with \`solo config --migrate\` through solo-setup.`
+      : `Found ${files}, which Solo no longer reads: settings now live in .solo/config.toml, so none of its values apply. Say so plainly and offer solo-setup, which moves them with \`solo config --migrate\`.`;
   } else if (stale.length) {
     result.hint = `${stale.join(' and ')} sit beside .solo/ and are no longer read; remove them once their values are in .solo/.`;
   }

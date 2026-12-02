@@ -1,11 +1,14 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { load } from '../../src/helper/lib/config.ts';
 import { cli, makeRepo, scratch } from './fixture.ts';
 
 function write(repo: string, files: Record<string, string>) {
-  for (const [name, content] of Object.entries(files)) writeFileSync(join(repo, name), content);
+  for (const [name, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(repo, name)), { recursive: true });
+    writeFileSync(join(repo, name), content);
+  }
 }
 
 describe('settings', () => {
@@ -34,10 +37,10 @@ describe('settings', () => {
 
   test('the next run honours a saved choice to keep defaults', () => {
     const { repo } = makeRepo();
-    write(repo, { 'solo-workflow.local.toml': '# Keep Solo defaults for this repository.\n' });
+    write(repo, { '.solo/config.local.toml': '# Keep Solo defaults for this repository.\n' });
     const result = load(repo);
     expect(result.setup_needed).toBe(false);
-    expect(result.files).toEqual(['solo-workflow.local.toml']);
+    expect(result.files).toEqual(['.solo/config.local.toml']);
     expect(result.defaults.merge).toBe('ask');
     expect(result.config).toEqual({});
   });
@@ -65,9 +68,9 @@ describe('settings', () => {
     });
 
     write(repo, {
-      'solo-workflow.toml':
+      '.solo/config.toml':
         'review = "deep"\n[integrations]\nci = "Hosted CI"\nissue_tracker = "Team Tracker"\n',
-      'solo-workflow.local.toml': 'voice_guide = ""\n[integrations]\nissue_tracker = "off"\n',
+      '.solo/config.local.toml': 'voice_guide = ""\n[integrations]\nissue_tracker = "off"\n',
     });
     expect(load(repo).config).toEqual({
       review: 'deep',
@@ -92,7 +95,7 @@ describe('settings', () => {
 
   test('defaults list only keys the files leave unset; invalid values fall back', () => {
     const { repo } = makeRepo();
-    write(repo, { 'solo-workflow.toml': 'merge = "never"\nmerge_method = "Rebase"\n' });
+    write(repo, { '.solo/config.toml': 'merge = "never"\nmerge_method = "Rebase"\n' });
     const result = load(repo);
     expect(result.config).toEqual({ merge: 'never' });
     expect(result.defaults).toEqual({
@@ -103,13 +106,100 @@ describe('settings', () => {
       review_effort: 'medium',
       deep_review_rounds: 3,
     });
-    expect(result.legacy_settings).toBe(true);
+  });
+
+  test('an old solo-workflow.toml is reported, never read', () => {
+    const { repo, tmp } = makeRepo();
+    write(repo, {
+      'solo-workflow.toml': 'merge = "never"\nrequired_checks = ["ci"]\n',
+      'solo-workflow.local.toml': 'review = "deep"\n',
+    });
+    const run = cli(['--repo', repo, 'config']);
+    expect(run.code).toBe(0);
+    const result = JSON.parse(run.stdout);
+    expect(result.files).toEqual([]);
+    expect(result.config).toEqual({});
+    expect(result.move_needed).toBe(true);
+    expect(result.stale_files).toEqual(['solo-workflow.toml', 'solo-workflow.local.toml']);
+    expect(result.setup_needed).toBe(false);
+    expect(result.problems).toEqual([
+      'solo-workflow.toml and solo-workflow.local.toml: no longer read; settings now live in .solo/config.toml (move them with `solo config --migrate`)',
+    ]);
+    expect(result.hint).toMatch(
+      /^Found solo-workflow\.toml and solo-workflow\.local\.toml, which Solo no longer reads/,
+    );
+    expect(result.hint).toContain('settings now live in .solo/config.toml');
     expect(result.hint).toContain('solo config --migrate');
+    // Its merge = "never" isn't read, so merge refuses until the settings move.
+    writeFileSync(join(tmp, 'review.json'), '{}');
+    const blocked = cli([
+      '--repo',
+      repo,
+      'merge',
+      '1',
+      '--authorized',
+      '--review',
+      join(tmp, 'review.json'),
+    ]);
+    expect(blocked.code).toBe(2);
+    expect(blocked.stderr).toContain('no longer read; settings now live in .solo/config.toml');
+  });
+
+  test("a lone local override doesn't hide the old solo-workflow.toml", () => {
+    const { repo } = makeRepo();
+    write(repo, {
+      'solo-workflow.toml': 'merge = "never"\n',
+      '.solo/config.local.toml': 'review = "deep"\n',
+    });
+    const result = load(repo);
+    expect(result.files).toEqual(['.solo/config.local.toml']);
+    expect(result.config).toEqual({ review: 'deep' });
+    expect(result.move_needed).toBe(true);
+    expect(result.problems[0]).toContain('solo-workflow.toml: no longer read');
+  });
+
+  test('a repo that pins Agentskills below 2.28.0 is told to move the pin first', () => {
+    const { repo } = makeRepo();
+    write(repo, {
+      'solo-workflow.toml': 'merge = "ask"\n',
+      'package.json': JSON.stringify({
+        devDependencies: { 'sidecut-agentskills': 'github:x/y#v2.27.0' },
+      }),
+    });
+    const result = load(repo);
+    expect(result.move_needed).toBe(true);
+    expect(result.hint).toContain('move that pin to 2.28.0 or later');
+  });
+
+  test('config reads plans_dir from the repo, local and personal files', () => {
+    const { repo } = makeRepo();
+    write(repo, { '.solo/config.toml': 'plans_dir = "docs/plans"\n' });
+    const shared = JSON.parse(cli(['--repo', repo, 'config']).stdout);
+    expect(shared.config.plans_dir).toBe('docs/plans');
+    expect(shared.problems).toEqual([]);
+    // A folder outside the repo, for plans across several repos, comes from a local or personal file.
+    write(repo, { '.solo/config.local.toml': 'plans_dir = "~/work/plans"\n' });
+    expect(load(repo).config.plans_dir).toBe('~/work/plans');
+    const preferences = join(process.env.HOME as string, '.config', 'solo');
+    write(preferences, { 'preferences.toml': 'plans_dir = "/shared/plans"\n' });
+    write(repo, { '.solo/config.local.toml': '' });
+    const personal = load(scratch());
+    expect(personal.config.plans_dir).toBe('/shared/plans');
+    expect(personal.problems).toEqual([]);
+    // The team's file names a folder in the repo; one outside it is refused there.
+    write(repo, { '.solo/config.toml': 'plans_dir = "~/work/plans"\n' });
+    const refused = load(repo);
+    expect(refused.problems.join(' ')).toContain(
+      "a 'plans_dir' outside the repo belongs in a local or personal file",
+    );
+    expect(refused.config.plans_dir).toBe('/shared/plans');
+    write(repo, { '.solo/config.toml': 'plans_dir = 3\n' });
+    expect(load(repo).problems.join(' ')).toContain("'plans_dir' must be a string");
   });
 
   test('review takes auto, deep or light', () => {
     const { repo } = makeRepo();
-    write(repo, { 'solo-workflow.toml': 'review = "always"\nreview_model = "haiku"\n' });
+    write(repo, { '.solo/config.toml': 'review = "always"\nreview_model = "haiku"\n' });
     const result = load(repo);
     expect(result.config).toEqual({ review_model: 'haiku' });
     expect(result.problems.join(' ')).toContain("'review' must be one of auto, deep, light");
@@ -118,7 +208,7 @@ describe('settings', () => {
   test('review settings cover both hosts and effort takes low, medium or high', () => {
     const { repo } = makeRepo();
     write(repo, {
-      'solo-workflow.toml': 'codex_review_model = "gpt-6-luna"\nreview_effort = "low"\n',
+      '.solo/config.toml': 'codex_review_model = "gpt-6-luna"\nreview_effort = "low"\n',
     });
     const ok = load(repo);
     expect(ok.problems).toEqual([]);
@@ -126,7 +216,7 @@ describe('settings', () => {
     expect(ok.defaults.review_model).toBe('sonnet');
     expect(ok.defaults).not.toHaveProperty('codex_review_model');
 
-    write(repo, { 'solo-workflow.toml': 'review_effort = "max"\n' });
+    write(repo, { '.solo/config.toml': 'review_effort = "max"\n' });
     const bad = load(repo);
     expect(bad.config).toEqual({});
     expect(bad.defaults.review_effort).toBe('medium');
@@ -136,19 +226,19 @@ describe('settings', () => {
   test('the local file wins and tables merge', () => {
     const { repo } = makeRepo();
     write(repo, {
-      'solo-workflow.toml':
+      '.solo/config.toml':
         'base_branch = "main"\nmerge = "ask"\n[checks]\ntest = "npm test"\nlint = "biome check ."\n',
-      'solo-workflow.local.toml': 'merge = "when-green"\n[checks]\ntest = "npm test -- --bail=1"\n',
+      '.solo/config.local.toml': 'merge = "when-green"\n[checks]\ntest = "npm test -- --bail=1"\n',
     });
     const result = load(repo);
-    expect(result.files).toEqual(['solo-workflow.toml', 'solo-workflow.local.toml']);
+    expect(result.files).toEqual(['.solo/config.toml', '.solo/config.local.toml']);
     expect(result.config.merge).toBe('when-green');
     expect(result.config.checks).toEqual({ test: 'npm test -- --bail=1', lint: 'biome check .' });
   });
 
   test('reads from the repo root in a subdirectory', () => {
     const { repo } = makeRepo();
-    write(repo, { 'solo-workflow.toml': 'base_branch = "trunk"\n' });
+    write(repo, { '.solo/config.toml': 'base_branch = "trunk"\n' });
     mkdirSync(join(repo, 'src'));
     expect(load(join(repo, 'src')).config).toEqual({ base_branch: 'trunk' });
   });
@@ -156,7 +246,7 @@ describe('settings', () => {
   test('bad values are reported and dropped', () => {
     const { repo } = makeRepo();
     write(repo, {
-      'solo-workflow.toml':
+      '.solo/config.toml':
         'merge = "yolo"\ncolour = "red"\nrequired_checks = "ci"\nworktrees = "never"\nwhen = 1979-05-27\n[checks]\ntest = 1\n',
     });
     const result = load(repo);
@@ -167,7 +257,7 @@ describe('settings', () => {
   for (const content of ['merge = \n', 'merge = [']) {
     test(`unreadable file is a problem, not a crash: ${JSON.stringify(content)}`, () => {
       const { repo } = makeRepo();
-      write(repo, { 'solo-workflow.toml': content });
+      write(repo, { '.solo/config.toml': content });
       const result = load(repo);
       expect(result.files).toEqual([]);
       expect(result.setup_needed).toBe(false);
@@ -178,12 +268,12 @@ describe('settings', () => {
   test('the local file overrides the committed one', () => {
     const { repo } = makeRepo();
     write(repo, {
-      'solo-workflow.toml': 'merge = "when-green"',
-      'solo-workflow.local.toml': 'merge = "never"',
+      '.solo/config.toml': 'merge = "when-green"',
+      '.solo/config.local.toml': 'merge = "never"',
     });
     const result = load(repo);
     expect(result.config.merge).toBe('never');
-    expect(result.files).toEqual(['solo-workflow.toml', 'solo-workflow.local.toml']);
+    expect(result.files).toEqual(['.solo/config.toml', '.solo/config.local.toml']);
     expect(result.problems).toEqual([]);
   });
 
@@ -200,13 +290,13 @@ describe('settings', () => {
 
   test('a directory named like the settings file is an error', () => {
     const { repo } = makeRepo();
-    mkdirSync(join(repo, 'solo-workflow.toml'));
+    mkdirSync(join(repo, '.solo/config.toml'), { recursive: true });
     expect(load(repo).problems.length).toBeGreaterThan(0);
   });
 
   test('broken settings block merge but not other commands', () => {
     const { repo, tmp } = makeRepo();
-    write(repo, { 'solo-workflow.toml': 'merge = "Never"\n' });
+    write(repo, { '.solo/config.toml': 'merge = "Never"\n' });
     writeFileSync(join(tmp, 'review.json'), '{}');
     const blocked = cli([
       '--repo',
@@ -222,7 +312,7 @@ describe('settings', () => {
     expect(cli(['--repo', repo, 'inventory']).code).toBe(0);
   });
 
-  for (const name of ['solo-workflow.toml', 'solo-workflow.local.toml']) {
+  for (const name of ['.solo/config.toml', '.solo/config.local.toml']) {
     test(`config command and merge = "never" veto from ${name}`, () => {
       const { repo, tmp } = makeRepo();
       write(repo, { [name]: 'merge = "never"\n' });

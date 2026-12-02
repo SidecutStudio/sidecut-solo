@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { merge } from '../../src/helper/lib/delivery.ts';
 import { git, inventory } from '../../src/helper/lib/git.ts';
 import { atomicJson, defaultTask, Store } from '../../src/helper/lib/state.ts';
-import { cleanReview, cli, commit, fakeGh, makeRepo, type Rule } from './fixture.ts';
+import { cleanReview, cli, commit, fakeGh, makeRepo, type Rule, settingsPath } from './fixture.ts';
 import { provider } from './gh-replies.ts';
 
 // The merge records a checkout keeps between merges.
@@ -205,8 +205,8 @@ describe('merge', () => {
 
   test('when-green supplies merge permission without a user flag', () => {
     const { repo, tmp, head } = task('green');
-    writeFileSync(join(repo, 'solo-workflow.toml'), 'merge = "when-green"\n');
-    writeFileSync(join(repo, '.git/info/exclude'), 'solo-workflow.toml\n');
+    writeFileSync(settingsPath(repo), 'merge = "when-green"\n');
+    writeFileSync(join(repo, '.git/info/exclude'), '.solo/\n');
     store_reconcile(repo, 'green');
     writeFileSync(join(tmp, 'review.json'), JSON.stringify(cleanReview(head)));
     fakeGh(provider(head));

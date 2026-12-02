@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { git, inventory } from '../../src/helper/lib/git.ts';
-import { cli, commit, fakeGh, makeRepo, type Rule } from './fixture.ts';
+import { cli, commit, fakeGh, makeRepo, type Rule, settingsPath } from './fixture.ts';
 import { PR, provider, restPr } from './gh-replies.ts';
 
 describe('saved reviews and stacked PRs', () => {
@@ -98,8 +98,8 @@ describe('saved reviews and stacked PRs', () => {
 
   test("a review of a commit already on the base branch isn't named for a new branch", () => {
     const { repo } = makeRepo();
-    writeFileSync(join(repo, 'solo-workflow.toml'), 'base_branch = "main"\n');
-    writeFileSync(join(repo, '.git/info/exclude'), 'solo-workflow.toml\n');
+    writeFileSync(settingsPath(repo), 'base_branch = "main"\n');
+    writeFileSync(join(repo, '.git/info/exclude'), '.solo/\n');
     expect(review(repo, inventory(repo).head).code).toBe(0);
     git(repo, ['switch', '-c', 'next']);
     commit(repo, 'new.txt', 'new\n', 'a new change');
@@ -110,8 +110,8 @@ describe('saved reviews and stacked PRs', () => {
 
   test('a stacked PR waits for the one below it, and a merge names the PRs stacked on it', () => {
     const { repo } = makeRepo();
-    writeFileSync(join(repo, 'solo-workflow.toml'), 'base_branch = "main"\n');
-    writeFileSync(join(repo, '.git/info/exclude'), 'solo-workflow.toml\n');
+    writeFileSync(settingsPath(repo), 'base_branch = "main"\n');
+    writeFileSync(join(repo, '.git/info/exclude'), '.solo/\n');
     const head = inventory(repo).head;
     expect(review(repo, head).code).toBe(0);
     const here = { full_name: 'o/r' };
@@ -164,7 +164,7 @@ describe('saved reviews and stacked PRs', () => {
 
   test('brief names the helper, the required checks and the follow-up rule', () => {
     const { repo } = makeRepo();
-    writeFileSync(join(repo, 'solo-workflow.toml'), 'required_checks = ["gate", "e2e"]\n');
+    writeFileSync(settingsPath(repo), 'required_checks = ["gate", "e2e"]\n');
     const out = cli(['--repo', repo, 'brief']);
     expect(out.code).toBe(0);
     expect(out.stdout).toContain(join('scripts', 'solo'));
@@ -210,12 +210,12 @@ describe('deep review rounds', () => {
   test('the cap comes from deep_review_rounds, and a bad value is refused', () => {
     const { repo } = makeRepo();
     git(repo, ['checkout', '-q', '-b', 'feature']);
-    writeFileSync(join(repo, 'solo-workflow.local.toml'), 'deep_review_rounds = 1\n');
+    writeFileSync(settingsPath(repo, 'config.local.toml'), 'deep_review_rounds = 1\n');
     fix(repo);
     expect(save(repo, 'deep', '0').code).toBe(0);
     fix(repo);
     expect(save(repo, 'deep', '0').stderr).toContain('the most deep_review_rounds allows (1)');
-    writeFileSync(join(repo, 'solo-workflow.local.toml'), 'deep_review_rounds = 0\n');
+    writeFileSync(settingsPath(repo, 'config.local.toml'), 'deep_review_rounds = 0\n');
     expect(save(repo, 'deep', '0').stderr).toContain('whole number of at least 1');
   }, 30_000);
 
@@ -227,7 +227,7 @@ describe('deep review rounds', () => {
     }
     git(repo, ['checkout', '-q', '-b', 'feature']);
     fix(repo);
-    writeFileSync(join(repo, 'solo-workflow.local.toml'), 'base_branch = "main"\n');
+    writeFileSync(settingsPath(repo, 'config.local.toml'), 'base_branch = "main"\n');
     expect(JSON.parse(save(repo, 'deep', '0').stdout).deep_rounds.used).toBe(1);
   }, 30_000);
 

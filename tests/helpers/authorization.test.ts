@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { resolveAuthorization } from '../../src/helper/lib/authorization.ts';
 import scenarios from '../fixtures/delivery-scenarios.json';
-import { cli, fakeGh, makeRepo } from './fixture.ts';
+import { cli, fakeGh, makeRepo, settingsPath } from './fixture.ts';
 
 describe('authorization', () => {
   for (const scenario of scenarios.cases) {
@@ -48,7 +48,7 @@ describe('authorization', () => {
   for (const policy of ['ask', 'when-green']) {
     test(`merge with ${policy} enforces publication before touching the provider`, () => {
       const { repo, tmp } = makeRepo();
-      writeFileSync(join(repo, 'solo-workflow.toml'), `merge = "${policy}"\n`);
+      writeFileSync(settingsPath(repo), `merge = "${policy}"\n`);
       writeFileSync(join(tmp, 'review.json'), '{}');
       const calls = fakeGh([]);
       const result = cli([
@@ -74,7 +74,7 @@ describe('authorization', () => {
 
   test('authorization reads existing config and writes nothing', () => {
     const { repo } = makeRepo();
-    writeFileSync(join(repo, 'solo-workflow.toml'), 'merge = "when-green"\n');
+    writeFileSync(settingsPath(repo), 'merge = "when-green"\n');
     // The project's files, not Git's own bookkeeping under .git.
     const files = () =>
       readdirSync(repo, { recursive: true })

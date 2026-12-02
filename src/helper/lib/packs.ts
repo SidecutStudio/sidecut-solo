@@ -451,7 +451,7 @@ function listed(root: string, commit: string, paths: string[]): string[] {
  */
 function atBase(root: string, base: string): string {
   const into = mkdtempSync(join(tmpdir(), 'solo-packs-base-'));
-  const settings = present(root, base, ['.solo/config.toml', 'solo-workflow.toml']);
+  const settings = present(root, base, ['.solo/config.toml']);
   extract(root, base, settings, into);
   const config = load(into).config.packs ?? [];
   const folders = config

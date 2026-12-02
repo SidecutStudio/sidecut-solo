@@ -47,6 +47,12 @@ afterAll(() => {
 });
 
 /** A repo on main with one commit holding calc.py (a known-bad add) and valuable.txt. */
+/** The path of a settings file in `repo`'s .solo/ folder, which it creates. */
+export function settingsPath(repo: string, name = 'config.toml'): string {
+  mkdirSync(join(repo, '.solo'), { recursive: true });
+  return join(repo, '.solo', name);
+}
+
 export function makeRepo(): { repo: string; tmp: string } {
   const tmp = scratch();
   const repo = join(tmp, 'repo');

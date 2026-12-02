@@ -6,7 +6,15 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import { git } from '../src/helper/lib/git.ts';
-import { cli, commit, fakeGh, makeRepo, type Rule, scratch } from './helpers/fixture.ts';
+import {
+  cli,
+  commit,
+  fakeGh,
+  makeRepo,
+  type Rule,
+  scratch,
+  settingsPath,
+} from './helpers/fixture.ts';
 import { PLUGIN } from './package-rules.ts';
 
 const HOOKS = join(PLUGIN, 'hooks');
@@ -18,7 +26,7 @@ const SCRIPT: Record<string, string> = {
 
 function soloRepo({ pushed = false } = {}) {
   const { repo } = makeRepo();
-  writeFileSync(join(repo, 'solo-workflow.toml'), 'merge = "when-green"\n');
+  writeFileSync(settingsPath(repo), 'merge = "when-green"\n');
   git(repo, ['checkout', '-q', '-b', 'feature']);
   if (pushed) {
     // An upstream is all the guard needs to ask GitHub about this branch's PR.
@@ -396,7 +404,7 @@ describe('solo automerge and wait-merge', () => {
     ]);
     expect(automerge(repo, '--no-wait').stderr).toContain('gate (missing)');
     // A PR stacked on another open PR's branch waits for the one below.
-    writeFileSync(join(repo, 'solo-workflow.local.toml'), 'base_branch = "main"\n');
+    writeFileSync(settingsPath(repo, 'config.local.toml'), 'base_branch = "main"\n');
     calls = fakeGh([
       { args: ['api', PR], replies: [{ stdout: rest(head, false, 'blocked', 'lower') }] },
       checks(null),

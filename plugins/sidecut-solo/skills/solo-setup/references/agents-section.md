@@ -14,7 +14,7 @@ If both names refer to the same file through a symlink, write once and avoid a s
 
 Show the proposed instruction change in the configuration comparison table.
 
-Use this exact marker block. A repo whose settings are still in `solo-workflow.toml` names that file in it until `solo config --migrate` moves them and rewrites the block:
+Use this exact marker block. `solo config --migrate` rewrites an older block that named the settings file from before 0.49.0:
 
 ```markdown
 <!-- solo-workflow:start -->

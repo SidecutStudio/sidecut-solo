@@ -1394,8 +1394,7 @@ function reviewLevel(paths, lines, policy = "auto") {
 // src/helper/lib/config.ts
 var LAYERS = [".solo/config.toml", ".solo/config.local.toml"];
 var OLD_LAYERS = ["solo-workflow.toml", "solo-workflow.local.toml"];
-var LEGACY_LAYERS = [...OLD_LAYERS, ".solo/config.local.toml"];
-var REPO_LAYERS = /* @__PURE__ */ new Set([".solo/config.toml", "solo-workflow.toml"]);
+var REPO_LAYERS = /* @__PURE__ */ new Set([".solo/config.toml"]);
 var MERGE_POLICIES = ["ask", "when-green", "never"];
 var MERGE_METHODS = ["squash", "merge", "rebase"];
 var WORKTREE_POLICIES = ["always", "when-overlapping", "never"];
@@ -1409,6 +1408,7 @@ var PERSONAL_KEYS = /* @__PURE__ */ new Set([
   "review_effort",
   "deep_review_rounds",
   "voice_guide",
+  "plans_dir",
   "packs"
 ]);
 var KEYS = {
@@ -1425,6 +1425,7 @@ var KEYS = {
   review_effort: "string",
   deep_review_rounds: "number",
   voice_guide: "string",
+  plans_dir: "string",
   integrations: "table",
   packs: "packs"
 };
@@ -1505,6 +1506,11 @@ function problems(data, name, personal) {
         key,
         `${name}: [integrations] accepts nonempty strings for ${INTEGRATIONS.join(", ")}`
       ]);
+    } else if (key === "plans_dir" && REPO_LAYERS.has(name) && /^(~|\/)/.test(value)) {
+      found.push([
+        key,
+        `${name}: a 'plans_dir' outside the repo belongs in a local or personal file, not the team's settings`
+      ]);
     } else if (kind === "number" && !(Number.isInteger(value) && value >= 1)) {
       found.push([key, `${name}: '${key}' must be a whole number of at least 1`]);
     } else if (kind === "list" && !value.every((v) => typeof v === "string")) {
@@ -1561,8 +1567,14 @@ function load(repo) {
   const found = [];
   let userPreferences;
   const fresh = present(join2(root, LAYERS[0]));
-  const legacy = !fresh && OLD_LAYERS.some((name) => present(join2(root, name)));
-  for (const name of [preferences, ...legacy ? LEGACY_LAYERS : LAYERS]) {
+  const stale = OLD_LAYERS.filter((name) => present(join2(root, name)));
+  const moveNeeded = !fresh && stale.length > 0;
+  if (moveNeeded) {
+    found.push(
+      `${stale.join(" and ")}: no longer read; settings now live in .solo/config.toml (move them with \`solo config --migrate\`)`
+    );
+  }
+  for (const name of [preferences, ...LAYERS]) {
     const personal = name === preferences;
     const path = personal ? name : join2(root, name);
     if (!present(path)) continue;
@@ -1600,13 +1612,13 @@ function load(repo) {
     problems: found
   };
   if (userPreferences) result.user_preferences = userPreferences;
-  const stale = fresh ? OLD_LAYERS.filter((name) => present(join2(root, name))) : [];
-  if (legacy) result.legacy_settings = true;
+  if (moveNeeded) result.move_needed = true;
   if (stale.length) result.stale_files = stale;
   if (setupNeeded) {
     result.hint = "No Solo settings found. Offer setup through solo-setup before acting.";
-  } else if (legacy) {
-    result.hint = pinsOldAgentskills(root) ? "Solo settings are still in solo-workflow.toml, read until Solo 0.50.0. Keep them there for now: this repo pins sidecut-agentskills below 2.28.0, whose house-style check needs solo-workflow.toml (SOLO_REQUIRED). Move them with `solo config --migrate` after that pin moves." : "Solo settings are still in solo-workflow.toml, read until Solo 0.50.0. Say once that a move is due: solo-setup moves them to .solo/config.toml with `solo config --migrate`.";
+  } else if (moveNeeded) {
+    const files2 = stale.join(" and ");
+    result.hint = pinsOldAgentskills(root) ? `Found ${files2}, which Solo no longer reads: settings now live in .solo/config.toml, so none of its values apply. This repo pins sidecut-agentskills below 2.28.0, whose house-style check needs solo-workflow.toml (SOLO_REQUIRED). Say so plainly: move that pin to 2.28.0 or later, then the settings with \`solo config --migrate\` through solo-setup.` : `Found ${files2}, which Solo no longer reads: settings now live in .solo/config.toml, so none of its values apply. Say so plainly and offer solo-setup, which moves them with \`solo config --migrate\`.`;
   } else if (stale.length) {
     result.hint = `${stale.join(" and ")} sit beside .solo/ and are no longer read; remove them once their values are in .solo/.`;
   }
@@ -3152,7 +3164,7 @@ function retiredNames(repo) {
   const root = repoRoot(repo);
   const current = manifest();
   const files = candidates(root);
-  const legacy = Boolean(load(root).legacy_settings);
+  const legacy = Boolean(load(root).move_needed);
   const findings = [];
   for (const file of files) {
     const path = join7(root, file);
@@ -3175,7 +3187,7 @@ function retiredNames(repo) {
       skills: current.skills
     },
     scanned: files.length,
-    ...legacy ? { legacy_settings: true } : {},
+    ...legacy ? { move_needed: true } : {},
     findings,
     note: findings.length ? "These name a retired Solo plugin, repository, helper path or skill. Replace each with the current name." : void 0
   };
@@ -4200,7 +4212,7 @@ function listed(root, commit, paths) {
 }
 function atBase(root, base) {
   const into = mkdtempSync(join10(tmpdir(), "solo-packs-base-"));
-  const settings = present2(root, base, [".solo/config.toml", "solo-workflow.toml"]);
+  const settings = present2(root, base, [".solo/config.toml"]);
   extract(root, base, settings, into);
   const config = load(into).config.packs ?? [];
   const folders = config.filter((e) => !isGitSource(e.source) && !e.source.startsWith("~/")).map((e) => e.source.replace(/\/+$/, ""));
