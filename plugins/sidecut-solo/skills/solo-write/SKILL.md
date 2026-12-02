@@ -53,7 +53,7 @@ Skip overview tables of skills or features at the top; put commands, real exampl
 
 ## Editing checks
 
-Use these with the user's chosen voice. For a catalogue of common machine-writing patterns, see [Signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing).
+Use these with the user's chosen voice.
 
 - **Samples beat rules.** Rules alone produce generic copy, so start from real reference pages and templates, filled with facts.
 - **Prompt any writer with exact words.** Pass along the user's verdicts in their own words, the exact lines already rejected, pointers to each product's README for facts, the templates and reference pages, and keep layout references separate from copy. Say `prompt` rather than `brief` for instructions an agent acts on.

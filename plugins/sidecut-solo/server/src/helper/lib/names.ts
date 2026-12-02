@@ -70,8 +70,8 @@ const SOLO_SKILL_ALIASES = new Map<string, string>([
   ['solo-check-status', 'solo-status'],
   ['solo-workflow-check-status', 'solo-status'],
   // Retired in 0.45.0: Sidecut Agentskills reads every plugin's skill log.
-  ['solo-show-usage', 'agentskills-show-usage'],
-  ['solo-workflow-show-usage', 'agentskills-show-usage'],
+  ['solo-show-usage', 'agentskills-usage'],
+  ['solo-workflow-show-usage', 'agentskills-usage'],
 ]);
 
 // An alias whose key is a current name would report that name as retired (0.47.0 reused several).

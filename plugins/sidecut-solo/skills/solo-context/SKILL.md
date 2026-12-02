@@ -58,8 +58,6 @@ Other skills read packs and standards through `server/data/project-guidance.md` 
 
 Resolve the helper through `server/data/helper-launcher.md` from the loaded plugin root.
 
-The pack and project guidance steps draw on Compound Engineering's [pack scaffold](https://github.com/EveryInc/compound-engineering-plugin/blob/main/skills/ce-setup/references/pack-scaffold.md) and [project review docs](https://github.com/EveryInc/compound-engineering-plugin/blob/main/skills/ce-setup/references/project-docs.md).
-
 ## Resolve context problems
 
 - **Too little evidence for a rule:** report the gap instead of filling a template with generic rules.

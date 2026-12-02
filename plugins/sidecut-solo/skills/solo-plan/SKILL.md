@@ -44,7 +44,7 @@ For example, "Plan only: change Buy now to Get started" stays in chat: inspect t
 
 ## Map the affected context
 
-Keep a short, read-only map in the existing plan or task record ([Context Map](https://github.com/github/awesome-copilot/blob/main/skills/context-map/SKILL.md), [Context Engineering](https://github.com/addyosmani/agent-skills/blob/main/skills/context-engineering/SKILL.md)).
+Keep a short, read-only map in the existing plan or task record, so another session can pick the work up from it.
 
 1. Start with the nearest repository instructions and the relevant acceptance criteria. Find the normal entry point and one comparable implementation.
 2. Trace direct callers and downstream consumers. Check public exports, shared types, schemas, routes, migrations or settings where they form part of the contract.
