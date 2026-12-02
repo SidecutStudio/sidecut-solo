@@ -40,7 +40,7 @@ Spawn general workers with the text of [refuter-agent.md](refuter-agent.md) for 
 
 Pass `model` and `reasoning_effort` on `spawn_agent` for each worker: a listed cheaper model such as `codex_review_model` for ordinary areas when the allowance permits it, and the parent's model and effort for high-risk areas, interactions and serious refuters.
 
-In Gemini/Antigravity, launch `invoke_subagent` with the text of reviewer-agent.md as the task for each area and interactions, and refuter-agent.md for findings (`Model: "flash"` for ordinary areas when the allowance permits it, and `"inherit"` for high-risk areas, interactions and serious refuters).
+In Gemini/Antigravity, launch `invoke_subagent` with `TypeName: "self"` and the text of reviewer-agent.md at the top of the task for each area and interactions, and refuter-agent.md for findings (`Model: "flash"` for ordinary areas when the allowance permits it, and `"inherit"` for high-risk areas, interactions and serious refuters).
 
 Without subagents, report deep review unavailable and perform a normal review.
 

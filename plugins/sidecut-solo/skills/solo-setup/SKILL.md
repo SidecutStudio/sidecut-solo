@@ -34,7 +34,7 @@ Resolve the actual Git checkout and run `solo config`. If called by another skil
 11. Add or refresh only the Solo instruction block using [agents-section.md](references/agents-section.md). Preserve every unrelated instruction.
     Replace each retired Solo plugin, repository, helper path or skill name from step 1 with the current name it gives.
 12. Run `solo config` and `solo retired-names` again and confirm expected files without problems or retired names. Run each configured check once. Report failures without weakening settings.
-13. Solo before 0.48.1 could copy Codex profiles named `solo-reviewer.toml`, `solo-refuter.toml`, `solo-investigator.toml` and `solo-verifier.toml` into the project's `.codex/agents/`. If any are there, say Solo no longer uses them and delete them only when the user asks. Never edit global Codex configuration or `~/.codex`.
+13. Solo before 0.48.1 could copy Codex profiles named `solo-reviewer.toml`, `solo-refuter.toml`, `solo-investigator.toml` and `solo-verifier.toml` into the project's `.codex/agents/`. If any are there, say Solo no longer uses them. A file is Solo's only when its `name` is `solo_<role>` and its `developer_instructions` end with the note that Codex runs it with the parent session's permissions; offer to delete those, and delete one only when the user asks. Show any other file with that name and let the user decide. Never edit global Codex configuration or `~/.codex`.
 14. Commit settings, instruction edits and applicable ignore rules together unless the user excludes commits.
 15. In a new repository, include settings in its first PR. Default merge to ask unless already authorized. Record required checks after observing actual PR names.
 
@@ -70,7 +70,7 @@ For a setup audit, report observed state, evidence and proposed fixes after step
 - [ ] Settings reflect current facts.
 - [ ] Instruction wiring works for both hosts.
 - [ ] Validation results are reported honestly.
-- [ ] The report gives changed values, instruction updates, command results, unset settings and reasons, profile installation and commit status.
+- [ ] The report gives changed values, instruction updates, command results, unset settings and reasons, old Codex profiles found and whether they were removed, and commit status.
 
 ## References
 

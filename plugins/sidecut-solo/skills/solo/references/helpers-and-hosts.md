@@ -78,7 +78,7 @@ Claude Code starts the Agent tool's `general-purpose` agent with the prompt file
 
 Codex spawns a general worker with `spawn_agent`, passing the prompt file's text as its instructions, and `model` and `reasoning_effort` as the role needs them; use only model names the host lists.
 
-Gemini/Antigravity uses `invoke_subagent` with the prompt file's text as the task, or `self` with the file's instructions, using `Model` (`inherit`, `flash_lite`, `flash`, or `pro`).
+Gemini/Antigravity uses `invoke_subagent` with `TypeName: "self"` and the prompt file's text at the top of the task, using `Model` (`inherit`, `flash_lite`, `flash`, or `pro`).
 
 Read-only roles receive no publication or destructive permission. Read-only instructions and tool restrictions are not a sandbox guarantee; shell tools can have effects.
 
