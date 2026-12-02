@@ -80,7 +80,7 @@ describe('merge guard hook', () => {
     'gh pr checks 42',
     'git merge origin/main',
     'git fetch && git merge --ff-only origin/main',
-    'sh plugins/sidecut-solo/server/data/helper/solo merge 42 --authorized',
+    'sh plugins/sidecut-solo/scripts/solo merge 42 --authorized',
     'solo automerge 42 --label automerge',
     'gh pr merge 42 --disable-auto',
     'gh pr edit 42 --add-label automerge',

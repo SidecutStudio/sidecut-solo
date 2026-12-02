@@ -1,4 +1,4 @@
-// Runs plugins/sidecut-solo/server/data/workflows/review-change.js against a mock Claude Code workflow runtime
+// Runs plugins/sidecut-solo/scripts/workflows/review-change.js against a mock Claude Code workflow runtime
 // (agent, parallel, log, args); no model calls.
 
 import { readFileSync } from 'node:fs';
@@ -16,7 +16,7 @@ type Finding = {
 };
 
 const source = readFileSync(
-  join(import.meta.dirname, '../../plugins/sidecut-solo/server/data/workflows/review-change.js'),
+  join(import.meta.dirname, '../../plugins/sidecut-solo/scripts/workflows/review-change.js'),
   'utf8',
 );
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;

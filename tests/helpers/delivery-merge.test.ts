@@ -1,9 +1,9 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { merge } from '../../plugins/sidecut-solo/server/src/helper/lib/delivery.ts';
-import { git, inventory } from '../../plugins/sidecut-solo/server/src/helper/lib/git.ts';
-import { atomicJson, Store } from '../../plugins/sidecut-solo/server/src/helper/lib/state.ts';
+import { merge } from '../../src/helper/lib/delivery.ts';
+import { git, inventory } from '../../src/helper/lib/git.ts';
+import { atomicJson, Store } from '../../src/helper/lib/state.ts';
 import { cleanReview, cli, commit, fakeGh, makeRepo, type Rule } from './fixture.ts';
 import { PR, provider, restPr } from './gh-replies.ts';
 

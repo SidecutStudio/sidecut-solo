@@ -3,13 +3,13 @@ name: solo-plan
 description: "Turns a settled change into ordered steps with checks. Use when the user requests a plan, wants to resume one, or authorized work needs sequencing. Not for choosing an approach (use solo-decide)."
 argument-hint: "[change or existing plan]"
 allowed-tools:
-  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" config *)
+  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" config *)
   - mcp__plugin_sidecut-solo_solo__get_settings
 ---
 
 # Plan
 
-Start project work with `solo config` as `server/data/settings.md` from the loaded plugin root says.
+Start project work with `solo config` as `references/settings.md` from the loaded plugin root says.
 
 Make the next action clear without making the user manage a process. Keep plans proportional to the decisions and risks they must carry.
 
@@ -18,10 +18,10 @@ Make the next action clear without making the user manage a process. Keep plans 
 1. Recover the goal, settled decisions, permissions and existing work from the conversation, repository and current settings. Check old notes against code and Git history.
 2. Read `solo-workflow.toml` and `solo-workflow.local.toml` when present. Use `get_settings` or the installed helper's `solo config` command when available.
 3. Choose direct, brief or saved form as Choose the plan size below says. A small change needs a few sentences, not a document.
-4. Define done through observable behavior and important failure cases. Inspect files and interfaces before naming them in steps. When a change crosses a boundary or affects shared behavior, follow Map the affected context below. If the project has a context pack index or standards pointers, follow `server/data/project-guidance.md` from the loaded plugin root. When the change adds or renames a domain concept, route, table or top-level folder, send it through `solo-model` first, and name the glossary terms the plan uses.
+4. Define done through observable behavior and important failure cases. Inspect files and interfaces before naming them in steps. When a change crosses a boundary or affects shared behavior, follow Map the affected context below. If the project has a context pack index or standards pointers, follow `references/project-guidance.md` from the loaded plugin root. When the change adds or renames a domain concept, route, table or top-level folder, send it through `solo-model` first, and name the glossary terms the plan uses.
 5. Put the riskiest unknown first. Slice the work as below to deliver independently checkable outcomes rather than separate technical layers.
 6. Give each step its changed files, dependencies and a check that can fail. Mark parallel steps only when their results and files are independent.
-7. Ask about unresolved decisions that change the plan now. Attach later decisions to the steps they block, with a recommendation. Follow `server/data/user-input.md` from the loaded plugin root.
+7. Ask about unresolved decisions that change the plan now. Attach later decisions to the steps they block, with a recommendation. Follow `references/user-input.md` from the loaded plugin root.
 8. Check requirement coverage, consistent interfaces and specific failure cases. Remove details an implementer can safely determine without the user.
 9. For resumed work, follow Resume a plan below. Preserve completed work and constraints instead of replacing a still-useful plan.
 10. Show the plan and first action. Continue into `solo-build` when implementation is already authorized, unless the user requested approval first or the host is still in Plan mode. If approval is required, use the user-input guidance and any native plan approval flow.

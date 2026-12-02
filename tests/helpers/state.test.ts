@@ -1,13 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { run } from '../../plugins/sidecut-solo/server/src/helper/lib/execution.ts';
-import { commonDir, git, inventory } from '../../plugins/sidecut-solo/server/src/helper/lib/git.ts';
-import {
-  atomicJson,
-  Store,
-  type Task,
-} from '../../plugins/sidecut-solo/server/src/helper/lib/state.ts';
+import { run } from '../../src/helper/lib/execution.ts';
+import { commonDir, git, inventory } from '../../src/helper/lib/git.ts';
+import { atomicJson, Store, type Task } from '../../src/helper/lib/state.ts';
 import { runCommand } from '../process.ts';
 import { makeRepo, scratch } from './fixture.ts';
 
@@ -44,12 +40,7 @@ describe('task records', () => {
     const { repo } = makeRepo();
     const store = new Store(repo, 'interrupted');
     store.start('Survive stop', []);
-    const lib = join(
-      import.meta.dirname,
-      '..',
-      '..',
-      'plugins/sidecut-solo/server/src/helper/lib/state.ts',
-    );
+    const lib = join(import.meta.dirname, '..', '..', 'src/helper/lib/state.ts');
     const script = `
       import { Store, atomicJson } from ${JSON.stringify(lib)};
       const s = new Store(process.argv[2], 'interrupted');

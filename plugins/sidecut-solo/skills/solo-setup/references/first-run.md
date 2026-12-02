@@ -2,7 +2,7 @@
 
 Before proposing choices, inspect the target checkout and its instructions, base branch, manifests and existing CI. Prefer the remote's default branch, or a verified local base when there is no remote. Suggest checks supported by the project. Leave unknown required check names unset. This discovery is read-only and does not run checks or start the requested work.
 
-Follow `server/data/user-input.md` from the loaded plugin root. Present one short setup offer with the suggested answers together. Reuse choices already supplied. Invite the user to accept the suggestions, change any answer or continue with defaults. Keep provider names out unless already selected for this project by its instructions or the user.
+Follow `references/user-input.md` from the loaded plugin root. Present one short setup offer with the suggested answers together. Reuse choices already supplied. Invite the user to accept the suggestions, change any answer or continue with defaults. Keep provider names out unless already selected for this project by its instructions or the user.
 
 1. **Project and merge** — confirm the base branch and detected checks. Recommend asking before a merge. The user can choose to merge when all gates pass or stop at a ready pull request.
 2. **Review** — recommend choosing the review level based on risk. The user can select light or deep review for this project.

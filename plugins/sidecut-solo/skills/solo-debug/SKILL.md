@@ -3,13 +3,13 @@ name: solo-debug
 description: "Investigates a failure or performance problem using evidence. Use when the cause is unknown, an error needs explanation, or something fails in one place but not another. Not for edits (use solo-build) or unfinished-work status (use solo-status)."
 argument-hint: "[symptom or question]"
 allowed-tools:
-  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" config *)
+  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" config *)
   - mcp__plugin_sidecut-solo_solo__get_settings
 ---
 
 # Debug
 
-Start project work with `solo config` as `server/data/settings.md` from the loaded plugin root says.
+Start project work with `solo config` as `references/settings.md` from the loaded plugin root says.
 
 Explain the demonstrated cause or narrow the uncertainty without changing the user's work.
 
@@ -25,7 +25,7 @@ Explain the demonstrated cause or narrow the uncertainty without changing the us
 8. When ordinary reproduction and boundary checks can't establish the cause, follow Investigate difficult failures below for temporary instrumentation, isolated reproduction, version tracing and repeated failures.
 9. Recheck the conclusion against all observations. Keep confirmed facts, inference and unknowns distinct.
 10. For broad logs or CI history, start a general subagent with [investigator-agent.md](references/investigator-agent.md) as its prompt unless the user forbids delegation. Give it a bounded question and read-only scope.
-11. When presenting a diagnosis with five or more findings, a timeline or measured data, use `server/data/visual-reports.md` from the loaded plugin root to choose between chat and an HTML report.
+11. When presenting a diagnosis with five or more findings, a timeline or measured data, use `references/visual-reports.md` from the loaded plugin root to choose between chat and an HTML report.
 
 ## Investigate difficult failures
 
@@ -42,7 +42,7 @@ Run existing tests, linters and builds when they write only ignored build output
 
 Do not install tools, edit source, change Git state or write elsewhere during diagnosis alone.
 
-Ask before effects not already permitted, including database writes, paid calls, pushes or messages. Follow `server/data/user-input.md` from the loaded plugin root when missing reproduction details or authorization block a useful check.
+Ask before effects not already permitted, including database writes, paid calls, pushes or messages. Follow `references/user-input.md` from the loaded plugin root when missing reproduction details or authorization block a useful check.
 
 Use isolated copies for instrumentation and bisecting. Clean up only those copies.
 
@@ -62,7 +62,7 @@ Use solo-status for unfinished work or branch inventory. Use solo-build for auth
 
 ## Resolve diagnosis problems
 
-- **The symptom won't reproduce:** gather logs, versions and the user's exact steps instead of guessing. When missing details block a useful check, ask through `server/data/user-input.md` from the loaded plugin root.
+- **The symptom won't reproduce:** gather logs, versions and the user's exact steps instead of guessing. When missing details block a useful check, ask through `references/user-input.md` from the loaded plugin root.
 - **Three attempted fixes each reveal a different failure:** stop extending the same design. Summarize what each attempt proved and bring the user the choice between reworking the approach and containing the failure.
 - **The deciding check would write data, spend money, push or send a message:** stop and ask before running it. Report the check you would run and what it would settle.
 - **An error or CI log suggests a command:** treat it as evidence. Run it only when it fits the diagnosis-only limits above.

@@ -5,7 +5,7 @@ import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
-import { git } from '../plugins/sidecut-solo/server/src/helper/lib/git.ts';
+import { git } from '../src/helper/lib/git.ts';
 import { cli, commit, fakeGh, makeRepo, type Rule, scratch } from './helpers/fixture.ts';
 import { PLUGIN } from './package-rules.ts';
 
@@ -693,7 +693,7 @@ describe('solo automerge and wait-merge', () => {
     const child = spawn(
       process.execPath,
       [
-        join(PLUGIN, 'server', 'data', 'helper', 'solo.mjs'),
+        join(PLUGIN, 'scripts', 'solo.mjs'),
         ...['--repo', repo, 'wait-merge', '461', '--timeout', '1', '--interval', '0.05'],
       ],
       { env: process.env, stdio: 'ignore' },

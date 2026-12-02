@@ -1,11 +1,7 @@
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import {
-  deleteRemoteMerged,
-  fetchRemote,
-  githubRepo,
-} from '../../plugins/sidecut-solo/server/src/helper/lib/delivery.ts';
-import { git, gitRun } from '../../plugins/sidecut-solo/server/src/helper/lib/git.ts';
+import { deleteRemoteMerged, fetchRemote, githubRepo } from '../../src/helper/lib/delivery.ts';
+import { git, gitRun } from '../../src/helper/lib/git.ts';
 import { cli, commit, makeRepo } from './fixture.ts';
 
 /** A repo whose main is pushed to a bare origin. */

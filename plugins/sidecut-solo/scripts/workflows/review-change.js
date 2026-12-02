@@ -73,7 +73,7 @@ const areaOf = file => {
 }
 // This workflow reviews code. Files people see also need Design review of the rendered pages (the
 // review skill runs it); the report says so rather than letting a visual change read as fully covered.
-// The patterns are server/src/helper/lib/surface.ts's (`solo user-facing`); a test keeps them in step.
+// The patterns are src/helper/lib/surface.ts's (`solo user-facing`); a test keeps them in step.
 const NOT_SEEN_FILES = [
   /(^|\/)(tests?|__tests__|e2e|fixtures|__snapshots__|node_modules|\.github)\//i,
   /^(dist|build|out)\//,
@@ -83,6 +83,9 @@ const NOT_SEEN_FILES = [
   // README.md.tmpl or .gitignore.tmpl, outside folders people see; markup templates still count.
   /^(?!(.*\/)?(emails?|public|static|assets|content|copy|locales?|i18n|translations|lang|messages)\/)(.*\/)?[^/]*\.(md|ya?ml|json|toml|[cm]?[jt]s|sh)\.tmpl$/i,
   /^(?!(.*\/)?(emails?|public|static|assets|content|copy|locales?|i18n|translations|lang|messages)\/)(.*\/)?\.[^/.]+\.tmpl$/i,
+  // A plugin's assets/ that aren't images, fonts, markup or styles: templates, schemas, settings.
+  /^plugins\/[^/]+\/assets\/(.*\/)?[^/]*\.(md|ya?ml|json|toml|txt|[cm]?[jt]s|sh)(\.tmpl)?$/i,
+  /^plugins\/[^/]+\/assets\/(.*\/)?\.[^/.]+\.tmpl$/i,
 ];
 
 const SEEN_FILES = [

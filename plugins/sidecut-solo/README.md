@@ -107,7 +107,7 @@ For writing, set `voice_guide` to a path or keep a `VOICE.md` at the repo root. 
 
 Solo is mostly instructions. The parts that execute are:
 
-- **The helper**, `server/data/helper/solo`: a small shell launcher that runs the bundled Node.js file (`solo.mjs`) with no dependencies to install. It reads Git and GitHub with your existing sign-in and does the pushes, merges and deletions the skills ask for, after its own checks.
+- **The helper**, `scripts/solo`: a small shell launcher that runs the bundled Node.js file (`solo.mjs`) with no dependencies to install. It reads Git and GitHub with your existing sign-in and does the pushes, merges and deletions the skills ask for, after its own checks.
 - **An MCP server** with views of settings, work state, PR checks, merged branches and user-facing changes, plus tools that push a branch and delete merged branches with Solo's checks, on your computer even when the agent's shell is sandboxed (Cowork).
 - **Hooks.** In projects with Solo settings, a merge guard sends every merge through the helper, and a turn guard keeps the session going until a PR it handed to automerge has merged, reading GitHub so a handoff made by hand is caught too. They guard against mistakes and aren't a security boundary. Another writes the skill log below.
 
@@ -123,7 +123,7 @@ Nothing is sent anywhere. This record stays in a file on your machine:
 
 ## Develop
 
-The commands and repo rules are in [AGENTS.md](https://github.com/SidecutStudio/sidecut-solo/blob/main/AGENTS.md). [CONTRIBUTING.md](https://github.com/SidecutStudio/sidecut-solo/blob/main/.github/CONTRIBUTING.md) covers pull requests, and [SECURITY.md](https://github.com/SidecutStudio/sidecut-solo/blob/main/SECURITY.md) covers reporting a vulnerability. The full product contract ships with the plugin in [`server/data/specification.md`](https://github.com/SidecutStudio/sidecut-solo/blob/main/plugins/sidecut-solo/server/data/specification.md).
+The commands and repo rules are in [AGENTS.md](https://github.com/SidecutStudio/sidecut-solo/blob/main/AGENTS.md). [CONTRIBUTING.md](https://github.com/SidecutStudio/sidecut-solo/blob/main/.github/CONTRIBUTING.md) covers pull requests, and [SECURITY.md](https://github.com/SidecutStudio/sidecut-solo/blob/main/SECURITY.md) covers reporting a vulnerability. The full product contract is [`docs/specification.md`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/specification.md).
 
 ## License
 

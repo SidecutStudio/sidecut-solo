@@ -17,6 +17,9 @@ const NOT_SEEN = [
   // README.md.tmpl or .gitignore.tmpl, outside folders people see; markup templates still count.
   /^(?!(.*\/)?(emails?|public|static|assets|content|copy|locales?|i18n|translations|lang|messages)\/)(.*\/)?[^/]*\.(md|ya?ml|json|toml|[cm]?[jt]s|sh)\.tmpl$/i,
   /^(?!(.*\/)?(emails?|public|static|assets|content|copy|locales?|i18n|translations|lang|messages)\/)(.*\/)?\.[^/.]+\.tmpl$/i,
+  // A plugin's assets/ that aren't images, fonts, markup or styles: templates, schemas, settings.
+  /^plugins\/[^/]+\/assets\/(.*\/)?[^/]*\.(md|ya?ml|json|toml|txt|[cm]?[jt]s|sh)(\.tmpl)?$/i,
+  /^plugins\/[^/]+\/assets\/(.*\/)?\.[^/.]+\.tmpl$/i,
 ];
 
 const SEEN: [string, RegExp[]][] = [

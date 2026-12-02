@@ -3,9 +3,9 @@ name: solo-setup
 description: "Maintains Solo settings and repository instruction wiring. Use when setting up Solo or configuring checks, merge policy or worktrees. Not for product code, dependency installation or CI edits (use solo-build)."
 argument-hint: "[setting to change]"
 allowed-tools:
-  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" config *)
-  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" retired-names *)
-  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" docs-check *)
+  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" config *)
+  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" retired-names *)
+  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" docs-check *)
   - mcp__plugin_sidecut-solo_solo__get_settings
 ---
 
@@ -27,9 +27,9 @@ Resolve the actual Git checkout and run `solo config`. If called by another skil
 4. Exclude optional, manual, deployment-only and non-PR jobs. If protection is unavailable, use explicit repository policy and observed PR checks.
 5. Leave uncertain facts unset and explain why. A workflow job identifier alone does not prove a required check name.
 6. Identify protected generated and vendored files. Record their source generator; generated output may change only through that generator.
-7. Show one comparison table containing saved values, observed values and instruction changes. Ask only unresolved policy decisions that change the setup. Follow `server/data/user-input.md` from the loaded plugin root.
+7. Show one comparison table containing saved values, observed values and instruction changes. Ask only unresolved policy decisions that change the setup. Follow `references/user-input.md` from the loaded plugin root.
 8. Reuse existing merge and worktree choices. Without a preference, use `merge = "ask"` and `worktrees = "when-overlapping"`.
-9. Update only changed settings in `solo-workflow.toml` that the current repository supports, and preserve comments and unrelated values. The complete representative file is `server/data/examples/solo-workflow.toml` in the plugin.
+9. Update only changed settings in `solo-workflow.toml` that the current repository supports, and preserve comments and unrelated values. The complete representative file is `assets/settings/solo-workflow.toml` in the plugin.
 10. Save personal overrides only with the user's consent. Keep `solo-workflow.local.toml` out of Git. Use `~/.config/solo/preferences.toml` only for personal defaults the user wants across projects. Never copy personal overrides into committed settings.
 11. Add or refresh only the Solo instruction block using [agents-section.md](references/agents-section.md). Preserve every unrelated instruction.
     Replace each retired Solo plugin, repository, helper path or skill name from step 1 with the current name it gives.
@@ -40,7 +40,7 @@ Resolve the actual Git checkout and run `solo config`. If called by another skil
 
 ## Rules
 
-Resolve the plugin root and run `solo COMMAND` via `server/data/helper-launcher.md` from the loaded plugin root.
+Resolve the plugin root and run `solo COMMAND` via `references/helper-launcher.md` from the loaded plugin root.
 
 Write only repository facts and settled user policy. Do not install dependencies, edit CI or change product code through configuration.
 

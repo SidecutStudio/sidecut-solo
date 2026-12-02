@@ -14,7 +14,7 @@ import { McpServer } from '@modelcontextprotocol/server';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import * as z from 'zod/v4';
 
-const helper = fileURLToPath(new URL('./data/helper/solo', import.meta.url));
+const helper = fileURLToPath(new URL('./solo', import.meta.url));
 const manifest = JSON.parse(
   readFileSync(new URL('../.claude-plugin/plugin.json', import.meta.url), 'utf8'),
 ) as { version: string };
@@ -75,7 +75,7 @@ function refusal(err: string, command: string): string {
   const last = err.trim().split('\n').at(-1);
   return last
     ? `The helper's ${command} command failed: ${last}`
-    : `The helper's ${command} command failed without a message; run sh server/data/helper/solo ${command} in the project to see why.`;
+    : `The helper's ${command} command failed without a message; run sh scripts/solo ${command} in the project to see why.`;
 }
 
 async function helperJson(repo: string, argv: string[], timeout?: number) {

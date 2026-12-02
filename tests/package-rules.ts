@@ -41,7 +41,7 @@ const READ_ONLY = [
 const MENTION = /solo(?:\.ts)? (?:--(?:task|repo) \S+ )*([a-z][a-z-]+)/g;
 
 function helperTool(command: string): string {
-  return `Bash(sh "$${'{'}CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" ${command} *)`;
+  return `Bash(sh "$${'{'}CLAUDE_PLUGIN_ROOT}/scripts/solo" ${command} *)`;
 }
 
 // The plugin's MCP tool for each read-only command that has one; a skill pre-approves it too, after
@@ -135,7 +135,7 @@ export async function packageErrors(root: string): Promise<string[]> {
       const own = files.filter((f) => f.startsWith(`skills/${name}/`) && f.endsWith('.md'));
       const named = new Set<string>();
       // The shared project setup step calls config before the skill's own commands.
-      if (text.includes('`server/data/settings.md`')) named.add('config');
+      if (text.includes('`references/settings.md`')) named.add('config');
       const namedTools = new Set<string>();
       for (const file of own) {
         const body = await readFile(join(root, file), 'utf8');

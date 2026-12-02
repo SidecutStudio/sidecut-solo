@@ -10,9 +10,7 @@ const LAUNCHER = join(
   '..',
   'plugins',
   'sidecut-solo',
-  'server',
-  'data',
-  'helper',
+  'scripts',
   'solo',
 );
 const launch = (env: Record<string, string>, args: string[]) =>
@@ -24,7 +22,7 @@ test('the launcher runs without Bun or installed dependencies', () => {
   symlinkSync(process.execPath, join(home, 'bin', 'node'));
   const result = launch({ PATH: join(home, 'bin') + ':/usr/bin:/bin', HOME: home }, ['--help']);
   expect(result.status).toBe(0);
-  expect(result.stdout.toString()).toContain('usage: sh server/data/helper/solo');
+  expect(result.stdout.toString()).toContain('usage: sh scripts/solo');
 });
 
 test('the launcher reports missing Node on PATH', () => {
@@ -33,15 +31,15 @@ test('the launcher reports missing Node on PATH', () => {
   expect(result.stderr.toString()).toContain('needs Node.js 24');
 });
 
-const EXAMPLES = join(LAUNCHER, '..', '..', 'examples');
+const EXAMPLES = join(LAUNCHER, '..', '..', 'assets', 'qa');
 test('the packaged helper runs QA with only Node.js installed', () => {
   const node = process.execPath;
   const home = scratch();
   mkdirSync(join(home, 'bin'));
   symlinkSync(node, join(home, 'bin', 'node'));
   const env = { PATH: `${join(home, 'bin')}:/usr/bin:/bin`, HOME: home };
-  const scenario = join(EXAMPLES, 'fixture.scenario.json');
-  const record = join(EXAMPLES, 'fixture.run.json');
+  const scenario = join(EXAMPLES, 'known-bad-cli.scenario.json');
+  const record = join(EXAMPLES, 'known-bad-cli.run.json');
   const checked = launch(env, ['qa-check', scenario, record]);
   expect(checked.stderr.toString()).toBe('');
   expect(checked.status).toBe(0);

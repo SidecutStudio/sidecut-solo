@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { git, inventory } from '../../plugins/sidecut-solo/server/src/helper/lib/git.ts';
+import { git, inventory } from '../../src/helper/lib/git.ts';
 import { cli, commit, fakeGh, makeRepo, type Rule } from './fixture.ts';
 import { PR, provider, restPr } from './gh-replies.ts';
 
@@ -167,7 +167,7 @@ describe('saved reviews and stacked PRs', () => {
     writeFileSync(join(repo, 'solo-workflow.toml'), 'required_checks = ["gate", "e2e"]\n');
     const out = cli(['--repo', repo, 'brief']);
     expect(out.code).toBe(0);
-    expect(out.stdout).toContain(join('server', 'data', 'helper', 'solo'));
+    expect(out.stdout).toContain(join('scripts', 'solo'));
     expect(out.stdout).toContain('gate, e2e');
     expect(out.stdout).toContain('solo review --reviewed-head');
     expect(out.stdout).toContain('follow-ups');

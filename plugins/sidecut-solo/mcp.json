@@ -2,7 +2,7 @@
   "mcpServers": {
     "solo": {
       "command": "node",
-      "args": ["server/index.mjs"],
+      "args": ["scripts/server.mjs"],
       "cwd": "."
     }
   }

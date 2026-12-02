@@ -304,7 +304,7 @@ export class Store {
           'task already exists, use its original --task ID and resume; otherwise run:\n' +
           [
             'sh',
-            join(pluginRoot, 'server', 'data', 'helper', 'solo'),
+            join(pluginRoot, 'scripts', 'solo'),
             '--repo',
             this.repo,
             '--task',

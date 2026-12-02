@@ -1,11 +1,11 @@
 import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
 
-// plugins/sidecut-solo/server/src/helper/solo.ts
+// src/helper/solo.ts
 import { readFileSync as readFileSync10 } from "node:fs";
 import { join as join12 } from "node:path";
 import { cwd } from "node:process";
 
-// plugins/sidecut-solo/server/src/helper/lib/config.ts
+// src/helper/lib/config.ts
 import { existsSync as existsSync2, lstatSync as lstatSync2, readFileSync as readFileSync2, realpathSync as realpathSync2 } from "node:fs";
 import { homedir } from "node:os";
 import { join as join2, resolve as resolve2 } from "node:path";
@@ -768,7 +768,7 @@ function parse(toml, options = {}) {
 // node_modules/smol-toml/dist/stringify.js
 var HAS_WELLFORMED = !!"".isWellFormed;
 
-// plugins/sidecut-solo/server/src/helper/lib/git.ts
+// src/helper/lib/git.ts
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -887,13 +887,13 @@ function cUnquote(value) {
 function commonDir(repo) {
   return git(repo, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
 }
-function worktreeBlocks(root2) {
+function worktreeBlocks(root) {
   const [major, minor] = gitVersion();
   if (major > 2 || major === 2 && minor >= 36) {
-    const raw2 = git(root2, ["worktree", "list", "--porcelain", "-z"], false);
+    const raw2 = git(root, ["worktree", "list", "--porcelain", "-z"], false);
     return raw2.split("\0\0").filter(Boolean).map((block) => block.split("\0"));
   }
-  const common = commonDir(root2);
+  const common = commonDir(root);
   const stored = [common];
   const admin = join(common, "worktrees");
   if (existsSync(admin)) {
@@ -909,7 +909,7 @@ function worktreeBlocks(root2) {
       `git worktree list: Git ${major}.${minor} has no -z and a worktree path contains a newline, so the listing is ambiguous. Upgrade to Git 2.36+ or move that worktree.`
     );
   }
-  const raw = git(root2, ["worktree", "list", "--porcelain"], false);
+  const raw = git(root, ["worktree", "list", "--porcelain"], false);
   const blocks = raw.split("\n\n").map((block) => block.split("\n").filter(Boolean)).filter((lines) => lines.length);
   for (const lines of blocks) {
     if (!lines[0]?.startsWith("worktree ") || lines.some((line) => !WORKTREE_KEYS.has(line.split(" ")[0]))) {
@@ -931,9 +931,9 @@ function realpath(path) {
     return resolve(path);
   }
 }
-function worktrees(root2) {
+function worktrees(root) {
   const rows = [];
-  for (const lines of worktreeBlocks(root2)) {
+  for (const lines of worktreeBlocks(root)) {
     const entry = { path: lines[0].slice("worktree ".length), branch: null };
     for (const line of lines.slice(1)) {
       const space = line.indexOf(" ");
@@ -943,7 +943,7 @@ function worktrees(root2) {
       else if (key === "branch") entry.branch = value.replace(/^refs\/heads\//, "");
       else if (["bare", "detached", "locked", "prunable"].includes(key)) entry[key] = value || true;
     }
-    entry.current = realpath(entry.path) === realpath(root2);
+    entry.current = realpath(entry.path) === realpath(root);
     if (entry.bare) entry.files = null;
     else if (!existsSync(entry.path) || !lstatSync(entry.path).isDirectory()) {
       entry.files = null;
@@ -970,9 +970,9 @@ function sync(track, hasUpstream) {
   }
   return [counts.ahead ?? 0, counts.behind ?? 0, track || "in sync"];
 }
-function branches(root2) {
+function branches(root) {
   const format = "%(refname:short)%09%(objectname)%09%(upstream:short)%09%(upstream:track,nobracket)";
-  const refs = git(root2, ["for-each-ref", `--format=${format}`, "refs/heads"], false);
+  const refs = git(root, ["for-each-ref", `--format=${format}`, "refs/heads"], false);
   return refs.split("\n").filter(Boolean).map((line) => {
     const [name = "", tip = "", upstream = "", track = ""] = line.split("	");
     const [ahead, behind, state] = sync(track, Boolean(upstream));
@@ -982,42 +982,42 @@ function branches(root2) {
 var HOST_PATHS = [".claude/worktrees/", ".claude/settings.local.json", ".claude/launch.json"];
 var hostPath = (name) => HOST_PATHS.some((path) => path.endsWith("/") ? name.startsWith(path) : name === path);
 function inventory(repo) {
-  const root2 = realpath(git(repo, ["rev-parse", "--show-toplevel"]));
+  const root = realpath(git(repo, ["rev-parse", "--show-toplevel"]));
   let head;
   try {
-    head = git(root2, ["rev-parse", "--verify", "HEAD"]);
+    head = git(root, ["rev-parse", "--verify", "HEAD"]);
   } catch {
     head = "(unborn)";
   }
-  const branch = git(root2, ["branch", "--show-current"]) || "(detached)";
-  const raw = git(root2, ["status", "--porcelain=v1", "-z", "--untracked-files=all"], false).split("\0").filter(Boolean);
+  const branch = git(root, ["branch", "--show-current"]) || "(detached)";
+  const raw = git(root, ["status", "--porcelain=v1", "-z", "--untracked-files=all"], false).split("\0").filter(Boolean);
   const host = raw.filter((entry) => entry.startsWith("?? ") && hostPath(entry.slice(3)));
   const status = raw.filter((entry) => !host.includes(entry));
   const digest = createHash("sha256");
   digest.update(head);
   digest.update(branch);
   digest.update(status.join("\0"));
-  digest.update(git(root2, ["ls-files", "--stage", "-z"], false));
-  digest.update(git(root2, ["diff", "--binary"]));
-  digest.update(git(root2, ["diff", "--cached", "--binary"]));
-  const others = git(root2, ["ls-files", "--others", "--exclude-standard", "-z"], false);
+  digest.update(git(root, ["ls-files", "--stage", "-z"], false));
+  digest.update(git(root, ["diff", "--binary"]));
+  digest.update(git(root, ["diff", "--cached", "--binary"]));
+  const others = git(root, ["ls-files", "--others", "--exclude-standard", "-z"], false);
   for (const name of others.split("\0").filter((name2) => name2 && !hostPath(name2)).sort()) {
-    const path = join(root2, name);
+    const path = join(root, name);
     digest.update(name);
     const stat = lstatSync(path, { throwIfNoEntry: false });
     if (stat?.isSymbolicLink()) digest.update(readlinkSync(path));
     else if (stat?.isFile()) digest.update(readFileSync(path));
   }
   return {
-    root: root2,
+    root,
     head,
     branch,
     status,
     host_untracked: host.map((entry) => entry.slice(3)),
     fingerprint: digest.digest("hex"),
-    branches: branches(root2),
-    worktrees: worktrees(root2),
-    remotes: git(root2, ["remote"]).split("\n").filter(Boolean),
+    branches: branches(root),
+    worktrees: worktrees(root),
+    remotes: git(root, ["remote"]).split("\n").filter(Boolean),
     pr_status: "unknown; query the authenticated host provider"
   };
 }
@@ -1029,29 +1029,29 @@ function patchIds(repo, patch) {
   );
 }
 function mergedBranches(repo, into, only) {
-  const root2 = realpath(git(repo, ["rev-parse", "--show-toplevel"]));
-  const target = git(root2, ["rev-parse", "--verify", `${into}^{commit}`]);
-  const targetTree = git(root2, ["rev-parse", `${target}^{tree}`]);
-  const current = git(root2, ["branch", "--show-current"]);
+  const root = realpath(git(repo, ["rev-parse", "--show-toplevel"]));
+  const target = git(root, ["rev-parse", "--verify", `${into}^{commit}`]);
+  const targetTree = git(root, ["rev-parse", `${target}^{tree}`]);
+  const current = git(root, ["branch", "--show-current"]);
   const rows = [];
-  for (const row of only ?? branches(root2)) {
+  for (const row of only ?? branches(root)) {
     let status;
-    if (gitRun(root2, ["merge-base", "--is-ancestor", row.tip, target]).code === 0) {
+    if (gitRun(root, ["merge-base", "--is-ancestor", row.tip, target]).code === 0) {
       status = "ancestor";
     } else {
-      const base = gitRun(root2, ["merge-base", target, row.tip]);
+      const base = gitRun(root, ["merge-base", target, row.tip]);
       if (base.code === 1) {
         rows.push({ ...row, status: "unproven", current: row.branch === current });
         continue;
       }
       if (base.code) throw new WorkflowError(`git merge-base: ${base.stderr.trim()}`);
       const baseSha = base.stdout.trim();
-      const own = patchIds(root2, git(root2, ["diff", baseSha, row.tip], false));
+      const own = patchIds(root, git(root, ["diff", baseSha, row.tip], false));
       const landed = patchIds(
-        root2,
-        git(root2, ["log", "-p", "--format=commit %H", `${baseSha}..${target}`], false)
+        root,
+        git(root, ["log", "-p", "--format=commit %H", `${baseSha}..${target}`], false)
       );
-      const merge2 = gitRun(root2, ["merge-tree", "--write-tree", target, row.tip]);
+      const merge2 = gitRun(root, ["merge-tree", "--write-tree", target, row.tip]);
       if (merge2.code !== 0 && merge2.code !== 1) {
         throw new WorkflowError(mergeTreeFailure(merge2.stderr));
       }
@@ -1132,7 +1132,7 @@ function mergeTreeFailure(stderr) {
   return `Branch classification needs Git with merge-tree --write-tree support (Git 2.38 or newer): ${detail}`;
 }
 
-// plugins/sidecut-solo/server/src/helper/lib/review.ts
+// src/helper/lib/review.ts
 var REVIEW_POLICIES = ["auto", "deep", "light"];
 var DEEP = [
   [
@@ -1208,7 +1208,7 @@ function reviewLevel(paths, lines, policy = "auto") {
   return { level, reasons, files: files.length, lines };
 }
 
-// plugins/sidecut-solo/server/src/helper/lib/config.ts
+// src/helper/lib/config.ts
 var LAYERS = ["solo-workflow.toml", "solo-workflow.local.toml"];
 var MERGE_POLICIES = ["ask", "when-green", "never"];
 var MERGE_METHODS = ["squash", "merge", "rebase"];
@@ -1307,7 +1307,7 @@ function present(path) {
 }
 function load(repo) {
   const gitRepo = gitRoot(repo);
-  const root2 = gitRepo ?? resolve2(repo);
+  const root = gitRepo ?? resolve2(repo);
   const preferences = join2(homedir(), ".config", "solo", "preferences.toml");
   const merged = /* @__PURE__ */ Object.create(null);
   const files = [];
@@ -1315,7 +1315,7 @@ function load(repo) {
   let userPreferences;
   for (const name of [preferences, ...LAYERS]) {
     const personal = name === preferences;
-    const path = personal ? name : join2(root2, name);
+    const path = personal ? name : join2(root, name);
     if (!present(path)) continue;
     let data;
     try {
@@ -1338,7 +1338,7 @@ function load(repo) {
   const defaults = Object.fromEntries(Object.entries(DEFAULTS).filter(([key]) => !(key in merged)));
   const setupNeeded = Boolean(gitRepo && !files.length && !userPreferences && !found.length);
   const result = {
-    root: root2,
+    root,
     files,
     setup_needed: setupNeeded,
     config: merged,
@@ -1352,7 +1352,7 @@ function load(repo) {
   return result;
 }
 
-// plugins/sidecut-solo/server/src/helper/lib/authorization.ts
+// src/helper/lib/authorization.ts
 var PUBLICATION_EFFECTS = ["none", "automatic", "unknown"];
 var HOST_SCOPES = ["allowed", "approval_required", "unknown"];
 function resolveAuthorization(mergePolicy, input) {
@@ -1390,11 +1390,11 @@ function resolveAuthorization(mergePolicy, input) {
   };
 }
 
-// plugins/sidecut-solo/server/src/helper/lib/delivery.ts
+// src/helper/lib/delivery.ts
 import { existsSync as existsSync6, lstatSync as lstatSync4, realpathSync as realpathSync4, writeFileSync } from "node:fs";
 import { join as join6, resolve as resolve4 } from "node:path";
 
-// plugins/sidecut-solo/server/src/helper/lib/present.ts
+// src/helper/lib/present.ts
 function safeText(value) {
   return value.replace(/\b(?:sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9_]+)\b/g, "[redacted]").replace(/\b(?:Bearer\s+\S+|(?:api[_-]?key|token|password)\s*[:=]\s*\S+)/gi, "[redacted]").replace(
     /(?<![\w/\\])[A-Za-z]:[\\/][^\s<>"']+|\/(?:Users|home|tmp)\/[^\s<>"']+/g,
@@ -1454,11 +1454,11 @@ function textReport(data) {
 `;
 }
 
-// plugins/sidecut-solo/server/src/helper/lib/reviews.ts
+// src/helper/lib/reviews.ts
 import { existsSync as existsSync5, readdirSync as readdirSync3, readFileSync as readFileSync4 } from "node:fs";
 import { join as join5 } from "node:path";
 
-// plugins/sidecut-solo/server/src/helper/lib/state.ts
+// src/helper/lib/state.ts
 import { createHash as createHash2, randomBytes } from "node:crypto";
 import {
   closeSync,
@@ -1476,18 +1476,23 @@ import {
 } from "node:fs";
 import { dirname as dirname2, join as join4, resolve as resolve3 } from "node:path";
 
-// plugins/sidecut-solo/server/src/helper/lib/paths.ts
+// src/helper/lib/paths.ts
 import { existsSync as existsSync3 } from "node:fs";
 import { dirname, join as join3 } from "node:path";
-var root = import.meta.dirname;
-while (!existsSync3(join3(root, ".codex-plugin", "plugin.json"))) {
-  const parent = dirname(root);
-  if (parent === root) throw new Error("Solo plugin root not found");
-  root = parent;
+function find() {
+  let root = import.meta.dirname;
+  for (; ; ) {
+    if (existsSync3(join3(root, ".codex-plugin", "plugin.json"))) return root;
+    const repoPlugin = join3(root, "plugins", "sidecut-solo");
+    if (existsSync3(join3(repoPlugin, ".codex-plugin", "plugin.json"))) return repoPlugin;
+    const parent = dirname(root);
+    if (parent === root) throw new Error("Solo plugin root not found");
+    root = parent;
+  }
 }
-var pluginRoot = root;
+var pluginRoot = find();
 
-// plugins/sidecut-solo/server/src/helper/lib/state.ts
+// src/helper/lib/state.ts
 var RECORD_DIRS = ["solo-workflow"];
 var OWNER_MARKERS = RECORD_DIRS.map((name) => `${name}-owner`);
 var PHASES = ["explore", "investigate", "plan", "build", "verify", "review", "finish"];
@@ -1529,19 +1534,19 @@ function owns(record) {
   const marker = OWNER_MARKERS.map((name) => join4(admin, name)).find((path) => existsSync4(path));
   return Boolean(marker) && readFileSync3(marker, "ascii") === record.creation_token;
 }
-function belongsTo(data, root2) {
-  return root2 === data.repo || data.owned_worktrees.some(
-    (item) => item.path === root2 && item.status === "created" && owns(item)
+function belongsTo(data, root) {
+  return root === data.repo || data.owned_worktrees.some(
+    (item) => item.path === root && item.status === "created" && owns(item)
   );
 }
 function defaultTask(repo) {
-  const root2 = realpathSync3(git(repo, ["rev-parse", "--show-toplevel"]));
+  const root = realpathSync3(git(repo, ["rev-parse", "--show-toplevel"]));
   const legacy = join4(commonDir(repo), RECORD_DIRS[0], "default", "task.json");
   try {
-    if (belongsTo(JSON.parse(readFileSync3(legacy, "utf8")), root2)) return "default";
+    if (belongsTo(JSON.parse(readFileSync3(legacy, "utf8")), root)) return "default";
   } catch {
   }
-  const digest = createHash2("sha256").update(root2).digest("hex");
+  const digest = createHash2("sha256").update(root).digest("hex");
   return `default-${digest.slice(0, 12)}`;
 }
 function uncertain(data) {
@@ -1661,7 +1666,7 @@ var Store = class {
         `No task record for '${name}'. Merge requires task state even for a short task. If the task already exists, use its original --task ID and resume; otherwise run:
 ` + [
           "sh",
-          join4(pluginRoot, "server", "data", "helper", "solo"),
+          join4(pluginRoot, "scripts", "solo"),
           "--repo",
           this.repo,
           "--task",
@@ -1675,11 +1680,11 @@ var Store = class {
     if (data.schema_version !== 1) {
       throw new WorkflowError("Unsupported task schema; preserve and migrate explicitly");
     }
-    const root2 = inventory(this.repo).root;
-    if (!belongsTo(data, root2)) {
+    const root = inventory(this.repo).root;
+    if (!belongsTo(data, root)) {
       const name = this.directory.split("/").pop();
       throw new WorkflowError(
-        `Task record '${name}' belongs to another worktree (${data.repo}), not ${root2}. Run the command from there, or pick a new --task ID for work in this worktree.`
+        `Task record '${name}' belongs to another worktree (${data.repo}), not ${root}. Run the command from there, or pick a new --task ID for work in this worktree.`
       );
     }
     return data;
@@ -1807,7 +1812,7 @@ function shellQuote(value) {
   return /^[\w./=:@-]+$/.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
 }
 
-// plugins/sidecut-solo/server/src/helper/lib/reviews.ts
+// src/helper/lib/reviews.ts
 var REVIEWERS = ["same-agent", "independent", "user"];
 var REVIEW_LEVELS = ["light", "standard", "deep"];
 var REVIEW_SCOPES = ["whole", "fix-diff"];
@@ -1920,7 +1925,7 @@ function unreviewedCommits(reviewed, after, head) {
   return `${after} commit${after === 1 ? "" : "s"} after the reviewed head ${reviewed.slice(0, 12)} ${after === 1 ? "has" : "have"} no review: review ${range} (the fix diff), then record it with \`solo review --reviewed-head ${head} --level <level> --scope fix-diff ...\``;
 }
 
-// plugins/sidecut-solo/server/src/helper/lib/delivery.ts
+// src/helper/lib/delivery.ts
 var PROVEN = ["ancestor", "squash-merged", "content-in-target", "pr-merged"];
 var BUCKETS = {
   success: "pass",
@@ -2676,11 +2681,11 @@ function cleanupWorktree(store, destination, preservedRef) {
   });
 }
 
-// plugins/sidecut-solo/server/src/helper/lib/docs.ts
+// src/helper/lib/docs.ts
 import { existsSync as existsSync8, readdirSync as readdirSync5, readFileSync as readFileSync6, statSync as statSync2 } from "node:fs";
 import { dirname as dirname3, join as join8, normalize as normalize2, relative } from "node:path";
 
-// plugins/sidecut-solo/server/src/helper/lib/names.ts
+// src/helper/lib/names.ts
 import { existsSync as existsSync7, readdirSync as readdirSync4, readFileSync as readFileSync5, statSync } from "node:fs";
 import { basename, join as join7 } from "node:path";
 var SOLO_SKILLS = [
@@ -2778,7 +2783,7 @@ var COMMON_WORDS = /* @__PURE__ */ new Set([
 ]);
 var RETIRED_PLUGINS = ["sidecut-solo-workflow", "solo-workflow"];
 var RETIRED_DISPLAY = ["Sidecut Solo Workflow", "Solo Workflow"];
-var RETIRED_HELPERS = ["scripts/solo.ts"];
+var RETIRED_HELPERS = ["server/data/helper/solo", "scripts/solo.ts"];
 var CURRENT_AFTER = /^(?:\.toml|\.local\.toml|:start|:end|-owner| marker|\/(?:TASK|<task>))/;
 var CURRENT_DIR = /(?:\.git\/|state\/|\)\/|_HOME\/|\$\{?[A-Z_]*STATE[A-Z_]*\}?\/)$/;
 function manifest() {
@@ -2795,21 +2800,21 @@ function manifest() {
     name,
     repository,
     owner,
-    helper: `plugins/${name}/server/data/helper/solo`,
+    helper: `plugins/${name}/scripts/solo`,
     skills,
     agents
   };
 }
-function candidates(root2) {
+function candidates(root) {
   let listed;
   try {
-    listed = git(root2, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], false).split("\0").filter(Boolean);
+    listed = git(root, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], false).split("\0").filter(Boolean);
   } catch {
     listed = ["AGENTS.md", "CLAUDE.md", ".agents/plugins/marketplace.json"];
   }
   return [...new Set(listed)].filter((path) => {
     if (path.includes("node_modules/") || /(^|\/)CHANGELOG[^/]*$/i.test(path)) return false;
-    if (path.includes("/server/data/helper/")) return false;
+    if (path.endsWith("/scripts/solo.mjs") || path.includes("/server/data/helper/")) return false;
     if (/^\.(agents|claude|codex)\//.test(path)) return true;
     if (path.endsWith(".md")) return true;
     return /solo/i.test(basename(path));
@@ -2867,12 +2872,12 @@ function scan(text, current) {
   }));
 }
 function retiredNames(repo) {
-  const root2 = repoRoot(repo);
+  const root = repoRoot(repo);
   const current = manifest();
-  const files = candidates(root2);
+  const files = candidates(root);
   const findings = [];
   for (const file of files) {
-    const path = join7(root2, file);
+    const path = join7(root, file);
     let text;
     try {
       if (!statSync(path).isFile() || statSync(path).size > 1e6) continue;
@@ -2897,20 +2902,20 @@ function retiredNames(repo) {
   };
 }
 
-// plugins/sidecut-solo/server/src/helper/lib/docs.ts
+// src/helper/lib/docs.ts
 var SKIP = /(^|\/)(node_modules|vendor|third_party|dist|build|\.agents\/skills|\.claude\/skills)\//;
 var DOC = /^(?:(?:.*\/)?(?:AGENTS|CLAUDE|README)\.md|[^/]+\.md|docs\/.*\.md)$/;
 var NOT_DOCS = /^(?:CHANGELOG|LICENSE|NOTICE)[^/]*$/i;
 var ABBREVIATIONS = /\b(?:e\.g|i\.e|etc|vs|cf|approx|no|Mr|Ms|Dr|St)\.$/i;
-function listFiles(root2) {
+function listFiles(root) {
   try {
-    return git(root2, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], false).split("\0").filter((path) => path && existsSync8(join8(root2, path)));
+    return git(root, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], false).split("\0").filter((path) => path && existsSync8(join8(root, path)));
   } catch {
     const found = [];
     const walk = (dir) => {
       let entries;
       try {
-        entries = readdirSync5(join8(root2, dir), { withFileTypes: true });
+        entries = readdirSync5(join8(root, dir), { withFileTypes: true });
       } catch {
         return;
       }
@@ -2924,10 +2929,10 @@ function listFiles(root2) {
     return found;
   }
 }
-function ignored(root2, paths) {
+function ignored(root, paths) {
   if (!paths.length) return /* @__PURE__ */ new Set();
   const asked = paths.flatMap((path) => [path, `${path.replace(/\/$/, "")}/`]);
-  const result = gitRun(root2, ["check-ignore", "--no-index", "--stdin", "-z"], asked.join("\0"));
+  const result = gitRun(root, ["check-ignore", "--no-index", "--stdin", "-z"], asked.join("\0"));
   return new Set(
     result.stdout.split("\0").filter(Boolean).flatMap((path) => [path, path.replace(/\/$/, "")])
   );
@@ -2997,7 +3002,7 @@ function namesOtherRepo(line, self, owner) {
   }
   return /\b[\w]+-[\w-]+(?:'s|')(?=\s)/.test(line);
 }
-function manifestScripts(root2, files) {
+function manifestScripts(root, files) {
   const manifests = files.filter(
     (file) => /(^|\/)package\.json$/.test(file) && !SKIP.test(`/${file}`)
   );
@@ -3006,7 +3011,7 @@ function manifestScripts(root2, files) {
   for (const file of manifests) {
     try {
       for (const name of Object.keys(
-        JSON.parse(readFileSync6(join8(root2, file), "utf8")).scripts ?? {}
+        JSON.parse(readFileSync6(join8(root, file), "utf8")).scripts ?? {}
       ))
         names.add(name);
     } catch {
@@ -3016,8 +3021,8 @@ function manifestScripts(root2, files) {
   return names;
 }
 function docsCheck(repo, options = {}) {
-  const root2 = repoRoot(repo);
-  const files = listFiles(root2);
+  const root = repoRoot(repo);
+  const files = listFiles(root);
   const known = new Set(files);
   const dirs = /* @__PURE__ */ new Set();
   for (const file of files) {
@@ -3028,12 +3033,12 @@ function docsCheck(repo, options = {}) {
   let self = "";
   let owner = "";
   try {
-    const url = git(root2, ["remote", "get-url", "origin"]);
+    const url = git(root, ["remote", "get-url", "origin"]);
     [, owner = "", self = ""] = /([\w.-]+)\/([\w.-]+?)(?:\.git)?$/.exec(url) ?? [];
   } catch {
   }
   const top = new Set(files.map((file) => file.split("/")[0]));
-  const deletedFiles = gitRun(root2, [
+  const deletedFiles = gitRun(root, [
     "log",
     "--no-renames",
     "--diff-filter=D",
@@ -3046,7 +3051,7 @@ function docsCheck(repo, options = {}) {
   for (const file of deletedFiles)
     for (let at = file.indexOf("/"); at !== -1; at = file.indexOf("/", at + 1))
       deleted.add(file.slice(0, at));
-  const protectedPaths = load(root2).config.protected_paths ?? [];
+  const protectedPaths = load(root).config.protected_paths ?? [];
   const docs = files.filter(
     (file) => DOC.test(file) && !NOT_DOCS.test(file) && !SKIP.test(`/${file}`) && !protectedPaths.includes(file)
   );
@@ -3058,14 +3063,14 @@ function docsCheck(repo, options = {}) {
     const pattern = globRegex(glob.replace(/\/$/, ""));
     return files.some((file) => pattern.test(file));
   };
-  const scripts = manifestScripts(root2, files);
+  const scripts = manifestScripts(root, files);
   const problems2 = [];
   const missing = [];
   const texts = /* @__PURE__ */ new Map();
   const read2 = (file) => {
     if (!texts.has(file)) {
       try {
-        texts.set(file, readFileSync6(join8(root2, file), "utf8"));
+        texts.set(file, readFileSync6(join8(root, file), "utf8"));
       } catch {
         texts.set(file, "");
       }
@@ -3073,7 +3078,7 @@ function docsCheck(repo, options = {}) {
     return texts.get(file);
   };
   for (const file of docs) {
-    const path = join8(root2, file);
+    const path = join8(root, file);
     if (!statSync2(path).isFile() || statSync2(path).size > 1e6) continue;
     const text = read2(file);
     const here = dirname3(file);
@@ -3123,7 +3128,7 @@ function docsCheck(repo, options = {}) {
         }
         const resolved = linked ? relative(".", linked.startsWith("/") ? `.${linked}` : join8(here, linked)) : file;
         if (resolved.startsWith("..")) continue;
-        if (linked && !exists(resolved) && !existsSync8(join8(root2, resolved))) {
+        if (linked && !exists(resolved) && !existsSync8(join8(root, resolved))) {
           problems2.push({
             file,
             line,
@@ -3171,11 +3176,11 @@ function docsCheck(repo, options = {}) {
     }
   }
   const skip = ignored(
-    root2,
+    root,
     missing.map((item) => item.path)
   );
   for (const { problem, path } of missing) if (!skip.has(path)) problems2.push(problem);
-  for (const hit of retiredNames(root2).findings) {
+  for (const hit of retiredNames(root).findings) {
     problems2.push({
       file: hit.file,
       line: hit.line,
@@ -3190,7 +3195,7 @@ function docsCheck(repo, options = {}) {
   return { ok: problems2.length === 0, checked: docs, counts, problems: problems2 };
 }
 
-// plugins/sidecut-solo/server/src/helper/lib/execution.ts
+// src/helper/lib/execution.ts
 import { spawn as spawn2 } from "node:child_process";
 import { createHash as createHash3 } from "node:crypto";
 var KEEP = 2e4;
@@ -3308,7 +3313,7 @@ async function run(store, key, argv, timeout = 120) {
   });
 }
 
-// plugins/sidecut-solo/server/src/helper/lib/handoff.ts
+// src/helper/lib/handoff.ts
 import { existsSync as existsSync9, readFileSync as readFileSync7, rmSync as rmSync2 } from "node:fs";
 import { join as join9 } from "node:path";
 var GRACE_MS = 6e4;
@@ -3587,10 +3592,10 @@ async function automerge(repo, pr, options) {
   };
 }
 
-// plugins/sidecut-solo/server/src/helper/lib/qa.ts
+// src/helper/lib/qa.ts
 import { readFileSync as readFileSync8 } from "node:fs";
 import { join as join10 } from "node:path";
-var SCHEMAS = join10(pluginRoot, "server", "data", "qa");
+var SCHEMAS = join10(pluginRoot, "assets", "qa");
 function typeMatches(type, value) {
   if (type === "null") return value === null;
   if (type === "array") return Array.isArray(value);
@@ -3787,7 +3792,7 @@ function qaCommand(command, paths) {
   return 0;
 }
 
-// plugins/sidecut-solo/server/src/helper/lib/surface.ts
+// src/helper/lib/surface.ts
 import { readFileSync as readFileSync9 } from "node:fs";
 import { join as join11 } from "node:path";
 var NOT_SEEN = [
@@ -3798,7 +3803,10 @@ var NOT_SEEN = [
   // Code generators' templates for code, settings or Markdown, such as a plugin scaffold's
   // README.md.tmpl or .gitignore.tmpl, outside folders people see; markup templates still count.
   /^(?!(.*\/)?(emails?|public|static|assets|content|copy|locales?|i18n|translations|lang|messages)\/)(.*\/)?[^/]*\.(md|ya?ml|json|toml|[cm]?[jt]s|sh)\.tmpl$/i,
-  /^(?!(.*\/)?(emails?|public|static|assets|content|copy|locales?|i18n|translations|lang|messages)\/)(.*\/)?\.[^/.]+\.tmpl$/i
+  /^(?!(.*\/)?(emails?|public|static|assets|content|copy|locales?|i18n|translations|lang|messages)\/)(.*\/)?\.[^/.]+\.tmpl$/i,
+  // A plugin's assets/ that aren't images, fonts, markup or styles: templates, schemas, settings.
+  /^plugins\/[^/]+\/assets\/(.*\/)?[^/]*\.(md|ya?ml|json|toml|txt|[cm]?[jt]s|sh)(\.tmpl)?$/i,
+  /^plugins\/[^/]+\/assets\/(.*\/)?\.[^/.]+\.tmpl$/i
 ];
 var SEEN = [
   ["design rules", [/(^|\/)DESIGN\.md$/, /(^|\/)components\.json$/i]],
@@ -3899,7 +3907,7 @@ function userFacing(dir, base, head, policy) {
   };
 }
 
-// plugins/sidecut-solo/server/src/helper/solo.ts
+// src/helper/solo.ts
 var AUTHORIZATION = {
   authorized: { kind: "flag" },
   "publication-authorized": { kind: "flag" },
@@ -4162,7 +4170,7 @@ function commandHelp(command) {
   const spec = COMMANDS[command];
   const positionals = (spec.positionals ?? []).map((name) => `<${name}>`).join(" ");
   const lines = [
-    `usage: sh server/data/helper/solo ${command}${positionals ? ` ${positionals}` : ""} [--repo <path>] [--task <id>]${spec.options ? " [options]" : ""}${spec.rest ? " -- <argv...>" : ""}`,
+    `usage: sh scripts/solo ${command}${positionals ? ` ${positionals}` : ""} [--repo <path>] [--task <id>]${spec.options ? " [options]" : ""}${spec.rest ? " -- <argv...>" : ""}`,
     "",
     spec.help
   ];
@@ -4183,7 +4191,7 @@ function commandHelp(command) {
 function usage() {
   const width = Math.max(...Object.keys(COMMANDS).map((name) => name.length));
   return [
-    "usage: sh server/data/helper/solo <command> [--repo <path>] [--task <id>] [options]  (--repo/--task may also come first)",
+    "usage: sh scripts/solo <command> [--repo <path>] [--task <id>] [options]  (--repo/--task may also come first)",
     "",
     ...Object.entries(COMMANDS).map(([name, spec]) => `  ${name.padEnd(width)}  ${spec.help}`)
   ].join("\n");
@@ -4243,7 +4251,7 @@ function reviewFrom(args, repo, base) {
   );
 }
 function brief(repo, settings) {
-  const solo = `sh ${JSON.stringify(join12(pluginRoot, "server", "data", "helper", "solo"))}`;
+  const solo = `sh ${JSON.stringify(join12(pluginRoot, "scripts", "solo"))}`;
   const checks = settings.required_checks?.length ? settings.required_checks.join(", ") : "the base branch's protection rules";
   const policy = settings.merge ?? DEFAULTS.merge;
   return [

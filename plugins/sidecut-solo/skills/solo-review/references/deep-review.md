@@ -22,7 +22,7 @@ List all skips explicitly.
 
 ## Host execution
 
-In Claude Code, run the bundled review-change workflow by passing the installed plugin file path server/data/workflows/review-change.js to its workflow runner. It starts every reviewer and refuter as a general-purpose agent with the matching prompt file's text.
+In Claude Code, run the bundled review-change workflow by passing the installed plugin file path scripts/workflows/review-change.js to its workflow runner. It starts every reviewer and refuter as a general-purpose agent with the matching prompt file's text.
 
 Pass repo, base, head, files, requirements, high_risk and behavior_docs.
 

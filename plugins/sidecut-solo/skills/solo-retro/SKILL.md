@@ -3,13 +3,13 @@ name: solo-retro
 description: "Removes the cause of a recurring project mistake. Use when the same wrong command, missed check or instruction conflict keeps happening. Not for a single unexplained failure (use solo-debug)."
 argument-hint: "[recurring problem]"
 allowed-tools:
-  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" config *)
+  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" config *)
   - mcp__plugin_sidecut-solo_solo__get_settings
 ---
 
 # Retro
 
-Start project work with `solo config` as `server/data/settings.md` from the loaded plugin root says.
+Start project work with `solo config` as `references/settings.md` from the loaded plugin root says.
 
 Fix one repeated problem at its cause and demonstrate the result. Prefer a check or setting that makes the correct action easy.
 

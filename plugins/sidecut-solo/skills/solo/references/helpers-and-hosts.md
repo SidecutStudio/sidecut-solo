@@ -12,7 +12,7 @@ Preserve unknown work and unique copies. Never skip required checks. Never overw
 
 If another session owns a worktree, use a separate branch and worktree. Do not take ownership because Git reports the branch is already in use.
 
-Ask before expanding scope, dropping requested outcomes or making unsettled product decisions. Ask before new spending, access or irreversible effects unless the user already authorized them. Follow `server/data/user-input.md` from the loaded plugin root.
+Ask before expanding scope, dropping requested outcomes or making unsettled product decisions. Ask before new spending, access or irreversible effects unless the user already authorized them. Follow `references/user-input.md` from the loaded plugin root.
 
 Do the reversible preparation before requesting a real approval. Explain the concrete action, cost and consequences, then carry out authorized steps yourself.
 
@@ -23,7 +23,7 @@ A background worker sends a blocking question to its parent. Do not leave an una
 Resolve the installed plugin root before running its launcher. Claude Code supplies `CLAUDE_PLUGIN_ROOT`; Codex and Gemini/Antigravity derive it from the loaded skill directory, two directories above (following symlinks when `skills/` is symlinked).
 
 ```bash
-sh "<absolute-plugin-root>/server/data/helper/solo" <command> --repo "<absolute-repo>" [--task <id>] [options]
+sh "<absolute-plugin-root>/scripts/solo" <command> --repo "<absolute-repo>" [--task <id>] [options]
 ```
 
 The launcher runs the bundled helper on Node.js 24 or later. No dependency installation is needed. Git operations require Git; GitHub delivery also requires authenticated gh.

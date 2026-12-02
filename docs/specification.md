@@ -8,7 +8,7 @@ Solo helps agents plan, build, review, and deliver software changes. It selects 
 
 A request for research, planning, diagnosis or review stays inside that scope unless implementation or delivery is also authorized.
 
-Reuse settled decisions and task permission. Use the packaged [user-input.md](user-input.md) for material decisions, missing requirements, actionable recommendations and permission. The host controls which question and approval flows a skill can use.
+Reuse settled decisions and task permission. Use the packaged [user-input.md](../plugins/sidecut-solo/references/user-input.md) for material decisions, missing requirements, actionable recommendations and permission. The host controls which question and approval flows a skill can use.
 
 Prepare a concrete reviewable result before asking for delivery permission. Explain the action, effects, cost and recovery where relevant.
 
@@ -66,11 +66,11 @@ Keep the package without a root Agent Plugins manifest because its hooks use the
 
 Skills own their Markdown procedures and local supporting guidance. Name another skill instead of linking across skill folders.
 
-The helper source lives in server/src/helper. Its launcher, server/data/helper/solo, runs the bundled solo.mjs on Node.js 24 or later. Every command uses the same runtime.
+The helper source lives in src/helper. Its launcher, the plugin's scripts/solo, runs the bundled solo.mjs on Node.js 24 or later. Every command uses the same runtime.
 
 The helper has no runtime dependencies. Resolve installed files from the plugin root, never from an assumed source checkout.
 
-The Node MCP bundle is server/index.mjs, with TypeScript source in server/src. Bundle dependencies and generated notices remain installed and checked for drift.
+The Node MCP bundle is the plugin's scripts/server.mjs, with TypeScript source in src/server. Bundle dependencies and generated notices remain installed and checked for drift.
 
 The host configurations are `.mcp.json`, `mcp.json`, and `mcp_config.json` (in Antigravity/Gemini wrappers). Claude Code starts from the project; Codex supplies an explicit project repo where required; Gemini/Antigravity resolves the plugin root two directories above the loaded `SKILL.md` (following symlinks when `skills/` is symlinked).
 
@@ -117,7 +117,7 @@ Reviewer, refuter, investigator and verifier prompts live beside the skills that
 
 Native role instructions do not promise filesystem isolation. Check actual host capabilities before claiming parity gaps or enforcement.
 
-Claude deep review uses server/data/workflows/review-change.js, which carries the reviewer and refuter prompts' text and starts each role as a general-purpose agent. Codex workers and Gemini/Antigravity's `invoke_subagent` take the same prompt files for equivalent area, interactions and refutation coverage.
+Claude deep review uses scripts/workflows/review-change.js, which carries the reviewer and refuter prompts' text and starts each role as a general-purpose agent. Codex workers and Gemini/Antigravity's `invoke_subagent` take the same prompt files for equivalent area, interactions and refutation coverage.
 
 ## Settings and helper commands
 
@@ -125,7 +125,7 @@ Read personal defaults from `~/.config/solo/preferences.toml`, then overlay `sol
 
 Settings cover the base branch, checks, merge policy, method, required checks, worktrees, protected paths, the review level, models and effort, the deep review round cap, the voice guide and optional integrations. Report malformed or unknown settings without weakening them.
 
-All skills doing project work follow [settings.md](settings.md) before acting. In a Git checkout with no project settings or user preferences, `solo config` reports `setup_needed`. The first relevant skill offers setup together and once through `solo-setup`. A user who declines can continue with neutral defaults and can explicitly save that choice for the project. Optional integrations remain off unless the project or user selects them.
+All skills doing project work follow [settings.md](../plugins/sidecut-solo/references/settings.md) before acting. In a Git checkout with no project settings or user preferences, `solo config` reports `setup_needed`. The first relevant skill offers setup together and once through `solo-setup`. A user who declines can continue with neutral defaults and can explicitly save that choice for the project. Optional integrations remain off unless the project or user selects them.
 
 Discover unset facts from the current repository. Keep personal overrides ignored. Modify protected generated files through their source and documented generator.
 
@@ -133,7 +133,7 @@ The never merge policy requires resolving the policy conflict before merging. Wh
 
 Publication permission remains separate from merge permission.
 
-A hands-off task ([hands-off.md](hands-off.md)) takes the recommended option at each decision inside the task and lists what it chose. It asks one start question, and a merge question only under `merge = "ask"`. Both answers are task-scoped. It changes no setting and skips no gate. Publication, spending, deleting unowned work, scope changes and host gates still stop for the user. A failed required check gets at most two repair rounds before it is reported as a blocker.
+A hands-off task ([hands-off.md](../plugins/sidecut-solo/references/hands-off.md)) takes the recommended option at each decision inside the task and lists what it chose. It asks one start question, and a merge question only under `merge = "ask"`. Both answers are task-scoped. It changes no setting and skips no gate. Publication, spending, deleting unowned work, scope changes and host gates still stop for the user. A failed required check gets at most two repair rounds before it is reported as a blocker.
 
 | Commands | Responsibility |
 | --- | --- |
@@ -203,7 +203,7 @@ Design comparisons, blind bakeoffs and design reports default to standalone HTML
 
 Short factual answers stay in chat. A requested format takes precedence. Read-only tasks may save report artifacts without changing product code.
 
-The shared visual-report guidance and adaptable HTML/CSS layout ship in server/data. Direct skills and the router use the same guidance.
+The shared visual-report guidance and adaptable HTML/CSS layout ship in the plugin's references/ and assets/visual-report/. Direct skills and the router use the same guidance.
 
 Report frames use the tokens in the packaged stylesheet and a plain editorial voice. Reviewed products retain their own design and voice.
 

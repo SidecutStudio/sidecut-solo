@@ -329,7 +329,7 @@ function commandHelp(command: string): string {
   const spec = COMMANDS[command] as Spec;
   const positionals = (spec.positionals ?? []).map((name) => `<${name}>`).join(' ');
   const lines = [
-    `usage: sh server/data/helper/solo ${command}${positionals ? ` ${positionals}` : ''} [--repo <path>] [--task <id>]${spec.options ? ' [options]' : ''}${spec.rest ? ' -- <argv...>' : ''}`,
+    `usage: sh scripts/solo ${command}${positionals ? ` ${positionals}` : ''} [--repo <path>] [--task <id>]${spec.options ? ' [options]' : ''}${spec.rest ? ' -- <argv...>' : ''}`,
     '',
     spec.help,
   ];
@@ -351,7 +351,7 @@ function commandHelp(command: string): string {
 function usage(): string {
   const width = Math.max(...Object.keys(COMMANDS).map((name) => name.length));
   return [
-    'usage: sh server/data/helper/solo <command> [--repo <path>] [--task <id>] [options]  (--repo/--task may also come first)',
+    'usage: sh scripts/solo <command> [--repo <path>] [--task <id>] [options]  (--repo/--task may also come first)',
     '',
     ...Object.entries(COMMANDS).map(([name, spec]) => `  ${name.padEnd(width)}  ${spec.help}`),
   ].join('\n');
@@ -433,7 +433,7 @@ function reviewFrom(args: Parsed, repo: string, base?: string): object {
 
 /** The paragraph a parent pastes into a sub-agent's brief for delivery in this repo. */
 function brief(repo: string, settings: ReturnType<typeof load>['config']): string {
-  const solo = `sh ${JSON.stringify(join(pluginRoot, 'server', 'data', 'helper', 'solo'))}`;
+  const solo = `sh ${JSON.stringify(join(pluginRoot, 'scripts', 'solo'))}`;
   const checks = settings.required_checks?.length
     ? settings.required_checks.join(', ')
     : "the base branch's protection rules";

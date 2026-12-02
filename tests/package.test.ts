@@ -89,21 +89,20 @@ const USER_INPUT_POINTERS = [
   'skills/solo-design/SKILL.md',
   'skills/solo-qa/SKILL.md',
   'skills/solo-write/SKILL.md',
-  'server/data/specification.md',
-  'server/data/hands-off.md',
+  'references/hands-off.md',
 ];
 
 test.each(USER_INPUT_POINTERS)('%s points to the packaged user-input guide', async (file) => {
   const text = await readFile(join(PLUGIN, file), 'utf8');
-  // Skills name the guide from the plugin root; files beside it in server/data link it directly.
-  const pointer = file.startsWith('server/data/')
+  // Skills name the guide from the plugin root; guides beside it in references/ link it directly.
+  const pointer = file.startsWith('references/')
     ? '](user-input.md)'
-    : '`server/data/user-input.md` from the loaded plugin root';
+    : '`references/user-input.md` from the loaded plugin root';
   expect(text).toContain(pointer);
 });
 
 test('the packaged user-input guide keeps both hosts, Antigravity turn ordering and the permission rule', async () => {
-  const guidance = await readFile(join(PLUGIN, 'server/data/user-input.md'), 'utf8');
+  const guidance = await readFile(join(PLUGIN, 'references/user-input.md'), 'utf8');
   expect(guidance).toContain('AskUserQuestion');
   expect(guidance).toContain('request_user_input');
   expect(guidance).toContain('ask_question');
@@ -145,7 +144,7 @@ test('read-only preapprovals cannot include an unmentioned command', async () =>
       text.replace(
         'allowed-tools:\n',
         // biome-ignore lint/suspicious/noTemplateCurlyInString: the skill text carries this placeholder literally.
-        'allowed-tools:\n  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" merge *)\n',
+        'allowed-tools:\n  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" merge *)\n',
       ),
     );
     expect(

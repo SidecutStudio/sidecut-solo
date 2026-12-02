@@ -3,8 +3,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { git } from '../../plugins/sidecut-solo/server/src/helper/lib/git.ts';
-import { classify } from '../../plugins/sidecut-solo/server/src/helper/lib/surface.ts';
+import { git } from '../../src/helper/lib/git.ts';
+import { classify } from '../../src/helper/lib/surface.ts';
 import { cli, commit, makeRepo } from './fixture.ts';
 
 type Case = {
@@ -75,10 +75,7 @@ test('from a subfolder, and with a component moved out of the UI', () => {
 });
 
 test('the deep-review workflow flags the same files as the helper', async () => {
-  const source = readFileSync(
-    join(PLUGIN, 'server', 'data', 'workflows', 'review-change.js'),
-    'utf8',
-  );
+  const source = readFileSync(join(PLUGIN, 'scripts', 'workflows', 'review-change.js'), 'utf8');
   const block = source.slice(
     source.indexOf('const NOT_SEEN_FILES'),
     source.indexOf('const seen ='),

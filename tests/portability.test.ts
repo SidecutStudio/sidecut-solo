@@ -37,9 +37,9 @@ const SCANNED = [
 
 /** Built from sources this test reads, third-party notices, history and binary files. */
 const SKIPPED = [
-  `${plugin}/server/index.mjs`,
-  `${plugin}/server/data/helper/solo.mjs`,
-  `${plugin}/server/THIRD_PARTY_LICENSES.txt`,
+  `${plugin}/scripts/server.mjs`,
+  `${plugin}/scripts/solo.mjs`,
+  `${plugin}/scripts/THIRD_PARTY_LICENSES.txt`,
   'tests/portability.test.ts',
 ];
 const BINARY = /\.(png|woff2|ico)$/;
@@ -181,7 +181,7 @@ test("the helper's commands name nothing private in a stranger's repo", () => {
   writeFileSync(join(repo, 'README.md'), '# Notes\n\nKeeps short notes beside your code.\n');
   writeFileSync(join(repo, 'AGENTS.md'), '# Agents\n\nRun `npm test`.\n');
   run(['git', 'add', '-A']);
-  const helper = join(root, plugin, 'server/data/helper/solo');
+  const helper = join(root, plugin, 'scripts/solo');
   // Each command must succeed and print its own JSON, so a broken or renamed one that falls back
   // to printing usage fails here instead of passing as "no private names".
   const expected: Record<string, string> = {

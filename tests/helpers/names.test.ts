@@ -74,9 +74,7 @@ describe('retired-names', () => {
       [2, 'solo-workflow'],
       [2, 'scripts/solo.ts'],
     ]);
-    expect(at('.claude/hooks/session-start.sh')[3]?.[2]).toBe(
-      'plugins/sidecut-solo/server/data/helper/solo',
-    );
+    expect(at('.claude/hooks/session-start.sh')[3]?.[2]).toBe('plugins/sidecut-solo/scripts/solo');
     expect(at('docs/paths.md')).toEqual([
       [1, 'solo-workflow', 'sidecut-solo (plugin) or solo (router skill)'],
       [1, 'solo-workflow', 'sidecut-solo (plugin) or solo (router skill)'],
@@ -155,7 +153,7 @@ describe('retired-names', () => {
     expect(result.plugin).toMatchObject({
       name: 'sidecut-solo',
       repository: 'SidecutStudio/sidecut-solo',
-      helper: 'plugins/sidecut-solo/server/data/helper/solo',
+      helper: 'plugins/sidecut-solo/scripts/solo',
     });
     expect(result.plugin.skills).toContain('solo-setup');
   });

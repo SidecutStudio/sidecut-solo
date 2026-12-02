@@ -7,7 +7,7 @@ Sidecut Solo is an engineering workflow plugin for AI coding agents. Preserve it
 | You're working on | Read |
 | --- | --- |
 | What the plugin does, installing it | [README.md](README.md) |
-| Solo's behavior, package boundaries or delivery guarantees | [specification.md](plugins/sidecut-solo/server/data/specification.md) |
+| Solo's behavior, package boundaries or delivery guarantees | [specification.md](docs/specification.md) |
 | Versioning, releasing, the marketplace handoff | [RELEASING.md](RELEASING.md) |
 | Wording in skills, docs and product copy | [VOICE.md](VOICE.md) |
 | What changed in each version | [CHANGELOG.md](CHANGELOG.md) |
@@ -30,9 +30,15 @@ Sidecut Solo is an engineering workflow plugin for AI coding agents. Preserve it
 ```text
 .github/workflows/
 plugins/sidecut-solo/
+  assets/           files used as they are: the QA schemas and known-bad example, the report kit, settings
   hooks/
-  server/
+  references/       guides several skills read
+  scripts/          the bundled helper (solo, solo.mjs), MCP server (server.mjs) and review workflow
   skills/
+src/
+  helper/           the helper's TypeScript source
+  server/           the MCP server's TypeScript source
+docs/               specification.md and the skill pages
 scripts/
 evals/
 tests/
@@ -50,11 +56,11 @@ dogfood/            scrubbed example records; the full history is in the private
 
 - Read the specification and the affected skill before changing behavior.
 - Use Node.js 24 and npm; preserve the pinned tools. Keep `package-lock.json` as the only package lockfile.
-- Keep runtime source under `plugins/sidecut-solo/server/src/`. The installed helper launcher is `server/data/helper/solo` and has no runtime dependencies.
+- Keep runtime source under `src/`. The installed helper launcher is `scripts/solo` and has no runtime dependencies.
 - Resolve installed files from the loaded plugin root. MCP tools use fixed argument arrays and keep existing tool outputs. The get_ and list_ tools stay read-only; a tool that changes Git runs one helper command that keeps its own checks, and no skill lists it in `allowed-tools`.
-- When renaming a skill, or retiring a skill, add the old name and what to use now to `SOLO_SKILL_ALIASES`, and when renaming the plugin, its repository or the helper path, add the old one; all of these are in `server/src/helper/lib/names.ts`. `solo retired-names` then reports them in every project.
+- When renaming a skill, or retiring a skill, add the old name and what to use now to `SOLO_SKILL_ALIASES`, and when renaming the plugin, its repository or the helper path, add the old one; all of these are in `src/helper/lib/names.ts`. `solo retired-names` then reports them in every project.
 - Keep skill procedures in their owning folders. Name other skills instead of linking across their supporting files.
-- Subagent prompts live beside the skills that use them: `reviewer-agent.md` and `refuter-agent.md` in solo-review's references, `investigator-agent.md` in solo-debug's, `verifier-agent.md` in solo-qa's. Solo ships no agent types or Codex profiles. After changing the reviewer or refuter prompt, copy its text into `ROLES` in `server/data/workflows/review-change.js`; a test keeps them equal.
+- Subagent prompts live beside the skills that use them: `reviewer-agent.md` and `refuter-agent.md` in solo-review's references, `investigator-agent.md` in solo-debug's, `verifier-agent.md` in solo-qa's. Solo ships no agent types or Codex profiles. After changing the reviewer or refuter prompt, copy its text into `ROLES` in `scripts/workflows/review-change.js`; a test keeps them equal.
 - Rebuild bundles and notices after changing their sources. Commit generated output with its source change.
 - Follow [RELEASING.md](RELEASING.md) for versioning, artifacts and the marketplace handoff. Keep the copied README and LICENSE aligned for installed-content changes.
 - Preserve all required checks in `solo-workflow.toml`. Every check must pass on the exact reviewed current PR head before merging.
@@ -69,7 +75,7 @@ dogfood/            scrubbed example records; the full history is in the private
 
 ## Decisions
 
-- The product contract ships inside the plugin, in `server/data/specification.md`, so installed agents read the same rules maintainers do. This file holds current guidance only; replace stale text rather than adding status ledgers or migration archives.
+- The product contract is `docs/specification.md`, beside the code it describes; the plugin ships only what installed agents run and read (skills, references, assets, scripts, hooks). This file holds current guidance only; replace stale text rather than adding status ledgers or migration archives.
 - MCP read tools stay read-only. Pushing and deleting merged branches are also MCP tools, so a host whose shell can't reach the remote (Cowork) can use them, but each one only calls the helper, which keeps its own checks. Merging stays a helper command behind Finish.
 - CI runs on GitHub-hosted Linux, and `solo-workflow.toml` names the required checks. Actions and downloaded tools stay pinned.
 - The cloud-only dependency bootstrap in `.claude/` stays: it is a repository integration, not an installed plugin file.

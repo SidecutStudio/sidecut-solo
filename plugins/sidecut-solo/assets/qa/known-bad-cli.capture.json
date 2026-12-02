@@ -1,5 +1,5 @@
 {
-  "argv": ["bun", "fixture.ts", "2", "3"],
+  "argv": ["bun", "known-bad-cli.mjs", "2", "3"],
   "exit_code": 0,
   "stdout": "-1\n",
   "stderr": "",

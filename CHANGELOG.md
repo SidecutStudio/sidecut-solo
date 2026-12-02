@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.49.0] - 2026-12-02
+
+### Changed
+
+- **The plugin layout** (Agentskills 2.27.0). The plugin ships only `skills/`, `references/`, `assets/`, `scripts/`, `hooks/`, its manifests, README, LICENSE and CHANGELOG:
+  - `references/`: the guides several skills read (`settings.md`, `user-input.md`, `hands-off.md`, `helper-launcher.md`, `project-guidance.md`, `modeling.md`, `screen-walkthrough.md`, `visual-reports.md`). Skills name them as `references/<name>.md` from the loaded plugin root.
+  - `assets/visual-report/`: the report kit and its build guide. `assets/qa/`: the QA schemas and templates, and the known-bad CLI `solo-qa` points at, now `known-bad-cli.mjs` with its scenario, run, capture and report. `assets/settings/solo-workflow.toml`: the representative settings file `solo-setup` names.
+  - `scripts/`: the helper's launcher `solo` and bundle `solo.mjs`, the MCP server `server.mjs`, their licence notices, and `workflows/review-change.js`. The three MCP manifests start `scripts/server.mjs`, and skills' `allowed-tools` rules name `scripts/solo`.
+  - The helper's TypeScript source moves to `src/helper/` and the server's to `src/server/` at the repo root; `specification.md` moves to `docs/`, beside the code it describes.
+- `solo retired-names` reports `server/data/helper/solo` as a retired helper path, with `scripts/solo` to use now.
+- `solo user-facing` and the deep-review workflow count a plugin's `assets/` templates, schemas and settings (Markdown, YAML, JSON, TOML, text, scripts and their `.tmpl` forms) as not seen by people, so moving them doesn't call for a design review.
+- Hands-off runs and `solo-ship`'s delivery check list the tree each plugin ships (`git ls-files plugins/<id>`) and check it against the house style's Plugin layout before reporting done.
+- Pins Agentskills 2.27.0.
+- The old paths keep working for this release: each moved guide's `server/data/<name>.md` is a one-line pointer to its new home, and `server/data/helper/solo` forwards to `scripts/solo`. 0.50.0 removes them.
+
 ## [0.48.1] - 2026-12-01
 
 ### Changed

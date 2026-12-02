@@ -1,8 +1,8 @@
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { anchors } from '../../plugins/sidecut-solo/server/src/helper/lib/docs.ts';
-import { git } from '../../plugins/sidecut-solo/server/src/helper/lib/git.ts';
+import { anchors } from '../../src/helper/lib/docs.ts';
+import { git } from '../../src/helper/lib/git.ts';
 import { cli, makeRepo, scratch } from './fixture.ts';
 
 type Problem = { file: string; line: number; kind: string; found: string };

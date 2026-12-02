@@ -10,7 +10,7 @@ test('each command has --help listing its options, and unknown options point to 
   ]) {
     const result = cli(['--repo', repo, ...args]);
     expect(result.code).toBe(0);
-    expect(result.stdout).toContain('usage: sh server/data/helper/solo');
+    expect(result.stdout).toContain('usage: sh scripts/solo');
     expect(result.stdout).toContain('merge <pr> [--repo <path>] [--task <id>] [options]');
     expect(result.stdout).toContain('--reviewed-head <value>');
     expect(result.stdout).toContain('--reviewer <same-agent|independent|user>');

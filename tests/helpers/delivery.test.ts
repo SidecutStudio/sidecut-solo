@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { gate } from '../../plugins/sidecut-solo/server/src/helper/lib/delivery.ts';
+import { gate } from '../../src/helper/lib/delivery.ts';
 import { cleanReview, cli, evidence, makeRepo } from './fixture.ts';
 
 describe('gate', () => {

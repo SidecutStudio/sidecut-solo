@@ -112,7 +112,8 @@ const COMMON_WORDS = new Set([
 ]);
 const RETIRED_PLUGINS = ['sidecut-solo-workflow', 'solo-workflow'];
 const RETIRED_DISPLAY = ['Sidecut Solo Workflow', 'Solo Workflow'];
-const RETIRED_HELPERS = ['scripts/solo.ts'];
+// The helper's path before the plugin layout (0.49.0), and its source path before that.
+const RETIRED_HELPERS = ['server/data/helper/solo', 'scripts/solo.ts'];
 // `solo-workflow` stays current in these: the settings files, the AGENTS.md marker block, the
 // worktree owner file, and the task-record and log directories in Git's common directory and the
 // state directory.
@@ -139,7 +140,7 @@ function manifest() {
     name,
     repository,
     owner,
-    helper: `plugins/${name}/server/data/helper/solo`,
+    helper: `plugins/${name}/scripts/solo`,
     skills,
     agents,
   };
@@ -158,7 +159,7 @@ function candidates(root: string): string[] {
   return [...new Set(listed)].filter((path) => {
     if (path.includes('node_modules/') || /(^|\/)CHANGELOG[^/]*$/i.test(path)) return false;
     // Solo's own bundled helper carries the retired-name tables.
-    if (path.includes('/server/data/helper/')) return false;
+    if (path.endsWith('/scripts/solo.mjs') || path.includes('/server/data/helper/')) return false;
     if (/^\.(agents|claude|codex)\//.test(path)) return true;
     if (path.endsWith('.md')) return true;
     return /solo/i.test(basename(path));

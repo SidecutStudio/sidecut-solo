@@ -25,7 +25,7 @@
       "id": "sum",
       "status": "fail",
       "observed": "Exit 0; stdout '-1\\n'; expected exit 0 and stdout 5 followed by a newline.",
-      "evidence": ["fixture.capture.json: argv, exit_code, stdout, stderr and fixture_sha256"]
+      "evidence": ["known-bad-cli.capture.json: argv, exit_code, stdout, stderr and fixture_sha256"]
     }
   ],
   "findings": [
@@ -36,12 +36,12 @@
       "summary": "The addition CLI subtracts the second operand instead of adding it.",
       "check_id": "sum",
       "evidence": [
-        "fixture.capture.json: stdout is -1 followed by a newline",
-        "fixture.ts: prints the difference"
+        "known-bad-cli.capture.json: stdout is -1 followed by a newline",
+        "known-bad-cli.mjs: prints the difference"
       ],
       "reproduce": [
-        "Copy fixture.ts into a disposable directory.",
-        "Run bun fixture.ts 2 3.",
+        "Copy known-bad-cli.mjs into a disposable directory.",
+        "Run bun known-bad-cli.mjs 2 3.",
         "Observe -1 rather than the expected 5."
       ]
     }

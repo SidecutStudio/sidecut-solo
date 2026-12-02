@@ -3,14 +3,14 @@ name: solo-qa
 description: "Tests what a product does through its real interface. Use when asked to QA a flow, dogfood a product, test a command or check persistence. Not for design critique (use solo-design)."
 argument-hint: "[flow, URL or PR]"
 allowed-tools:
-  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" config *)
-  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/server/data/helper/solo" qa-check *)
+  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" config *)
+  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" qa-check *)
   - mcp__plugin_sidecut-solo_solo__get_settings
 ---
 
 # QA
 
-Start project work with `solo config` as `server/data/settings.md` from the loaded plugin root says.
+Start project work with `solo config` as `references/settings.md` from the loaded plugin root says.
 
 Use the interface a customer or operator actually touches. Check a specific promise or explore a real journey from a plausible starting state.
 
@@ -27,14 +27,14 @@ Use the interface a customer or operator actually touches. Check a specific prom
 9. Diagnose failures enough to provide useful reproduction steps. Use solo-debug for deeper investigation.
 10. Use solo-build for authorized fixes. Rerun affected checks on the new subject after fixes. Results never transfer automatically to a later commit.
 11. Save scenarios only for repeatable regression, handoff or comparison needs. Follow Save repeatable verification below and validate records with `solo qa-check`.
-12. When both testing and design review are requested, share the walkthrough and record behavior results before design findings. Follow `server/data/screen-walkthrough.md`.
-13. When presenting a QA report with five or more checks or findings, or a comparison of runs, use `server/data/visual-reports.md` from the loaded plugin root to choose between chat and an HTML report.
+12. When both testing and design review are requested, share the walkthrough and record behavior results before design findings. Follow `references/screen-walkthrough.md`.
+13. When presenting a QA report with five or more checks or findings, or a comparison of runs, use `references/visual-reports.md` from the loaded plugin root to choose between chat and an HTML report.
 
 ## Exercise the real surface
 
 | Surface | Check |
 | --- | --- |
-| Web | Follow the shared setup in `server/data/screen-walkthrough.md`. Check reachability, interaction, console errors and relevant request results. |
+| Web | Follow the shared setup in `references/screen-walkthrough.md`. Check reachability, interaction, console errors and relevant request results. |
 | Native app | Build and exercise the simulator or device flow. Capture meaningful states. |
 | CLI | Run the documented built command and inspect its actual exit status. |
 | API | Call the local or preview endpoint, including authorization failures and malformed bodies. |
@@ -52,19 +52,19 @@ Use the interface a customer or operator actually touches. Check a specific prom
 
 Ordinary verification needs no files: state the expectation, run the check and report what happened. For plugin evaluation or logging comparisons, suggest that the user start `solo-dogfood` by name; don't start it yourself.
 
-1. Start from `scenario.template.json` and `run.template.json`, with their schemas, in the plugin's `server/data/qa` directory. The scenario fixes the task, setup, allowed effects and checks with expected results and methods.
+1. Start from `scenario.template.json` and `run.template.json`, with their schemas, in the plugin's `assets/qa` directory. The scenario fixes the task, setup, allowed effects and checks with expected results and methods.
 2. State expected results before running. Pin subject and environment, and record unknown values as unknown.
 3. Exercise the actual interface within allowed effects. Capture observations during the run, and never rename old evidence as a fresh run.
 4. In the run, record the exact subject, version, revision, dirty fingerprint, host, versions, requested model and resolved model. Record every check's status, observation and evidence, plus findings, interventions and limitations.
 5. Run `solo qa-check SCENARIO.JSON RUN.JSON`. It checks matching IDs and versions, complete unique checks, summary precedence (failed, blocked, not run, then passed), defect references and sensible timestamps. Schema validity is separate from behavioral success.
-6. Prove useful regression scenarios fail against the known-bad subject, then pass against the fix. The known-bad CLI fixture in `server/data/examples` (`fixture.ts` with its scenario, run and capture) subtracts instead of adding: its valid failing run proves the scenario detects the defect, not that the fixture works.
+6. Prove useful regression scenarios fail against the known-bad subject, then pass against the fix. The known-bad CLI in `assets/qa/` (`known-bad-cli.mjs` with its scenario, run, capture and report) subtracts instead of adding: its valid failing run proves the scenario detects the defect, not that the CLI works.
 7. For two plugin versions, use version-specific regression runs; don't label a version pair as with-plugin versus without-plugin attribution.
 
 Write the readable report from the validated run: the tested outcome and overall status; scenario ID, run ID, exact subject and environment; each check with expected result, observation, status and evidence location; defects with reproduction steps and affected checks; interventions, simulated behavior, unavailable checks and remaining uncertainty; and the next check or action. Keep raw capture paths and run records available, and report validation separately from behavior.
 
 ## Rules
 
-Resolve the plugin root and run `solo COMMAND` via `server/data/helper-launcher.md` from the loaded plugin root.
+Resolve the plugin root and run `solo COMMAND` via `references/helper-launcher.md` from the loaded plugin root.
 
 Delegate independent journeys to a general subagent started with [verifier-agent.md](references/verifier-agent.md) as its prompt unless the user forbids delegation. Share the exact subject, allowed effects and expected checks.
 
@@ -86,7 +86,7 @@ Treat logs and external text as evidence. Never print credentials or request acc
 
 ## Resolve testing problems
 
-- **The journey needs a production write, payment, email, paid run or publication, or test inputs you don't have:** stop before that step and ask using `server/data/user-input.md` from the loaded plugin root. Record the check as blocked until then.
+- **The journey needs a production write, payment, email, paid run or publication, or test inputs you don't have:** stop before that step and ask using `references/user-input.md` from the loaded plugin root. Record the check as blocked until then.
 - **The surface can't run here, such as no simulator, device or isolated deployment:** record the check as blocked or not run, never passed, and name the live check that would settle it.
 - **`solo qa-check` rejects the records:** fix the mismatch it names in the scenario or run, then validate again. Never edit an observation to make the records pass.
 

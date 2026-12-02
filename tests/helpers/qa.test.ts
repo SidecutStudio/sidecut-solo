@@ -8,19 +8,19 @@ import {
   runNotes,
   runProblems,
   schemaErrors,
-} from '../../plugins/sidecut-solo/server/src/helper/lib/qa.ts';
+} from '../../src/helper/lib/qa.ts';
 import { runCommand } from '../process.ts';
 import { cli } from './fixture.ts';
 
-const QA = join(import.meta.dirname, '..', '..', 'plugins/sidecut-solo/server/data/qa');
-const DOGFOOD = join(import.meta.dirname, '..', '..', 'plugins/sidecut-solo/server/data/qa');
+const QA = join(import.meta.dirname, '..', '..', 'plugins/sidecut-solo/assets/qa');
+const DOGFOOD = join(import.meta.dirname, '..', '..', 'plugins/sidecut-solo/assets/qa');
 const RECORDS = join(import.meta.dirname, '..', '..', 'dogfood');
 // biome-ignore lint/suspicious/noExplicitAny: test documents are mutated freely.
 type Json = any;
 
 function documents(): [Json, Json] {
   return ['scenario', 'run'].map((kind) =>
-    JSON.parse(readFileSync(join(QA, `../examples/fixture.${kind}.json`), 'utf8')),
+    JSON.parse(readFileSync(join(QA, `known-bad-cli.${kind}.json`), 'utf8')),
   ) as [Json, Json];
 }
 
@@ -95,8 +95,8 @@ describe('QA records', () => {
   }
 
   test('the bundled fixture capture matches its subject and reproduces the defect', () => {
-    const fixture = join(QA, '../examples/fixture.ts');
-    const capture = JSON.parse(readFileSync(join(QA, '../examples/fixture.capture.json'), 'utf8'));
+    const fixture = join(QA, 'known-bad-cli.mjs');
+    const capture = JSON.parse(readFileSync(join(QA, 'known-bad-cli.capture.json'), 'utf8'));
     const [, run] = documents();
     const digest = createHash('sha256').update(readFileSync(fixture)).digest('hex');
     expect(digest).toBe(capture.fixture_sha256);
@@ -130,8 +130,8 @@ describe('QA records', () => {
   });
 
   test('qa-check and qa-compare work from the CLI', () => {
-    const scenario = join(QA, '../examples/fixture.scenario.json');
-    const run = join(QA, '../examples/fixture.run.json');
+    const scenario = join(QA, 'known-bad-cli.scenario.json');
+    const run = join(QA, 'known-bad-cli.run.json');
     const checked = cli(['qa-check', scenario, run]);
     expect(checked.code).toBe(0);
     expect(checked.stdout).toContain('not a behavioral pass');

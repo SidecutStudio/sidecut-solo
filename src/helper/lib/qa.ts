@@ -8,7 +8,7 @@ import { pluginRoot } from './paths.ts';
 // biome-ignore lint/suspicious/noExplicitAny: documents and schemas are validated structurally below.
 type Json = any;
 
-const SCHEMAS = join(pluginRoot, 'server', 'data', 'qa');
+const SCHEMAS = join(pluginRoot, 'assets', 'qa');
 
 function typeMatches(type: string, value: unknown): boolean {
   if (type === 'null') return value === null;

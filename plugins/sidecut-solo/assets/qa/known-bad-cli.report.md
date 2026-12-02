@@ -1,8 +1,8 @@
 # Known-bad addition CLI report
 
-The scenario is cli-addition version 1. The saved run is `fixture.run.json` and raw evidence is `fixture.capture.json`.
+The scenario is cli-addition version 1. The saved run is `known-bad-cli.run.json` and raw evidence is `known-bad-cli.capture.json`.
 
-The result is fail. `bun fixture.ts 2 3` exited successfully and printed `-1`, while the expected output was `5`.
+The result is fail. `bun known-bad-cli.mjs 2 3` exited successfully and printed `-1`, while the expected output was `5`.
 
 The fixture deliberately subtracts instead of adding. Its saved run records the fixture SHA-256, Bun version, timestamps and captured output.
 
@@ -10,7 +10,7 @@ A successful process exit does not prove correct arithmetic. Schema validation t
 
 ## Reproduce and rerun
 
-Copy `fixture.ts` into an isolated directory and run `bun fixture.ts 2 3`.
+Copy `known-bad-cli.mjs` into an isolated directory and run `bun known-bad-cli.mjs 2 3`.
 
 To test the correction, change subtraction to addition only in that disposable copy. Capture a fresh hash and output.
 

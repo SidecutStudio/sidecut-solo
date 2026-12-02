@@ -1,8 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import {
-  type ReviewLevel,
-  reviewLevel,
-} from '../../plugins/sidecut-solo/server/src/helper/lib/review.ts';
+import { type ReviewLevel, reviewLevel } from '../../src/helper/lib/review.ts';
 
 describe('review level', () => {
   const cases: [string, string[], number, ReviewLevel][] = [

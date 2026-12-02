@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { runCommand } from './process.ts';
 
-const BUNDLE = join(import.meta.dirname, '..', 'plugins', 'sidecut-solo', 'server', 'index.mjs');
+const BUNDLE = join(import.meta.dirname, '..', 'plugins', 'sidecut-solo', 'scripts', 'server.mjs');
 const home = mkdtempSync(join(tmpdir(), 'solo-server-test-'));
 const repo = join(home, 'project');
 const remote = join(home, 'remote.git');
@@ -241,7 +241,7 @@ test('started in its own folder, as Codex does, it asks for the project instead 
     { method: 'notifications/initialized' },
     { id: 2, method: 'tools/call', params: { name: 'get_work_state', arguments: {} } },
   ].map((m) => JSON.stringify({ jsonrpc: '2.0', ...m }));
-  const codex = spawn(process.execPath, ['server/index.mjs'], {
+  const codex = spawn(process.execPath, ['scripts/server.mjs'], {
     cwd: join(BUNDLE, '..', '..'),
     stdio: 'pipe',
   });
