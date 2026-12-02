@@ -33,6 +33,7 @@ const SCANNED = [
   'VOICE.md',
   'package.json',
   'solo-workflow.toml',
+  '.solo/',
 ];
 
 /** Built from sources this test reads, third-party notices, history and binary files. */

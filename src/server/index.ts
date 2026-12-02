@@ -162,7 +162,7 @@ server.registerTool(
   {
     title: 'Get settings',
     description:
-      "Returns the project's Sidecut Solo settings merged from solo-workflow.toml and solo-workflow.local.toml, with defaults for unset keys and any problems in those files. Use it to learn the base branch, required checks and merge rule before acting.",
+      "Returns the project's Sidecut Solo settings merged from .solo/config.toml and .solo/config.local.toml (or the older solo-workflow.toml files, with legacy_settings), with defaults for unset keys and any problems in those files. Use it to learn the base branch, required checks and merge rule before acting.",
     inputSchema: z.object({ repo: repoInput }),
     outputSchema: resultOutput,
     annotations: local,

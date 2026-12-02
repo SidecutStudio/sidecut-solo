@@ -11,7 +11,7 @@ Ask once, before the first step, using [user-input.md](user-input.md) beside thi
 1. **How involved?** Offer "Hands off (Recommended)": take my recommended option at each decision, say what I chose, and stop only at the limits below. Also offer "Check in at decisions", the normal flow.
 2. **Merge?** Only when `solo config` shows `merge = "ask"` and the user hasn't said to merge: offer "Stop at a ready PR (Recommended)" and "Merge when the required checks pass on the reviewed head". With `when-green`, say it will merge on green; with `never`, that it stops at a ready PR. Either way, say publishing is still asked separately.
 
-Record both answers in the task record, for this task only; never save them to `solo-workflow.toml`. With no answer to the first, run the normal flow. With no answer to the second, or "Stop at a ready PR", end at the ready PR and report it without asking again.
+Record both answers in the task record, for this task only; never save them to `.solo/config.toml`. With no answer to the first, run the normal flow. With no answer to the second, or "Stop at a ready PR", end at the ready PR and report it without asking again.
 
 ## While running
 

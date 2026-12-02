@@ -1,0 +1,16 @@
+base_branch = "main"
+merge = "when-green"
+merge_method = "squash"
+required_checks = ["gate"]
+worktrees = "when-overlapping"
+
+# These copied READMEs refer to their source checkouts. Refresh them through the bundle scripts.
+protected_paths = [
+  "bundled/upstream/README.md",
+  "bundled/example-home/server/data/recipes/new-project/README.md",
+  "bundled/example-home/README.md",
+  "bundled/example-solo/README.md",
+]
+
+[checks]
+all = "sh scripts/check.sh"

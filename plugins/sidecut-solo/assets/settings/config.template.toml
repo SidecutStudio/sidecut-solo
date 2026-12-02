@@ -1,0 +1,40 @@
+# solo-template-version: 1
+# Sidecut Solo settings for this repository, read by every Solo skill. Every key is optional:
+# a commented key keeps the default shown. One person's overrides go in .solo/config.local.toml
+# (gitignored), and personal defaults for every project in ~/.config/solo/preferences.toml.
+
+# --- Delivery ---
+
+# base_branch = "main"             # the branch work merges into; unset reads the repo's default
+# merge = "ask"                    # ask | when-green | never: whether Solo may merge a ready PR
+# merge_method = "squash"          # squash | merge | rebase
+# worktrees = "when-overlapping"   # always | when-overlapping | never: a separate checkout per task
+# protected_paths = []             # generated or vendored paths nobody edits by hand
+
+# --- Checks ---
+
+# required_checks = []             # CI jobs that must pass on the reviewed head before a merge
+
+# --- Review ---
+
+# review = "auto"                  # auto | deep | light: how hard a review looks
+# review_model = "sonnet"          # Claude Code model for standard reviews
+# codex_review_model = ""          # Codex model for standard reviews; unset keeps the parent's
+# review_effort = "medium"         # low | medium | high, both hosts
+# deep_review_rounds = 3           # deep reviews of one change before solo review refuses another
+
+# --- Writing ---
+
+# voice_guide = ""                 # a voice guide's path from the repo root; "" uses Solo's own
+
+# --- Checks to run (name = command) ---
+
+# [checks]
+# test = "npm test"
+
+# --- Integrations, only for services the project uses; "off" in a local file disables one ---
+
+# [integrations]
+# issue_tracker = "Your issue tracker"
+# task_board = "Your task board"
+# ci = "Your CI service or runner guide"

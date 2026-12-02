@@ -103,7 +103,8 @@ describe('settings', () => {
       review_effort: 'medium',
       deep_review_rounds: 3,
     });
-    expect(result.hint).toBeUndefined();
+    expect(result.legacy_settings).toBe(true);
+    expect(result.hint).toContain('solo config --migrate');
   });
 
   test('review takes auto, deep or light', () => {

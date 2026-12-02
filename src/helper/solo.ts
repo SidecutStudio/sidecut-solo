@@ -5,7 +5,7 @@ import { join } from 'node:path';
 // The working directory identifies the caller's project; installed assets resolve from import.meta.
 import { cwd } from 'node:process';
 import { HOST_SCOPES, PUBLICATION_EFFECTS, resolveAuthorization } from './lib/authorization.ts';
-import { DEFAULTS, load, MERGE_METHODS } from './lib/config.ts';
+import { DEFAULTS, KEYS, load, MERGE_METHODS } from './lib/config.ts';
 import {
   cleanupWorktree,
   collectChecks,
@@ -35,6 +35,13 @@ import {
   saveReview,
   unreviewedCommits,
 } from './lib/reviews.ts';
+import {
+  apply as applySettings,
+  diffOf,
+  planInit,
+  planMigrate,
+  planRefresh,
+} from './lib/settings-file.ts';
 import { defaultTask, Store, type Task } from './lib/state.ts';
 import { userFacing } from './lib/surface.ts';
 
@@ -61,7 +68,19 @@ const AUTHORIZATION: Record<string, Option> = {
 const REQUIRE: Record<string, Option> = { 'require-check': { kind: 'list' } };
 
 const COMMANDS: Record<string, Spec> = {
-  config: { help: 'Show merged settings, defaults for unset keys and any problems' },
+  config: {
+    help: 'Show merged settings, defaults for unset keys and any problems; --init, --migrate or --refresh show the .solo/config.toml change they would make',
+    options: {
+      init: { kind: 'flag', about: 'write .solo/config.toml from the template' },
+      set: {
+        kind: 'list',
+        about: 'with --init, an answer to uncomment: key=<TOML value> or checks.<name>=<value>',
+      },
+      migrate: { kind: 'flag', about: 'move solo-workflow.toml and its local file into .solo/' },
+      refresh: { kind: 'flag', about: 'rebuild .solo/config.toml on the current template' },
+      write: { kind: 'flag', about: 'make the change shown instead of only showing it' },
+    },
+  },
   inventory: { help: 'Branch, head, uncommitted files, worktrees and branches; no fetch' },
   'remote-state': {
     help: 'Fetch and verify the remote default branch; --version-path blocks a version collision',
@@ -531,9 +550,47 @@ async function main(argv: string[]): Promise<number> {
   const positional = (index: number) => args._[index] as string;
   let result: unknown;
   switch (command) {
-    case 'config':
-      result = loaded;
+    case 'config': {
+      const modes = ['init', 'migrate', 'refresh'].filter((mode) => args[mode]);
+      if (modes.length > 1)
+        throw new WorkflowError('config: pick one of --init, --migrate, --refresh');
+      const mode = modes[0];
+      if (!mode) {
+        if (args.write || args.set)
+          throw new WorkflowError(
+            'config: --write and --set go with --init, --migrate or --refresh',
+          );
+        result = loaded;
+        break;
+      }
+      if (args.set && mode !== 'init') throw new WorkflowError('config: --set goes with --init');
+      const known = new Set(Object.keys(KEYS));
+      const plan =
+        mode === 'init'
+          ? planInit(loaded.root, (args.set as string[]) ?? [], known)
+          : mode === 'migrate'
+            ? planMigrate(loaded.root, known)
+            : planRefresh(loaded.root, known);
+      const written = Boolean(args.write) && plan.changes.length > 0;
+      const diff = plan.changes.length ? diffOf(loaded.root, plan.changes) : '';
+      if (written) applySettings(loaded.root, plan);
+      result = {
+        mode,
+        written,
+        changes: plan.changes.map(({ path, action, from }) => ({
+          path,
+          action,
+          ...(from ? { from } : {}),
+        })),
+        dropped: plan.dropped,
+        notes: plan.notes,
+        diff,
+        ...(written || !plan.changes.length
+          ? {}
+          : { next: 'Show this diff; rerun with --write once the user says yes.' }),
+      };
       break;
+    }
     case 'inventory':
       result = inventory(repo);
       break;

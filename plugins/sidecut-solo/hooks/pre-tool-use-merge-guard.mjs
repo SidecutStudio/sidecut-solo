@@ -33,7 +33,8 @@ function soloRepo(dir) {
       stdio: ['ignore', 'pipe', 'ignore'],
       timeout: 1000,
     }).trim();
-    return existsSync(join(top, 'solo-workflow.toml'));
+    // .solo/ since 0.49.0; solo-workflow.toml is read until 0.50.0.
+    return ['.solo/config.toml', 'solo-workflow.toml'].some((file) => existsSync(join(top, file)));
   } catch {
     return false;
   }

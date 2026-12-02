@@ -1,0 +1,18 @@
+base_branch = "main"
+merge = "when-green"
+merge_method = "squash"
+# The gate job in .github/workflows/check.yml, which fails unless check and e2e pass.
+required_checks = ["gate"]
+worktrees = "when-overlapping"
+# Built from the sources; never edit by hand. `npm run registry` writes the first two,
+# `npm run build:plugin` the plugin's server bundle and its licence notices.
+protected_paths = [
+  "registry.json",
+  "public/r/",
+  "plugins/example-design/server/index.mjs",
+  "plugins/example-design/server/THIRD_PARTY_LICENSES.txt",
+]
+
+[checks]
+check = "npm run check"
+e2e = "npm run e2e"

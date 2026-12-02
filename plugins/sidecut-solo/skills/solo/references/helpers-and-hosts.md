@@ -49,9 +49,9 @@ If the helper cannot run, report helper blocked. Read settings and Git directly 
 
 ## Settings
 
-Read `solo-workflow.toml` and optional `solo-workflow.local.toml`. The local file overrides committed settings.
+Read `.solo/config.toml` and optional `.solo/config.local.toml`; the local file overrides committed settings. Until Solo 0.50.0 a repo without `.solo/` is read from `solo-workflow.toml` and `solo-workflow.local.toml`.
 
-Settings cover named `checks`, `base_branch`, `merge`, `merge_method`, `required_checks`, `worktrees`, `protected_paths`, `review`, `review_model`, `codex_review_model` and `review_effort`. Use `solo-setup` for changes.
+Settings cover named `checks`, `base_branch`, `merge`, `merge_method`, `required_checks`, `worktrees`, `protected_paths`, `review`, `review_model`, `codex_review_model`, `review_effort`, `deep_review_rounds`, `voice_guide` and `[integrations]`. The plugin's `assets/settings/config.template.toml` lists each with its default. Use `solo-setup` for changes.
 
 Only the repository's generator changes protected paths. Invalid settings block delivery commands; fix them before continuing delivery.
 

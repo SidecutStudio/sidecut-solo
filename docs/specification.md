@@ -121,7 +121,7 @@ Claude deep review uses scripts/workflows/review-change.js, which carries the re
 
 ## Settings and helper commands
 
-Read personal defaults from `~/.config/solo/preferences.toml`, then overlay `solo-workflow.toml` and `solo-workflow.local.toml`. Tables merge by key. User-level preferences can set review, worktrees and voice. Checks, merge policy and integrations belong to an individual repository.
+Read personal defaults from `~/.config/solo/preferences.toml`, then overlay `.solo/config.toml` and `.solo/config.local.toml`. Tables merge by key. A repo with no `.solo/` is read from the older `solo-workflow.toml` and `solo-workflow.local.toml` until 0.50.0, and `solo config` reports `legacy_settings`; with both present, `.solo/` wins and the old files are reported in `stale_files`. `solo config --init`, `--migrate` and `--refresh` write `.solo/config.toml` from `plugins/sidecut-solo/assets/settings/config.template.toml` (its first line names the template version), keep every set value and every comment beside a key, show a diff, and write only with `--write`. A file built on a newer template than the helper's is refused. User-level preferences can set review, worktrees and voice. Checks, merge policy and integrations belong to an individual repository.
 
 Settings cover the base branch, checks, merge policy, method, required checks, worktrees, protected paths, the review level, models and effort, the deep review round cap, the voice guide and optional integrations. Report malformed or unknown settings without weakening them.
 

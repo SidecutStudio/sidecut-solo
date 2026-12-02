@@ -2,11 +2,21 @@
 
 ## [0.49.0] - 2026-12-02
 
+### Added
+
+- **Settings in `.solo/`.** A repo's settings are `.solo/config.toml`, committed, and `.solo/config.local.toml`, gitignored (`.solo/*.local.toml`); `~/.config/solo/preferences.toml` stays the personal default, and the order is unchanged: preferences, then config, then local.
+  - `assets/settings/config.template.toml` lists every key, grouped (Delivery, Checks, Review, Writing, then the `[checks]` and `[integrations]` tables), commented out with its default and choices. Its first line is `# solo-template-version: 1`.
+  - `solo config --init --set <key>=<value> ...` writes it with the answers uncommented in place, and `solo-setup`'s first run uses it.
+  - `solo config --migrate` moves `solo-workflow.toml` and `solo-workflow.local.toml` into `.solo/` with `git mv`, rebuilds the shared file on the template keeping every set value and every comment beside a key, and updates `.gitignore` and the AGENTS.md Solo block. `solo config --refresh` rebuilds a `.solo/config.toml` on an older template, or with no version, in place, and drops and reports keys Solo no longer reads. Each proves nothing was lost, shows its diff, and writes only with `--write`; a file on a newer template than the helper's is refused.
+  - **For one release, Solo still reads `solo-workflow.toml`** when there is no `.solo/`, and `solo config` reports `legacy_settings` so every skill says once that a move is due. With both present, `.solo/` wins and the old files are listed in `stale_files`. 0.50.0 drops the old read.
+  - `solo retired-names` reports `solo-workflow.toml` and `solo-workflow.local.toml` with their `.solo/` names; the AGENTS.md marker stays `solo-workflow:start`, and the block says "Follow `.solo/config.toml`". The merge guard, turn guard and the delivery surface read either layout.
+  - This repo's own settings stay in `solo-workflow.toml` until the house-style checker reads `.solo/`.
+
 ### Changed
 
 - **The plugin layout** (Agentskills 2.27.0). The plugin ships only `skills/`, `references/`, `assets/`, `scripts/`, `hooks/`, its manifests, README, LICENSE and CHANGELOG:
   - `references/`: the guides several skills read (`settings.md`, `user-input.md`, `hands-off.md`, `helper-launcher.md`, `project-guidance.md`, `modeling.md`, `screen-walkthrough.md`, `visual-reports.md`). Skills name them as `references/<name>.md` from the loaded plugin root.
-  - `assets/visual-report/`: the report kit and its build guide. `assets/qa/`: the QA schemas and templates, and the known-bad CLI `solo-qa` points at, now `known-bad-cli.mjs` with its scenario, run, capture and report. `assets/settings/solo-workflow.toml`: the representative settings file `solo-setup` names.
+  - `assets/visual-report/`: the report kit and its build guide. `assets/qa/`: the QA schemas and templates, and the known-bad CLI `solo-qa` points at, now `known-bad-cli.mjs` with its scenario, run, capture and report. `assets/settings/config.template.toml`: the settings template below.
   - `scripts/`: the helper's launcher `solo` and bundle `solo.mjs`, the MCP server `server.mjs`, their licence notices, and `workflows/review-change.js`. The three MCP manifests start `scripts/server.mjs`, and skills' `allowed-tools` rules name `scripts/solo`.
   - The helper's TypeScript source moves to `src/helper/` and the server's to `src/server/` at the repo root; `specification.md` moves to `docs/`, beside the code it describes.
 - `solo retired-names` reports `server/data/helper/solo` as a retired helper path, with `scripts/solo` to use now.

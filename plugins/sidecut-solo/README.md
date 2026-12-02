@@ -82,7 +82,7 @@ Solo 0.47.0 renamed every skill. `solo retired-names` lists the old names a proj
 
 The first time Solo works in a Git project without settings or personal preferences, it offers one short setup. It proposes the base branch and checks it can verify and asks how you want merges, reviews, worktrees, writing and optional integrations to work. You can save your choices or continue with the defaults.
 
-Shared choices go in `solo-workflow.toml` at the repo root. A typical file:
+Shared choices go in `.solo/config.toml`. Setup writes it from a template that lists every key, commented out with its default, and uncomments your answers. A typical file, with the template's comments left out:
 
 ```toml
 base_branch = "main"
@@ -99,7 +99,9 @@ lint = "npm run lint"
 
 `merge = "ask"` is the default. The agent prepares everything and waits for your yes. `when-green` lets it merge once the required checks pass on the reviewed commit and the other delivery gates are met. Optional integrations are left unset until you select them for the project.
 
-Personal review, worktree and voice defaults can go in `~/.config/solo/preferences.toml`. Shared project settings take precedence. Put personal changes for one project in `solo-workflow.local.toml`, which stays out of Git and takes precedence over both files.
+Personal review, worktree and voice defaults can go in `~/.config/solo/preferences.toml`. Shared project settings take precedence. Put personal changes for one project in `.solo/config.local.toml`, which stays out of Git and takes precedence over both files.
+
+Before 0.49.0 the settings lived in `solo-workflow.toml` and `solo-workflow.local.toml` at the repo root. Solo still reads them until 0.50.0 and says a move is due; `solo config --migrate` (run by `solo-setup`) moves them into `.solo/`, keeping every value and comment, and `solo config --refresh` rebuilds a file on a newer template.
 
 For writing, set `voice_guide` to a path or keep a `VOICE.md` at the repo root. You can start a guide from your own examples, adapt Solo's general guidance or use a guide you already have. To teach the agent your codebase, ask `solo-context` to scaffold context packs and review guidance from your history. To change Solo itself, fork this repo, edit the skills under `plugins/sidecut-solo/skills/`, and add your fork as the marketplace instead.
 

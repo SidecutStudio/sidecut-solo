@@ -1,4 +1,5 @@
 // Personal defaults, repository settings, then the local override. Tables merge one level.
+// Repository settings live in .solo/; the old solo-workflow.toml files are read for one release.
 import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -6,7 +7,8 @@ import { parse } from 'smol-toml';
 import { git } from './git.ts';
 import { REVIEW_POLICIES } from './review.ts';
 
-const LAYERS = ['solo-workflow.toml', 'solo-workflow.local.toml'] as const;
+const LAYERS = ['.solo/config.toml', '.solo/config.local.toml'] as const;
+const OLD_LAYERS = ['solo-workflow.toml', 'solo-workflow.local.toml'] as const;
 export const MERGE_POLICIES = ['ask', 'when-green', 'never'] as const;
 export const MERGE_METHODS = ['squash', 'merge', 'rebase'] as const;
 const WORKTREE_POLICIES = ['always', 'when-overlapping', 'never'] as const;
@@ -23,7 +25,7 @@ const PERSONAL_KEYS = new Set([
 ]);
 
 type Kind = 'string' | 'table' | 'list' | 'number';
-const KEYS: Record<string, Kind> = {
+export const KEYS: Record<string, Kind> = {
   base_branch: 'string',
   checks: 'table',
   merge: 'string',
@@ -153,6 +155,10 @@ export type Loaded = {
   config: Settings;
   defaults: Partial<typeof DEFAULTS>;
   problems: string[];
+  /** True while the settings are still in solo-workflow.toml, read until 0.50.0. */
+  legacy_settings?: boolean;
+  /** Old settings files left beside .solo/, which Solo no longer reads. */
+  stale_files?: string[];
   hint?: string;
 };
 
@@ -168,7 +174,10 @@ export function load(repo: string): Loaded {
   const files: string[] = [];
   const found: string[] = [];
   let userPreferences: string | undefined;
-  for (const name of [preferences, ...LAYERS]) {
+  const has = (names: readonly string[]) => names.some((name) => present(join(root, name)));
+  const fresh = has(LAYERS);
+  const legacy = !fresh && has(OLD_LAYERS);
+  for (const name of [preferences, ...(legacy ? OLD_LAYERS : LAYERS)]) {
     const personal = name === preferences;
     const path = personal ? name : join(root, name);
     if (!present(path)) continue;
@@ -204,8 +213,16 @@ export function load(repo: string): Loaded {
     problems: found,
   };
   if (userPreferences) result.user_preferences = userPreferences;
+  const stale = fresh ? OLD_LAYERS.filter((name) => present(join(root, name))) : [];
+  if (legacy) result.legacy_settings = true;
+  if (stale.length) result.stale_files = stale;
   if (setupNeeded) {
     result.hint = 'No Solo settings found. Offer setup through solo-setup before acting.';
+  } else if (legacy) {
+    result.hint =
+      'Solo settings are still in solo-workflow.toml, read until Solo 0.50.0. Say once that a move is due: solo-setup moves them to .solo/config.toml with `solo config --migrate`.';
+  } else if (stale.length) {
+    result.hint = `${stale.join(' and ')} sit beside .solo/ and are no longer read; remove them once their values are in .solo/.`;
   }
   return result;
 }

@@ -29,8 +29,8 @@ Resolve the actual Git checkout and run `solo config`. If called by another skil
 6. Identify protected generated and vendored files. Record their source generator; generated output may change only through that generator.
 7. Show one comparison table containing saved values, observed values and instruction changes. Ask only unresolved policy decisions that change the setup. Follow `references/user-input.md` from the loaded plugin root.
 8. Reuse existing merge and worktree choices. Without a preference, use `merge = "ask"` and `worktrees = "when-overlapping"`.
-9. Update only changed settings in `solo-workflow.toml` that the current repository supports, and preserve comments and unrelated values. The complete representative file is `assets/settings/solo-workflow.toml` in the plugin.
-10. Save personal overrides only with the user's consent. Keep `solo-workflow.local.toml` out of Git. Use `~/.config/solo/preferences.toml` only for personal defaults the user wants across projects. Never copy personal overrides into committed settings.
+9. Settings live in `.solo/config.toml`, built from the plugin's `assets/settings/config.template.toml`, which lists every key commented out with its default. A first write is `solo config --init --set <key>=<value> ...`, one `--set` per answer (`checks.<name>="<command>"` for a check). When `solo config` reports `legacy_settings`, the move is `solo config --migrate`: it keeps every value and comment, moves the local file, and updates `.gitignore` and the instruction block. On a `.solo/config.toml` from an older template, `solo config --refresh`. Each shows its diff; show it in the comparison table and rerun with `--write` only after the user's yes. After that, update only changed settings the repository supports, and preserve comments and unrelated values.
+10. Save personal overrides only with the user's consent. Keep `.solo/config.local.toml` out of Git (`.solo/*.local.toml` in `.gitignore`). Use `~/.config/solo/preferences.toml` only for personal defaults the user wants across projects. Never copy personal overrides into committed settings.
 11. Add or refresh only the Solo instruction block using [agents-section.md](references/agents-section.md). Preserve every unrelated instruction.
     Replace each retired Solo plugin, repository, helper path or skill name from step 1 with the current name it gives.
 12. Run `solo config` and `solo retired-names` again and confirm expected files without problems or retired names. Run each configured check once. Report failures without weakening settings.
@@ -60,7 +60,7 @@ For a setup audit, report observed state, evidence and proposed fixes after step
 
 ## Resolve setup problems
 
-- **The helper can't run:** read `solo-workflow.toml` and the local override as TOML directly, and say which values came from the file rather than `solo config`.
+- **The helper can't run:** read `.solo/config.toml` (or `solo-workflow.toml`) and the local override as TOML directly, and say which values came from the file rather than `solo config`.
 - **A capability is missing:** report a missing optional capability, such as GitHub access for branch protection, apart from real blockers. Continue with verified local evidence, and name any decision that depends on the user's machine, account or permission.
 - **A required check name can't be proven:** leave it unset and say why. Record it after an actual PR shows the name.
 - **A configured check fails in step 12:** report the failure as it is. Never weaken a setting to make the check pass.

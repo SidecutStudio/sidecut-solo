@@ -70,7 +70,7 @@ dogfood/            scrubbed example records; the full history is in the private
 - Confirm requested merges, tags, releases, archives, checksums, deployments and installed updates separately before claiming completion.
 - Keep `hooks/post-tool-use-skill-log.mjs` identical to the Agentskills template; `agentskills-usage` reads its log. Solo keeps no usage report of its own.
 - Historical dogfood and session records live in the private sidecut-evals repo (`records/`); keep them unchanged there. `evals/` is generated from the same repo: edit the cases there and sync, and `evals-source.json` makes `npm run check` fail on an edit here. `dogfood/` here holds only scrubbed examples with placeholder names. Save new records there only when requested, and distinguish observations from attribution.
-- Keep personal overrides in ignored `solo-workflow.local.toml`. Never write global host configuration through project setup.
+- This repo's own settings stay in `solo-workflow.toml` until the house-style checker reads `.solo/`; Solo itself reads both. Keep personal overrides in ignored `solo-workflow.local.toml`. Never write global host configuration through project setup.
 - Use Sidecut Studio attribution and `https://sidecut.dev`. After publication, reconcile the shared marketplace bundle as described in `RELEASING.md`.
 
 ## Decisions

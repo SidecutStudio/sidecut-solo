@@ -14,6 +14,6 @@ Not for fixing the CI workflow or installing dependencies: that's `solo-build`.
 
 ## It's working if
 
-- `solo-workflow.toml` matches the repo's real check names, and uncertain values are left unset with a reason.
+- `.solo/config.toml` matches the repo's real check names, and uncertain values are left unset with a reason.
 - You see one table of saved values, observed values and changes before anything is written.
 - Each configured check runs once, and a failure is reported, never hidden by a weaker setting.

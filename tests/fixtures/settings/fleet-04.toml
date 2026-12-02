@@ -1,0 +1,14 @@
+base_branch = "main"
+merge = "when-green"
+merge_method = "squash"
+required_checks = ["check", "e2e"]
+worktrees = "when-overlapping"
+protected_paths = [
+  "plugins/app/server/index.mjs",                         # bun run build:server
+  "plugins/app/server/THIRD_PARTY_LICENSES.txt",          # the same
+  "design.json",                                   # APP_WRITE_DESIGN=1 bun test tests/design-json.test.ts
+]
+
+[checks]
+check = "bun run check"
+e2e = "bun run e2e"

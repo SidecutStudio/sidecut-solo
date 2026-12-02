@@ -114,10 +114,14 @@ const RETIRED_PLUGINS = ['sidecut-solo-workflow', 'solo-workflow'];
 const RETIRED_DISPLAY = ['Sidecut Solo Workflow', 'Solo Workflow'];
 // The helper's path before the plugin layout (0.49.0), and its source path before that.
 const RETIRED_HELPERS = ['server/data/helper/solo', 'scripts/solo.ts'];
-// `solo-workflow` stays current in these: the settings files, the AGENTS.md marker block, the
-// worktree owner file, and the task-record and log directories in Git's common directory and the
-// state directory.
-const CURRENT_AFTER = /^(?:\.toml|\.local\.toml|:start|:end|-owner| marker|\/(?:TASK|<task>))/;
+// The settings files before .solo/ (0.49.0), still read until 0.50.0.
+const RETIRED_SETTINGS: [string, string][] = [
+  ['solo-workflow.local.toml', '.solo/config.local.toml'],
+  ['solo-workflow.toml', '.solo/config.toml'],
+];
+// `solo-workflow` stays current in these: the AGENTS.md marker block, the worktree owner file, and
+// the task-record and log directories in Git's common directory and the state directory.
+const CURRENT_AFTER = /^(?::start|:end|-owner| marker|\/(?:TASK|<task>))/;
 const CURRENT_DIR = /(?:\.git\/|state\/|\)\/|_HOME\/|\$\{?[A-Z_]*STATE[A-Z_]*\}?\/)$/;
 
 type Finding = { file: string; line: number; found: string; use: string };
@@ -178,6 +182,13 @@ function scan(text: string, current: ReturnType<typeof manifest>) {
   for (const [old, now] of SOLO_SKILL_ALIASES) {
     if (old === now || known.has(old) || RETIRED_PLUGINS.includes(old)) continue;
     for (const match of text.matchAll(new RegExp(`(?<![\\w/-])${old}(?![\\w-])`, 'g'))) {
+      add(match.index, old, now);
+    }
+  }
+  for (const [old, now] of RETIRED_SETTINGS) {
+    for (const match of text.matchAll(
+      new RegExp(`(?<![\\w./-])${old.replaceAll('.', '\\.')}`, 'g'),
+    )) {
       add(match.index, old, now);
     }
   }

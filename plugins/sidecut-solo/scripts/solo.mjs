@@ -1,8 +1,8 @@
 import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
 
 // src/helper/solo.ts
-import { readFileSync as readFileSync10 } from "node:fs";
-import { join as join12 } from "node:path";
+import { readFileSync as readFileSync11 } from "node:fs";
+import { join as join13 } from "node:path";
 import { cwd } from "node:process";
 
 // src/helper/lib/config.ts
@@ -1167,7 +1167,7 @@ var DEEP = [
       /(^|\/)hooks\/hooks\.json$/,
       /^(\.claude\/settings(\.local)?\.json|\.codex\/(config\.toml|hooks\.json))$/,
       /(^|\/)(release|deploy|publish)[^/]*\.[^/]+$/i,
-      /^solo-workflow\.toml$/,
+      /^(\.solo\/config|solo-workflow)\.toml$/,
       /(^|\/)CODEOWNERS$/,
       /(^|\/)(lefthook\.ya?ml|vercel\.json|wrangler\.(toml|jsonc?)|netlify\.toml|fly\.toml|Dockerfile)$/i
     ]
@@ -1209,7 +1209,8 @@ function reviewLevel(paths, lines, policy = "auto") {
 }
 
 // src/helper/lib/config.ts
-var LAYERS = ["solo-workflow.toml", "solo-workflow.local.toml"];
+var LAYERS = [".solo/config.toml", ".solo/config.local.toml"];
+var OLD_LAYERS = ["solo-workflow.toml", "solo-workflow.local.toml"];
 var MERGE_POLICIES = ["ask", "when-green", "never"];
 var MERGE_METHODS = ["squash", "merge", "rebase"];
 var WORKTREE_POLICIES = ["always", "when-overlapping", "never"];
@@ -1313,7 +1314,10 @@ function load(repo) {
   const files = [];
   const found = [];
   let userPreferences;
-  for (const name of [preferences, ...LAYERS]) {
+  const has = (names) => names.some((name) => present(join2(root, name)));
+  const fresh = has(LAYERS);
+  const legacy = !fresh && has(OLD_LAYERS);
+  for (const name of [preferences, ...legacy ? OLD_LAYERS : LAYERS]) {
     const personal = name === preferences;
     const path = personal ? name : join2(root, name);
     if (!present(path)) continue;
@@ -1346,8 +1350,15 @@ function load(repo) {
     problems: found
   };
   if (userPreferences) result.user_preferences = userPreferences;
+  const stale = fresh ? OLD_LAYERS.filter((name) => present(join2(root, name))) : [];
+  if (legacy) result.legacy_settings = true;
+  if (stale.length) result.stale_files = stale;
   if (setupNeeded) {
     result.hint = "No Solo settings found. Offer setup through solo-setup before acting.";
+  } else if (legacy) {
+    result.hint = "Solo settings are still in solo-workflow.toml, read until Solo 0.50.0. Say once that a move is due: solo-setup moves them to .solo/config.toml with `solo config --migrate`.";
+  } else if (stale.length) {
+    result.hint = `${stale.join(" and ")} sit beside .solo/ and are no longer read; remove them once their values are in .solo/.`;
   }
   return result;
 }
@@ -2784,7 +2795,11 @@ var COMMON_WORDS = /* @__PURE__ */ new Set([
 var RETIRED_PLUGINS = ["sidecut-solo-workflow", "solo-workflow"];
 var RETIRED_DISPLAY = ["Sidecut Solo Workflow", "Solo Workflow"];
 var RETIRED_HELPERS = ["server/data/helper/solo", "scripts/solo.ts"];
-var CURRENT_AFTER = /^(?:\.toml|\.local\.toml|:start|:end|-owner| marker|\/(?:TASK|<task>))/;
+var RETIRED_SETTINGS = [
+  ["solo-workflow.local.toml", ".solo/config.local.toml"],
+  ["solo-workflow.toml", ".solo/config.toml"]
+];
+var CURRENT_AFTER = /^(?::start|:end|-owner| marker|\/(?:TASK|<task>))/;
 var CURRENT_DIR = /(?:\.git\/|state\/|\)\/|_HOME\/|\$\{?[A-Z_]*STATE[A-Z_]*\}?\/)$/;
 function manifest() {
   const data = JSON.parse(readFileSync5(join7(pluginRoot, ".codex-plugin", "plugin.json"), "utf8"));
@@ -2832,6 +2847,13 @@ function scan(text, current) {
   for (const [old, now2] of SOLO_SKILL_ALIASES) {
     if (old === now2 || known.has(old) || RETIRED_PLUGINS.includes(old)) continue;
     for (const match of text.matchAll(new RegExp(`(?<![\\w/-])${old}(?![\\w-])`, "g"))) {
+      add(match.index, old, now2);
+    }
+  }
+  for (const [old, now2] of RETIRED_SETTINGS) {
+    for (const match of text.matchAll(
+      new RegExp(`(?<![\\w./-])${old.replaceAll(".", "\\.")}`, "g")
+    )) {
       add(match.index, old, now2);
     }
   }
@@ -3792,9 +3814,393 @@ function qaCommand(command, paths) {
   return 0;
 }
 
+// src/helper/lib/settings-file.ts
+import { spawnSync as spawnSync2 } from "node:child_process";
+import { existsSync as existsSync10, mkdirSync as mkdirSync2, mkdtempSync, readFileSync as readFileSync9, rmSync as rmSync3, writeFileSync as writeFileSync2 } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname as dirname4, join as join11 } from "node:path";
+import { isDeepStrictEqual } from "node:util";
+var SETTINGS_FILE = ".solo/config.toml";
+var LOCAL_SETTINGS_FILE = ".solo/config.local.toml";
+var OLD_SETTINGS_FILE = "solo-workflow.toml";
+var OLD_LOCAL_SETTINGS_FILE = "solo-workflow.local.toml";
+var LOCAL_IGNORE = ".solo/*.local.toml";
+var TEMPLATE_VERSION = 1;
+var TABLES = ["checks", "integrations"];
+var VERSION_LINE = /^#\s*solo-template-version:\s*(\d+)\s*$/;
+var AGENTS_START = "<!-- solo-workflow:start -->";
+var AGENTS_END = "<!-- solo-workflow:end -->";
+function templatePath() {
+  return join11(pluginRoot, "assets", "settings", "config.template.toml");
+}
+function template() {
+  return readFileSync9(templatePath(), "utf8");
+}
+function versionOf(text) {
+  for (const line of text.split("\n")) {
+    const match = VERSION_LINE.exec(line);
+    if (match) return Number(match[1]);
+  }
+  return void 0;
+}
+function renameInComment(text) {
+  return text.replaceAll(OLD_LOCAL_SETTINGS_FILE, LOCAL_SETTINGS_FILE).replaceAll(OLD_SETTINGS_FILE, SETTINGS_FILE);
+}
+var isComment = (line) => /^\s*#/.test(line);
+var isBlank = (line) => !line.trim();
+function depthChange(line) {
+  let depth = 0;
+  let quote;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (quote) {
+      if (c === "\\" && quote === '"') i++;
+      else if (c === quote) quote = void 0;
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === "#") break;
+    else if (c === "[" || c === "{") depth++;
+    else if (c === "]" || c === "}") depth--;
+  }
+  return depth;
+}
+function templateShaped(line, current, keys) {
+  const text = line.trim();
+  if (current.has(text) || VERSION_LINE.test(text) || /^# --- .+ ---$/.test(text)) return true;
+  const key = /^#\s*([a-z_]+)\s*=/.exec(text)?.[1];
+  if (key && keys.has(key)) return true;
+  return new RegExp(`^#\\s*\\[(?:${TABLES.join("|")})\\]$`).test(text);
+}
+function split(text, keys) {
+  const lines = text.replace(/\n+$/, "").split("\n");
+  const fromTemplate = versionOf(text) !== void 0;
+  const current = new Set(
+    template().split("\n").map((line) => line.trim()).filter((line) => line.startsWith("#"))
+  );
+  const parts = { header: [], keys: /* @__PURE__ */ new Map(), tables: /* @__PURE__ */ new Map(), tail: [] };
+  let groups = [[]];
+  let table;
+  let inCommentedTable = false;
+  const take = () => {
+    const kept = groups.filter((group) => group.length);
+    groups = [[]];
+    if (!parts.keys.size && !parts.tables.size && kept.length > 1) {
+      parts.header.push(...kept.slice(0, -1).flatMap((group) => [...group, ""]));
+      return kept.at(-1) ?? [];
+    }
+    return kept.flatMap((group, index) => index ? ["", ...group] : group);
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (isBlank(line)) {
+      inCommentedTable = false;
+      if (table) table.lines.push(line);
+      else if (groups.at(-1).length) groups.push([]);
+      continue;
+    }
+    if (isComment(line)) {
+      if (fromTemplate) {
+        if (/^#\s*\[[a-z_]+\]\s*$/.test(line.trim())) inCommentedTable = true;
+        if (templateShaped(line, current, keys)) continue;
+        if (inCommentedTable && /^#\s*[a-z_]+\s*=/.test(line.trim())) continue;
+      }
+      if (table) table.lines.push(line);
+      else groups.at(-1).push(line);
+      continue;
+    }
+    const header = /^\s*\[([A-Za-z0-9_-]+)\]\s*(#.*)?$/.exec(line);
+    if (header) {
+      if (table) trimTrailing(table);
+      const name = header[1];
+      if (parts.tables.has(name)) throw new WorkflowError(`[${name}] appears twice`);
+      const carried = table ? carryComments(table) : [];
+      table = { key: name, above: [...take(), ...carried], lines: [line] };
+      parts.tables.set(name, table);
+      continue;
+    }
+    if (/^\s*\[\[/.test(line)) throw new WorkflowError(`can't rebuild an array of tables: ${line}`);
+    const assignment = /^\s*([A-Za-z0-9_-]+)\s*=/.exec(line);
+    if (!assignment) throw new WorkflowError(`can't rebuild this line: ${line}`);
+    if (/"""|'''/.test(line)) throw new WorkflowError(`can't rebuild a multi-line string: ${line}`);
+    const own = [line];
+    let depth = depthChange(line);
+    while (depth > 0 && i + 1 < lines.length) {
+      const next = lines[++i];
+      own.push(next);
+      depth += depthChange(next);
+    }
+    if (table) table.lines.push(...own);
+    else {
+      const key = assignment[1];
+      if (parts.keys.has(key)) throw new WorkflowError(`'${key}' appears twice`);
+      parts.keys.set(key, { key, above: take(), lines: own });
+    }
+  }
+  if (table) {
+    trimTrailing(table);
+  }
+  parts.tail = groups.filter((group) => group.length).flatMap((group, index) => index ? ["", ...group] : group);
+  return parts;
+}
+function trimTrailing(entry) {
+  while (entry.lines.length && isBlank(entry.lines.at(-1))) entry.lines.pop();
+}
+function carryComments(table) {
+  trimTrailing(table);
+  const carried = [];
+  let i = table.lines.length - 1;
+  while (i > 0 && isComment(table.lines[i])) carried.unshift(table.lines[i--]);
+  if (!carried.length || !isBlank(table.lines[i] ?? "x")) return [];
+  table.lines.splice(i);
+  trimTrailing(table);
+  return carried;
+}
+var comments = (lines) => lines.filter(isComment).map((line) => line.trim());
+function rebuild(source, known) {
+  let data;
+  try {
+    data = parse(source);
+  } catch (error) {
+    throw new WorkflowError(`can't read the settings: ${error.message}`);
+  }
+  const version = versionOf(source);
+  if (version !== void 0 && version > TEMPLATE_VERSION) {
+    throw new WorkflowError(
+      `the settings were written on template version ${version}, newer than this Solo's ${TEMPLATE_VERSION}; update Solo first`
+    );
+  }
+  const parts = split(source, known);
+  const rename = (lines2) => lines2.map((line) => isComment(line) ? renameInComment(line) : line);
+  const out = [];
+  const lines = template().replace(/\n+$/, "").split("\n");
+  const used = /* @__PURE__ */ new Set();
+  let introDone = false;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!introDone && isBlank(line)) {
+      introDone = true;
+      if (parts.header.length)
+        out.push("", ...rename(parts.header).filter((l, n, all) => n < all.length - 1 || l));
+      out.push(line);
+      continue;
+    }
+    const key = /^#\s*([a-z_]+)\s*=/.exec(line)?.[1];
+    const tableName = /^#\s*\[([a-z_]+)\]$/.exec(line)?.[1];
+    if (key && known.has(key) && parts.keys.has(key)) {
+      const entry = parts.keys.get(key);
+      out.push(...rename(entry.above), ...entry.lines);
+      used.add(key);
+      continue;
+    }
+    if (tableName && parts.tables.has(tableName)) {
+      const entry = parts.tables.get(tableName);
+      out.push(...rename(entry.above), ...entry.lines);
+      used.add(tableName);
+      while (i + 1 < lines.length && /^#\s*[a-z_]+\s*=/.test(lines[i + 1].trim())) i++;
+      continue;
+    }
+    out.push(line);
+  }
+  const dropped = [...parts.keys.keys(), ...parts.tables.keys()].filter((key) => !used.has(key));
+  if (parts.tail.length) out.push("", ...rename(parts.tail));
+  const text = `${out.join("\n").replace(/\n{3,}/g, "\n\n")}
+`;
+  const expected = Object.fromEntries(
+    Object.entries(data).filter(([key]) => !dropped.includes(key))
+  );
+  let got;
+  try {
+    got = parse(text);
+  } catch (error) {
+    throw new WorkflowError(`the rebuilt settings don't parse: ${error.message}`);
+  }
+  if (!isDeepStrictEqual(JSON.parse(JSON.stringify(got)), JSON.parse(JSON.stringify(expected)))) {
+    throw new WorkflowError("the rebuilt settings would change a value; nothing was written");
+  }
+  const droppedComments = new Set(
+    dropped.flatMap((key) => {
+      const entry = parts.keys.get(key) ?? parts.tables.get(key);
+      return entry ? comments(rename([...entry.above, ...entry.lines])) : [];
+    })
+  );
+  const have = new Set(comments(text.split("\n")));
+  const sourceComments = comments(
+    rename([
+      ...parts.header,
+      ...[...parts.keys.values(), ...parts.tables.values()].flatMap((e) => [
+        ...e.above,
+        ...e.lines
+      ]),
+      ...parts.tail
+    ])
+  );
+  const lost = sourceComments.filter((c) => !have.has(c) && !droppedComments.has(c));
+  if (lost.length) {
+    throw new WorkflowError(
+      `the rebuilt settings would lose a comment: ${lost[0]}; nothing was written`
+    );
+  }
+  return { text, dropped };
+}
+function initial(answers, known) {
+  const top = [];
+  const tables = /* @__PURE__ */ new Map();
+  for (const answer of answers) {
+    const match = /^([a-z_]+)(?:\.([A-Za-z0-9_-]+))?=(.*)$/s.exec(answer);
+    if (!match) throw new WorkflowError(`--set takes key=<TOML value>, not ${answer}`);
+    const [, key = "", sub, value = ""] = match;
+    const line = `${sub ?? key} = ${value.trim()}`;
+    try {
+      parse(line);
+    } catch {
+      throw new WorkflowError(`--set ${answer}: the value isn't TOML (quote strings: key="value")`);
+    }
+    if (sub) {
+      if (!TABLES.includes(key)) throw new WorkflowError(`--set ${answer}: [${key}] isn't a table`);
+      tables.set(key, [...tables.get(key) ?? [], line]);
+    } else if (TABLES.includes(key) || !known.has(key)) {
+      throw new WorkflowError(`--set ${answer}: unknown key '${key}'`);
+    } else top.push(line);
+  }
+  const source = [
+    ...top,
+    ...[...tables].flatMap(([name, entries]) => [`[${name}]`, ...entries])
+  ].join("\n");
+  return rebuild(`${source}
+`, known);
+}
+function diffOf(root, changes) {
+  const scratch = mkdtempSync(join11(tmpdir(), "solo-settings-"));
+  try {
+    const out = [];
+    for (const [n, change] of changes.entries()) {
+      const before = join11(scratch, `a${n}`);
+      const after = join11(scratch, `b${n}`);
+      const old = change.from ?? change.path;
+      writeFileSync2(
+        before,
+        existsSync10(join11(root, old)) ? readFileSync9(join11(root, old), "utf8") : ""
+      );
+      writeFileSync2(after, change.text);
+      const run2 = spawnSync2("git", ["diff", "--no-index", "--no-color", "--", before, after], {
+        encoding: "utf8"
+      });
+      const body = run2.stdout.split("\n").filter((line) => !/^(diff --git|index |--- |\+\+\+ )/.test(line)).join("\n");
+      out.push(`--- ${old}
++++ ${change.path}
+${body}`.trimEnd());
+    }
+    return `${out.join("\n")}
+`;
+  } finally {
+    rmSync3(scratch, { recursive: true, force: true });
+  }
+}
+function withIgnore(root) {
+  const path = join11(root, ".gitignore");
+  const text = existsSync10(path) ? readFileSync9(path, "utf8") : "";
+  if (text.split("\n").some((line) => line.trim() === LOCAL_IGNORE)) return void 0;
+  const lines = text.replace(/\n+$/, "").split("\n").filter((line, i, all) => line || i < all.length - 1);
+  lines.push(LOCAL_IGNORE);
+  return {
+    path: ".gitignore",
+    action: "edit",
+    text: `${lines.filter((l, i) => l || i).join("\n")}
+`
+  };
+}
+function withAgentsBlock(root) {
+  const path = join11(root, "AGENTS.md");
+  if (!existsSync10(path)) return void 0;
+  const text = readFileSync9(path, "utf8");
+  const start = text.indexOf(AGENTS_START);
+  const end = text.indexOf(AGENTS_END, start);
+  if (start < 0 || end < 0) return void 0;
+  const block = text.slice(start, end);
+  const next = renameInComment(block);
+  if (next === block) return void 0;
+  return { path: "AGENTS.md", action: "edit", text: text.slice(0, start) + next + text.slice(end) };
+}
+function planMigrate(root, known) {
+  if (existsSync10(join11(root, SETTINGS_FILE))) {
+    throw new WorkflowError(
+      `${SETTINGS_FILE} already exists; use --refresh, and remove the old files by hand`
+    );
+  }
+  const notes = [];
+  const changes = [];
+  let dropped = [];
+  if (existsSync10(join11(root, OLD_SETTINGS_FILE))) {
+    const rebuilt = rebuild(readFileSync9(join11(root, OLD_SETTINGS_FILE), "utf8"), known);
+    dropped = rebuilt.dropped;
+    changes.push({
+      path: SETTINGS_FILE,
+      action: "move",
+      from: OLD_SETTINGS_FILE,
+      text: rebuilt.text
+    });
+  }
+  if (existsSync10(join11(root, OLD_LOCAL_SETTINGS_FILE))) {
+    const text = readFileSync9(join11(root, OLD_LOCAL_SETTINGS_FILE), "utf8");
+    const moved = text.split("\n").map((line) => isComment(line) ? renameInComment(line) : line).join("\n");
+    changes.push({
+      path: LOCAL_SETTINGS_FILE,
+      action: "move",
+      from: OLD_LOCAL_SETTINGS_FILE,
+      text: moved
+    });
+  }
+  if (!changes.length)
+    throw new WorkflowError(`no ${OLD_SETTINGS_FILE} or ${OLD_LOCAL_SETTINGS_FILE} to move`);
+  for (const change of [withIgnore(root), withAgentsBlock(root)]) if (change) changes.push(change);
+  if (dropped.length) notes.push(`dropped keys this Solo no longer reads: ${dropped.join(", ")}`);
+  return { changes, dropped, notes };
+}
+function planRefresh(root, known) {
+  const path = join11(root, SETTINGS_FILE);
+  if (!existsSync10(path))
+    throw new WorkflowError(`no ${SETTINGS_FILE}; run --migrate or --init first`);
+  const text = readFileSync9(path, "utf8");
+  const rebuilt = rebuild(text, known);
+  const changes = rebuilt.text === text ? [] : [{ path: SETTINGS_FILE, action: "edit", text: rebuilt.text }];
+  const ignore = withIgnore(root);
+  if (ignore) changes.push(ignore);
+  const notes = rebuilt.dropped.length ? [`dropped keys this Solo no longer reads: ${rebuilt.dropped.join(", ")}`] : [];
+  if (!changes.length)
+    notes.push(`${SETTINGS_FILE} is current (template version ${TEMPLATE_VERSION})`);
+  return { changes, dropped: rebuilt.dropped, notes };
+}
+function planInit(root, answers, known) {
+  for (const name of [SETTINGS_FILE, OLD_SETTINGS_FILE]) {
+    if (existsSync10(join11(root, name))) {
+      throw new WorkflowError(
+        `${name} already exists; use ${name === SETTINGS_FILE ? "--refresh" : "--migrate"}`
+      );
+    }
+  }
+  const { text } = initial(answers, known);
+  const changes = [{ path: SETTINGS_FILE, action: "write", text }];
+  const ignore = withIgnore(root);
+  if (ignore) changes.push(ignore);
+  return { changes, dropped: [], notes: [] };
+}
+function apply(root, plan) {
+  for (const change of plan.changes) {
+    const target = join11(root, change.path);
+    mkdirSync2(dirname4(target), { recursive: true });
+    if (change.action === "move" && change.from) {
+      const tracked = gitRun(root, ["ls-files", "--error-unmatch", "--", change.from]).code === 0;
+      if (tracked) {
+        const moved = gitRun(root, ["mv", "--", change.from, change.path]);
+        if (moved.code) throw new WorkflowError(`git mv ${change.from}: ${moved.stderr.trim()}`);
+      } else rmSync3(join11(root, change.from));
+    }
+    writeFileSync2(target, change.text);
+  }
+}
+
 // src/helper/lib/surface.ts
-import { readFileSync as readFileSync9 } from "node:fs";
-import { join as join11 } from "node:path";
+import { readFileSync as readFileSync10 } from "node:fs";
+import { join as join12 } from "node:path";
 var NOT_SEEN = [
   /(^|\/)(tests?|__tests__|e2e|fixtures|__snapshots__|node_modules|\.github)\//i,
   /^(dist|build|out)\//,
@@ -3893,7 +4299,7 @@ function userFacing(dir, base, head, policy) {
     ];
     changed = changedLines(from) + untracked.reduce((sum, p) => {
       try {
-        return sum + readFileSync9(join11(repo, p), "utf8").split("\n").length;
+        return sum + readFileSync10(join12(repo, p), "utf8").split("\n").length;
       } catch {
         return sum;
       }
@@ -3916,7 +4322,19 @@ var AUTHORIZATION = {
 };
 var REQUIRE = { "require-check": { kind: "list" } };
 var COMMANDS = {
-  config: { help: "Show merged settings, defaults for unset keys and any problems" },
+  config: {
+    help: "Show merged settings, defaults for unset keys and any problems; --init, --migrate or --refresh show the .solo/config.toml change they would make",
+    options: {
+      init: { kind: "flag", about: "write .solo/config.toml from the template" },
+      set: {
+        kind: "list",
+        about: "with --init, an answer to uncomment: key=<TOML value> or checks.<name>=<value>"
+      },
+      migrate: { kind: "flag", about: "move solo-workflow.toml and its local file into .solo/" },
+      refresh: { kind: "flag", about: "rebuild .solo/config.toml on the current template" },
+      write: { kind: "flag", about: "make the change shown instead of only showing it" }
+    }
+  },
   inventory: { help: "Branch, head, uncommitted files, worktrees and branches; no fetch" },
   "remote-state": {
     help: "Fetch and verify the remote default branch; --version-path blocks a version collision",
@@ -4212,7 +4630,7 @@ function summary(data) {
   };
 }
 function json(path) {
-  return JSON.parse(readFileSync10(path, "utf8"));
+  return JSON.parse(readFileSync11(path, "utf8"));
 }
 function inlineReview(args) {
   const count = args["blocking-findings"];
@@ -4251,7 +4669,7 @@ function reviewFrom(args, repo, base) {
   );
 }
 function brief(repo, settings) {
-  const solo = `sh ${JSON.stringify(join12(pluginRoot, "scripts", "solo"))}`;
+  const solo = `sh ${JSON.stringify(join13(pluginRoot, "scripts", "solo"))}`;
   const checks = settings.required_checks?.length ? settings.required_checks.join(", ") : "the base branch's protection rules";
   const policy = settings.merge ?? DEFAULTS.merge;
   return [
@@ -4332,9 +4750,40 @@ async function main(argv) {
   const positional = (index) => args._[index];
   let result;
   switch (command) {
-    case "config":
-      result = loaded;
+    case "config": {
+      const modes = ["init", "migrate", "refresh"].filter((mode2) => args[mode2]);
+      if (modes.length > 1)
+        throw new WorkflowError("config: pick one of --init, --migrate, --refresh");
+      const mode = modes[0];
+      if (!mode) {
+        if (args.write || args.set)
+          throw new WorkflowError(
+            "config: --write and --set go with --init, --migrate or --refresh"
+          );
+        result = loaded;
+        break;
+      }
+      if (args.set && mode !== "init") throw new WorkflowError("config: --set goes with --init");
+      const known = new Set(Object.keys(KEYS));
+      const plan = mode === "init" ? planInit(loaded.root, args.set ?? [], known) : mode === "migrate" ? planMigrate(loaded.root, known) : planRefresh(loaded.root, known);
+      const written = Boolean(args.write) && plan.changes.length > 0;
+      const diff = plan.changes.length ? diffOf(loaded.root, plan.changes) : "";
+      if (written) apply(loaded.root, plan);
+      result = {
+        mode,
+        written,
+        changes: plan.changes.map(({ path, action, from }) => ({
+          path,
+          action,
+          ...from ? { from } : {}
+        })),
+        dropped: plan.dropped,
+        notes: plan.notes,
+        diff,
+        ...written || !plan.changes.length ? {} : { next: "Show this diff; rerun with --write once the user says yes." }
+      };
       break;
+    }
     case "inventory":
       result = inventory(repo);
       break;
@@ -4519,7 +4968,7 @@ if (import.meta.main) {
     console.error(`Blocked: ${message}`);
     if (name === "merge")
       console.error(
-        `Merges follow solo-ship, which lists every requirement: read ${join12(pluginRoot, "skills", "solo-ship", "SKILL.md")}`
+        `Merges follow solo-ship, which lists every requirement: read ${join13(pluginRoot, "skills", "solo-ship", "SKILL.md")}`
       );
     process.exit(2);
   }

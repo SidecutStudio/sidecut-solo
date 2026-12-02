@@ -39,7 +39,7 @@ const DEEP: [string, RegExp[]][] = [
       /(^|\/)hooks\/hooks\.json$/,
       /^(\.claude\/settings(\.local)?\.json|\.codex\/(config\.toml|hooks\.json))$/,
       /(^|\/)(release|deploy|publish)[^/]*\.[^/]+$/i,
-      /^solo-workflow\.toml$/,
+      /^(\.solo\/config|solo-workflow)\.toml$/,
       /(^|\/)CODEOWNERS$/,
       /(^|\/)(lefthook\.ya?ml|vercel\.json|wrangler\.(toml|jsonc?)|netlify\.toml|fly\.toml|Dockerfile)$/i,
     ],

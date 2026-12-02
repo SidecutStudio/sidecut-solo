@@ -47,7 +47,7 @@ The `review` setting changes the default. `auto` uses the table. `deep` makes ev
 
 Brief a worker with the repository, base and head SHAs, the intended behavior, what is already checked and the level. Ask for blocker and major findings with evidence, and minor ones only when they're cheap to fix. Don't ask for a general opinion.
 
-Read `review_model`, `codex_review_model` and `review_effort` from `solo config` (or `get_settings`), which merges `solo-workflow.toml` with the personal override and fills defaults. Set them when starting the reviewer; leaving them out runs it on the parent's model and effort.
+Read `review_model`, `codex_review_model` and `review_effort` from `solo config` (or `get_settings`), which merges `.solo/config.toml` with the personal override and fills defaults. Set them when starting the reviewer; leaving them out runs it on the parent's model and effort.
 
 - **Standard in Claude Code:** pass `model: <review_model>` (default `sonnet`) and `effort: <review_effort>` to the Agent tool.
 - **Standard in Codex:** pass `reasoning_effort: <review_effort>` to `spawn_agent`, plus `model: <codex_review_model>` when it is set to a model the host lists. Unset, the reviewer keeps the parent's model.

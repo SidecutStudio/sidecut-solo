@@ -125,6 +125,31 @@ describe('retired-names', () => {
     expect(found.filter((row) => row.file === 'CLAUDE.md')).toEqual([]);
   });
 
+  test('reports the settings files before .solo/ with their new names', () => {
+    const { repo } = makeRepo();
+    write(
+      repo,
+      'AGENTS.md',
+      [
+        '<!-- solo-workflow:start -->',
+        'Follow `solo-workflow.toml`. Use the relevant Solo skill, or `solo` to route the request.',
+        '<!-- solo-workflow:end -->',
+        'Keep overrides in `solo-workflow.local.toml`.',
+        '',
+      ].join('\n'),
+    );
+    write(repo, 'solo-workflow.toml', 'merge = "ask"\n');
+    expect(findings(repo)).toEqual([
+      { file: 'AGENTS.md', line: 2, found: 'solo-workflow.toml', use: '.solo/config.toml' },
+      {
+        file: 'AGENTS.md',
+        line: 4,
+        found: 'solo-workflow.local.toml',
+        use: '.solo/config.local.toml',
+      },
+    ]);
+  });
+
   test('leaves current names, settings files and ordinary words alone', () => {
     const { repo } = makeRepo();
     write(
@@ -134,8 +159,8 @@ describe('retired-names', () => {
         '<!-- solo-workflow:start -->',
         '## Sidecut Solo',
         '',
-        'Follow `solo-workflow.toml`. Use the relevant Solo skill, or `solo` to route the request.',
-        'Keep overrides in `solo-workflow.local.toml`; task records live in `.git/solo-workflow/`.',
+        'Follow `.solo/config.toml`. Use the relevant Solo skill, or `solo` to route the request.',
+        'Keep overrides in `.solo/config.local.toml`; task records live in `.git/solo-workflow/`.',
         'Use `solo-review`, with the `solo-reviewer` profile, then run `build` and `review`.',
         'The task queue picks up the `solo-ready` label; each skill writes `solo-workflow-owner`.',
         'Records live in $(git rev-parse --git-common-dir)/solo-workflow/ and $XDG_STATE_HOME/solo-workflow/.',
