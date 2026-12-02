@@ -23,6 +23,7 @@ import { run } from './lib/execution.ts';
 import { freshRemoteState, inventory, mergedBranches, WorkflowError } from './lib/git.ts';
 import { automerge, waitMerge } from './lib/handoff.ts';
 import { retiredNames } from './lib/names.ts';
+import { packsCommand } from './lib/packs.ts';
 import { pluginRoot } from './lib/paths.ts';
 import { textReport } from './lib/present.ts';
 import { qaCommand } from './lib/qa.ts';
@@ -79,6 +80,13 @@ const COMMANDS: Record<string, Spec> = {
       migrate: { kind: 'flag', about: 'move solo-workflow.toml and its local file into .solo/' },
       refresh: { kind: 'flag', about: 'rebuild .solo/config.toml on the current template' },
       write: { kind: 'flag', about: 'make the change shown instead of only showing it' },
+    },
+  },
+  packs: {
+    help: 'Resolve the declared packs (or docs/context-packs/), fetch git sources at their ref, list each rule with its applies_when; --files or --diff list the rules a change touches. Exits 1 on a bad entry',
+    options: {
+      files: { kind: 'list', about: 'a changed path to match the rules against (repeat it)' },
+      diff: { kind: 'string', about: 'match what differs from this base, committed or not' },
     },
   },
   inventory: { help: 'Branch, head, uncommitted files, worktrees and branches; no fetch' },
@@ -591,6 +599,14 @@ async function main(argv: string[]): Promise<number> {
       };
       break;
     }
+    case 'packs':
+      if (args.files && args.diff) throw new WorkflowError('packs: pick one of --files and --diff');
+      result = packsCommand(
+        repo,
+        args.files as string[] | undefined,
+        args.diff as string | undefined,
+      );
+      break;
     case 'inventory':
       result = inventory(repo);
       break;
@@ -761,6 +777,7 @@ async function main(argv: string[]): Promise<number> {
   if (
     (command === 'gate' && !status.allowed) ||
     (command === 'docs-check' && !(result as { ok?: boolean }).ok) ||
+    (command === 'packs' && (result as { errors: string[] }).errors.length > 0) ||
     (command === 'run' && !['passed', 'reconciled'].includes(status.status ?? '')) ||
     (command === 'wait-merge' && status.status !== 'merged') ||
     (command === 'automerge' && !['merged', 'handed-off'].includes(status.status ?? ''))

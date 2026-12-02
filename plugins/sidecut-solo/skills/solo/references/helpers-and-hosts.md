@@ -42,6 +42,7 @@ Run the launcher's `--help` and each command's `--help` for exact options. Host 
 | `worktree`, `cleanup`, `delete-merged` | Manage task-owned copies and proven-safe cleanup |
 | `report` | Produce a shareable result summary |
 | `qa-check`, `qa-compare` | Validate records and compare supported with-plugin and without-plugin pairs |
+| `packs` | Resolve the declared packs, or `docs/context-packs/`, with each rule's `applies_when`; `--files` or `--diff` lists the rules a change touches |
 | `docs-check` | Find doc paths, links, anchors, scripts and Solo names that no longer match the repository |
 | `retired-names` | Find instructions, marketplace files and hooks that still name a retired Solo plugin, repository, helper or skill |
 
@@ -51,7 +52,7 @@ If the helper cannot run, report helper blocked. Read settings and Git directly 
 
 Read `.solo/config.toml` and optional `.solo/config.local.toml`; the local file overrides committed settings. Until Solo 0.50.0 a repo without `.solo/` is read from `solo-workflow.toml` and `solo-workflow.local.toml`.
 
-Settings cover named `checks`, `base_branch`, `merge`, `merge_method`, `required_checks`, `worktrees`, `protected_paths`, `review`, `review_model`, `codex_review_model`, `review_effort`, `deep_review_rounds`, `voice_guide` and `[integrations]`. The plugin's `assets/settings/config.template.toml` lists each with its default. Use `solo-setup` for changes.
+Settings cover named `checks`, `base_branch`, `merge`, `merge_method`, `required_checks`, `worktrees`, `protected_paths`, `review`, `review_model`, `codex_review_model`, `review_effort`, `deep_review_rounds`, `voice_guide`, `[integrations]` and `[[packs]]`. The plugin's `assets/settings/config.template.toml` lists each with its default. Use `solo-setup` for changes.
 
 Only the repository's generator changes protected paths. Invalid settings block delivery commands; fix them before continuing delivery.
 

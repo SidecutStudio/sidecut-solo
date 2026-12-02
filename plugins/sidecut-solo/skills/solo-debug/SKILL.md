@@ -15,7 +15,7 @@ Explain the demonstrated cause or narrow the uncertainty without changing the us
 
 ## Steps
 
-1. Read repository guidance. Establish expected behavior, observed behavior, complete error text, first occurrence and affected environments.
+1. Read repository guidance. Before the first write, run `solo packs --files <path>` for the suspect paths and read the rules that apply as `references/project-guidance.md` from the loaded plugin root says. Establish expected behavior, observed behavior, complete error text, first occurrence and affected environments.
 2. Reproduce the symptom with exact steps, frequency and captured output. If reproduction fails, gather evidence rather than guessing.
 3. Locate the failing layer by checking inputs and outputs at each boundary. Trace wrong values backward to where they first become wrong.
 4. Reduce the failure to its smallest useful case. Compare with a similar working path and the dependency documentation for the project's version.

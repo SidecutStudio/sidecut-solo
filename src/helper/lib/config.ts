@@ -22,9 +22,10 @@ const PERSONAL_KEYS = new Set([
   'review_effort',
   'deep_review_rounds',
   'voice_guide',
+  'packs',
 ]);
 
-type Kind = 'string' | 'table' | 'list' | 'number';
+type Kind = 'string' | 'table' | 'list' | 'number' | 'packs';
 export const KEYS: Record<string, Kind> = {
   base_branch: 'string',
   checks: 'table',
@@ -40,7 +41,10 @@ export const KEYS: Record<string, Kind> = {
   deep_review_rounds: 'number',
   voice_guide: 'string',
   integrations: 'table',
+  packs: 'packs',
 };
+/** Fields a [[packs]] entry may hold. */
+const PACK_FIELDS = ['source', 'ref', 'path', 'pack'];
 // What the skills do for a key nobody set. base_branch has no default: read it from the repo.
 // review_model is the Claude Code model; codex_review_model has none, so Codex keeps the parent's.
 export const DEFAULTS = {
@@ -75,7 +79,53 @@ type Settings = {
   deep_review_rounds?: number;
   voice_guide?: string;
   integrations?: Record<string, string>;
+  packs?: DeclaredPack[];
 };
+
+type PackEntry = { source: string; ref?: string; path?: string; pack?: string | string[] };
+/** A [[packs]] entry with the file and position that declared it, so errors can name it. */
+export type DeclaredPack = PackEntry & { declared_in: string };
+
+/** A git source: a URL, scp-style address or a path ending in .git. Anything else is a folder. */
+export function isGitSource(source: string): boolean {
+  return (
+    /^(https?|ssh|git|file):\/\//.test(source) ||
+    /^[\w.-]+@[\w.-]+:/.test(source) ||
+    /\.git\/?$/.test(source)
+  );
+}
+
+/** Why a [[packs]] entry can't be used, or undefined when it can. */
+function packProblem(entry: unknown): string | undefined {
+  if (kindOf(entry) !== 'table') return 'must be a table';
+  const e = entry as Record<string, unknown>;
+  const extra = Object.keys(e).filter((k) => !PACK_FIELDS.includes(k));
+  if (extra.length) return `unknown field ${extra.map((k) => `'${k}'`).join(', ')}`;
+  if (typeof e.source !== 'string' || !e.source.trim()) return "needs a 'source'";
+  for (const k of ['ref', 'path'])
+    if (k in e && (typeof e[k] !== 'string' || !(e[k] as string).trim()))
+      return `'${k}' must be a nonempty string`;
+  if (
+    'pack' in e &&
+    !(
+      typeof e.pack === 'string' ||
+      (Array.isArray(e.pack) && e.pack.length && e.pack.every((p) => typeof p === 'string'))
+    )
+  )
+    return "'pack' must be an id or a list of ids";
+  const git = isGitSource(e.source);
+  if (git && !e.ref) return "a git source needs a 'ref' (a tag or a full commit sha)";
+  if (!git && 'ref' in e) return "'ref' is only for a git source; a folder is read as it is";
+  if (!git && 'path' in e) return "'path' is only for a git source; name the folder in 'source'";
+  if (!git && (e.source.startsWith('/') || e.source.split('/').includes('..')))
+    return "a folder 'source' is a path inside the repo or under ~/";
+  if (
+    'path' in e &&
+    ((e.path as string).startsWith('/') || (e.path as string).split('/').includes('..'))
+  )
+    return "'path' is a folder inside the source repo";
+  return undefined;
+}
 
 function kindOf(value: unknown): Kind | 'other' {
   if (typeof value === 'string') return 'string';
@@ -101,7 +151,15 @@ function problems(
   for (const [key, value] of Object.entries(data)) {
     const kind = Object.hasOwn(KEYS, key) ? KEYS[key] : undefined;
     if (!kind) found.push([key, `${name}: unknown key '${key}'`]);
-    else if (personal && !PERSONAL_KEYS.has(key)) {
+    else if (kind === 'packs') {
+      // Each bad entry is named; the good ones still load.
+      if (!Array.isArray(value)) found.push([key, `${name}: 'packs' must be [[packs]] tables`]);
+      else
+        value.forEach((entry, i) => {
+          const why = packProblem(entry);
+          if (why) found.push([`${key}#${i}`, `${name}: packs[${i}] ${why}`]);
+        });
+    } else if (personal && !PERSONAL_KEYS.has(key)) {
       found.push([key, `${name}: '${key}' belongs in repository settings`]);
     } else if (kindOf(value) !== kind) found.push([key, `${name}: '${key}' must be a ${kind}`]);
     else if (CHOICES[key] && !CHOICES[key].includes(value as string)) {
@@ -196,6 +254,15 @@ export function load(repo: string): Loaded {
     for (const [key, value] of Object.entries(data)) {
       if (bad.has(key)) continue;
       const prior = merged[key];
+      if (key === 'packs') {
+        // Every layer adds packs; none removes another's. Each entry keeps where it was declared.
+        const added = (value as PackEntry[])
+          .map((entry, i) => ({ entry, i }))
+          .filter(({ i }) => !bad.has(`packs#${i}`))
+          .map(({ entry, i }) => ({ ...entry, declared_in: `${name} packs[${i}]` }));
+        merged[key] = [...((prior as DeclaredPack[]) ?? []), ...added];
+        continue;
+      }
       merged[key] =
         kindOf(value) === 'table' && kindOf(prior) === 'table'
           ? { ...(prior as object), ...(value as object) }

@@ -1,0 +1,229 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { frontmatter, packsCommand } from '../../src/helper/lib/packs.ts';
+import { cli, makeRepo, scratch } from './fixture.ts';
+
+function write(root: string, files: Record<string, string>) {
+  for (const [name, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, name)), { recursive: true });
+    writeFileSync(join(root, name), content);
+  }
+}
+
+function git(cwd: string, ...args: string[]) {
+  return execFileSync(
+    'git',
+    ['-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args],
+    {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: {
+        ...process.env,
+        GIT_AUTHOR_NAME: 'Fixture',
+        GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
+        GIT_COMMITTER_NAME: 'Fixture',
+        GIT_COMMITTER_EMAIL: 'fixture@example.invalid',
+      },
+    },
+  ).trim();
+}
+
+const RULE = (title: string, when: string[], tags: string[] = []) =>
+  `---\ntitle: ${title}\napplies_when:\n${when.map((w) => `  - ${w}`).join('\n')}\n${tags.length ? `tags: [${tags.join(', ')}]\n` : ''}---\n# ${title}\n\nBody.\n`;
+
+/** A bare repo holding packs/house/ with one rule, tagged v1.0.0; returns its path. */
+function houseRepo(tmp: string, title = 'Code lives in its feature folder'): string {
+  const work = join(tmp, 'house-work');
+  mkdirSync(work, { recursive: true });
+  git(work, 'init', '-q', '-b', 'main');
+  write(work, {
+    'packs/house/README.md': '# House\n',
+    'packs/house/feature-folders.md': RULE(title, ['adding a helper or a module'], ['utils']),
+  });
+  git(work, 'add', '-A');
+  git(work, 'commit', '-q', '-m', 'House rules');
+  git(work, 'tag', 'v1.0.0');
+  const bare = join(tmp, 'house.git');
+  git(tmp, 'clone', '-q', '--bare', work, bare);
+  return bare;
+}
+
+function packs(repo: string, ...args: string[]) {
+  const run = cli(['--repo', repo, 'packs', ...args]);
+  return { code: run.code, out: JSON.parse(run.stdout || '{}'), stderr: run.stderr };
+}
+
+describe('packs', () => {
+  beforeEach(() => vi.stubEnv('HOME', scratch()));
+  afterEach(() => vi.unstubAllEnvs());
+
+  test('frontmatter reads key values, inline lists and dash lists', () => {
+    expect(
+      frontmatter('---\ntitle: "A rule"\napplies_when:\n  - one\n  - two\ntags: [a, b]\n---\nbody'),
+    ).toEqual({
+      title: 'A rule',
+      applies_when: ['one', 'two'],
+      tags: ['a', 'b'],
+    });
+    expect(frontmatter('# No frontmatter')).toBeUndefined();
+  });
+
+  test('with no [[packs]], docs/context-packs/ reads as before, old-layout rules included', () => {
+    const { repo } = makeRepo();
+    write(repo, {
+      'docs/context-packs/README.md': '# Packs\n',
+      'docs/context-packs/api/README.md':
+        '# API\n\n| Rule | Applies when |\n| --- | --- |\n| [Owner](owner-check.md) | A new route |\n',
+      'docs/context-packs/api/owner-check.md':
+        '# Check the owner on every route\n\n## When it applies\n\nAdding a route.\n\n## What to do\n\nCheck.\n',
+      'docs/context-packs/api/dates.md': RULE('Dates at the edge', ['comparing dates'], ['dates']),
+    });
+    const { code, out } = packs(repo);
+    expect(code).toBe(0);
+    expect(out.declared).toBe(false);
+    expect(out.packs.map((p: { id: string }) => p.id)).toEqual(['api']);
+    const rules = out.packs[0].rules;
+    expect(rules.map((r: { path: string }) => r.path)).toEqual([
+      'docs/context-packs/api/dates.md',
+      'docs/context-packs/api/owner-check.md',
+    ]);
+    expect(rules[1]).toMatchObject({
+      title: 'Check the owner on every route',
+      applies_when: ['Adding a route.'],
+      frontmatter: false,
+    });
+    expect(out.warnings).toEqual([]);
+  });
+
+  test('a rule with frontmatter but no applies_when is skipped with one warning naming it', () => {
+    const { repo } = makeRepo();
+    write(repo, {
+      '.solo/config.toml': '[[packs]]\nsource = "rules"\n',
+      'rules/one.md': '---\ntitle: Only a title\n---\nBody\n',
+      'rules/two.md': RULE('Two', ['always']),
+    });
+    const { code, out } = packs(repo);
+    expect(code).toBe(0);
+    expect(out.packs[0].rules.map((r: { title: string }) => r.title)).toEqual(['Two']);
+    expect(out.warnings).toEqual([expect.stringMatching(/^rules\/one\.md: no applies_when/)]);
+  });
+
+  test('a git source resolves its tag, reads from the cache, and refetches when the cache is gone', () => {
+    const { repo, tmp } = makeRepo();
+    const bare = houseRepo(tmp);
+    write(repo, {
+      '.solo/config.toml': `[[packs]]\nsource = "${bare}"\nref = "v1.0.0"\npath = "packs"\npack = "house"\n`,
+    });
+    const first = packs(repo);
+    expect(first.code).toBe(0);
+    expect(first.out.packs[0]).toMatchObject({ id: 'house', ref: 'v1.0.0' });
+    expect(first.out.packs[0].commit).toMatch(/^[0-9a-f]{40}$/);
+    expect(first.out.packs[0].rules[0].path).toBe(`${bare}@v1.0.0/packs/house/feature-folders.md`);
+    const cache = join(repo, '.git', 'solo-packs');
+    expect(readdirSync(cache)).toHaveLength(1);
+    // Offline once fetched: the source can go away and the pinned tree still reads.
+    rmSync(bare, { recursive: true, force: true });
+    expect(packs(repo).out.packs[0].rules).toHaveLength(1);
+    // A missing cache with a missing source is one warning, and the run goes on.
+    rmSync(cache, { recursive: true, force: true });
+    const gone = packs(repo);
+    expect(gone.code).toBe(0);
+    expect(gone.out.packs).toEqual([]);
+    expect(gone.out.warnings).toEqual([expect.stringContaining("can't fetch it")]);
+  });
+
+  test('a tag that moved upstream is reported, and the pinned commit is still read', () => {
+    const { repo, tmp } = makeRepo();
+    const bare = houseRepo(tmp);
+    write(repo, {
+      '.solo/config.toml': `[[packs]]\nsource = "${bare}"\nref = "v1.0.0"\npath = "packs"\n`,
+    });
+    const pinned = packs(repo).out.packs[0].commit;
+    const work = join(tmp, 'house-work');
+    write(work, { 'packs/house/feature-folders.md': RULE('Moved', ['anything']) });
+    git(work, 'commit', '-q', '-am', 'Change the rule');
+    git(work, 'tag', '-f', 'v1.0.0');
+    git(work, 'push', '-q', '--force', bare, 'refs/tags/v1.0.0');
+    const again = packs(repo);
+    expect(again.out.packs[0].commit).toBe(pinned);
+    expect(again.out.packs[0].rules[0].title).toBe('Code lives in its feature folder');
+    expect(again.out.warnings).toEqual([
+      expect.stringMatching(/tag v1\.0\.0 now points at [0-9a-f]{12} upstream/),
+    ]);
+  });
+
+  test('bad entries are errors naming the entry, and the good ones still load', () => {
+    const { repo, tmp } = makeRepo();
+    const bare = houseRepo(tmp);
+    write(repo, {
+      '.solo/config.toml': [
+        '[[packs]]\nsource = "rules"\nref = "v1"\n',
+        `[[packs]]\nsource = "${bare}"\n`,
+        `[[packs]]\nsource = "${bare}"\nref = "main"\npath = "packs"\n`,
+        '[[packs]]\nsource = "good"\n',
+      ].join('\n'),
+      'good/rule.md': RULE('Good', ['always']),
+    });
+    const { code, out } = packs(repo);
+    expect(code).toBe(1);
+    expect(out.errors).toEqual([
+      expect.stringContaining(".solo/config.toml: packs[0] 'ref' is only for a git source"),
+      expect.stringContaining(".solo/config.toml: packs[1] a git source needs a 'ref'"),
+      expect.stringMatching(/packs\[2\]: ref 'main' is neither a tag nor a full commit sha/),
+    ]);
+    expect(out.packs.map((p: { id: string }) => p.id)).toEqual(['good']);
+  });
+
+  test('a duplicate id is an error naming both entries; the local file adds packs and never removes', () => {
+    const { repo } = makeRepo();
+    write(repo, {
+      '.solo/config.toml': '[[packs]]\nsource = "team/rules"\n',
+      '.solo/config.local.toml':
+        '[[packs]]\nsource = "mine/rules"\n\n[[packs]]\nsource = "extra"\n',
+      'team/rules/a.md': RULE('A', ['always']),
+      'mine/rules/b.md': RULE('B', ['always']),
+      'extra/c.md': RULE('C', ['always']),
+    });
+    const { code, out } = packs(repo);
+    expect(code).toBe(1);
+    expect(out.errors).toEqual([
+      "pack 'rules' is declared twice: .solo/config.toml packs[0] and .solo/config.local.toml packs[0]; give one another id or drop it",
+    ]);
+    expect(
+      out.packs.map((p: { id: string; declared_in: string }) => `${p.id} ${p.declared_in}`),
+    ).toEqual(['rules .solo/config.toml packs[0]', 'extra .solo/config.local.toml packs[1]']);
+  });
+
+  test('--diff lists the rules whose applies_when or tags a change touches', () => {
+    const { repo } = makeRepo();
+    write(repo, {
+      '.solo/config.toml': '[[packs]]\nsource = "docs/context-packs"\n',
+      'docs/context-packs/api/owner.md': RULE('Owner check', ['adding a route'], ['routes']),
+      'docs/context-packs/api/dates.md': RULE('Dates at the edge', ['comparing dates'], ['dates']),
+    });
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'Packs');
+    write(repo, { 'src/routes/snooze.js': 'export const route = "/snooze";\n' });
+    const shown = packsCommand(repo, undefined, 'HEAD');
+    expect(shown.files).toContain('src/routes/snooze.js');
+    expect(shown.matches?.map((m) => m.title)).toEqual(['Owner check']);
+    const byFiles = packsCommand(repo, ['utils/dates.js']);
+    expect(byFiles.matches?.map((m) => m.title)).toEqual(['Dates at the edge']);
+  });
+
+  test('nothing in a pack runs: a hook in the source repo stays inert', () => {
+    const { repo, tmp } = makeRepo();
+    const bare = houseRepo(tmp);
+    const marker = join(tmp, 'ran');
+    write(bare, { 'hooks/post-checkout': `#!/bin/sh\ntouch ${marker}\n` });
+    execFileSync('chmod', ['+x', join(bare, 'hooks', 'post-checkout')]);
+    write(repo, {
+      '.solo/config.toml': `[[packs]]\nsource = "${bare}"\nref = "v1.0.0"\npath = "packs"\n`,
+    });
+    expect(packs(repo).code).toBe(0);
+    expect(existsSync(marker)).toBe(false);
+  });
+});

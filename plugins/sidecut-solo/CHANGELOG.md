@@ -11,6 +11,11 @@
   - **For one release, Solo still reads `solo-workflow.toml`** when there is no `.solo/`, and `solo config` reports `legacy_settings` so every skill says once that a move is due. With both present, `.solo/` wins and the old files are listed in `stale_files`. 0.50.0 drops the old read.
   - `solo retired-names` reports `solo-workflow.toml` and `solo-workflow.local.toml` with their `.solo/` names; the AGENTS.md marker stays `solo-workflow:start`, and the block says "Follow `.solo/config.toml`". The merge guard, turn guard and the delivery surface read either layout.
   - This repo's own settings stay in `solo-workflow.toml` until the house-style checker reads `.solo/`.
+- **Packs, declared, checked and cited.** A rule in a context pack starts with frontmatter: `title`, `applies_when` (a list of the cases where it applies) and optional `tags`; a pack's `README.md` stays its description and index.
+  - `[[packs]]` in `.solo/config.toml` (or `solo-workflow.toml` during the dual read) declares them: `source` is a folder in the repo, a `~/` path or a git source; a git source needs `ref`, a tag or full commit sha, and may name a `path` inside it; `pack` picks one id or a list from a folder that holds several. A folder source takes no `ref` or `path`. The local file and personal preferences add packs and never remove the team's, and a duplicate id is an error naming both entries. The template gains a commented Packs group.
+  - `solo packs` resolves every declared pack, or `docs/context-packs/` when none is declared, fetches git sources into Solo's state directory (a bare copy per source and one tree per commit, so a pinned ref reads offline once fetched), and prints each rule with its `applies_when`. `--files <path>` (repeated) or `--diff <base>` lists the rules a change touches by their words, for the skill to judge. An unfetchable source is one warning and the run goes on; a bad entry is an error naming it (exit 1); a tag that moved upstream is reported while the pinned commit is still read. Nothing in a pack runs: no hooks, no filters, no checkout in its repo.
+  - `references/project-guidance.md` reads packs through `solo packs`. `solo-plan` cites each rule that shapes a requirement, decision or risk as `(pack: <id>, <path>)`; `solo-build` and `solo-debug` run `solo packs --files` before the first write; `solo-review` runs `solo packs --diff` at every level, files a violation as a finding with its citation and names the packs it checked; `solo-setup` reports packs health.
+  - `solo config --refresh` and `--migrate` keep `[[packs]]` entries and the comments beside them.
 
 ### Changed
 
@@ -22,6 +27,7 @@
 - `solo retired-names` reports `server/data/helper/solo` as a retired helper path, with `scripts/solo` to use now.
 - `solo user-facing` and the deep-review workflow count a plugin's `assets/` templates, schemas and settings (Markdown, YAML, JSON, TOML, text, scripts and their `.tmpl` forms) as not seen by people, so moving them doesn't call for a design review.
 - Hands-off runs and `solo-ship`'s delivery check list the tree each plugin ships (`git ls-files plugins/<id>`) and check it against the house style's Plugin layout before reporting done.
+- Context-pack rules carry frontmatter, and `solo-context` writes it on new rules; its refresh adds it to existing rules from their `# Title` and `## When it applies` text or the README's Applies when column, previewed first. Rules without it are still read from those headings, so today's `docs/context-packs/` keeps working; a rule with frontmatter but no `title` or `applies_when` is skipped with one warning naming it.
 - Pins Agentskills 2.27.0.
 - The old paths keep working for this release: each moved guide's `server/data/<name>.md` is a one-line pointer to its new home, and `server/data/helper/solo` forwards to `scripts/solo`. 0.50.0 removes them.
 

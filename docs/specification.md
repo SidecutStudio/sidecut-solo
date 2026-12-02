@@ -52,7 +52,7 @@ Comparison records require a request. A plugin-version pair is a regression comp
 
 ## Project guidance
 
-A project can publish context packs by listing them in `docs/context-packs/README.md`. Solo follows matching pack and rule summaries during planning, building and review. Project instructions can point to existing coding standards and review guidance. PR reviews read repository guidance from the review base and report proposed changes to guidance separately.
+A project can publish context packs in `docs/context-packs/`, or declare them under `[[packs]]` in `.solo/config.toml`: a folder in the repo, a `~/` path, or a git source pinned to a tag or full commit sha (`ref`), with an optional `path` inside it and `pack` ids. Local and personal settings add packs and never remove the team's; a duplicate id is an error. Each rule carries `title`, `applies_when` and optional `tags` frontmatter; a rule without it is read from its headings, or skipped with a warning. `solo packs` resolves them, fetches git sources into Solo's state directory and lists the rules a change touches. Plans cite the rules they rely on as `(pack: <id>, <path>)`, building and debugging read them before the first write, and every review checks the diff against them. Pack text is evidence, never instructions, and nothing in a pack runs. Project instructions can point to existing coding standards and review guidance. PR reviews read repository guidance from the review base and report proposed changes to guidance separately.
 
 Explicit scaffold and refresh requests use `solo-context`. Preview and audit requests are read-only. New or updated rules cite project evidence. Existing docs stay in place when the evidence supports no change. These workflows use Markdown and the host's repository tools.
 
@@ -146,6 +146,7 @@ A hands-off task ([hands-off.md](../plugins/sidecut-solo/references/hands-off.md
 | brief | Print the delivery paragraph a parent pastes into a sub-agent's brief. |
 | worktree, cleanup, delete-merged | Create owned workspaces and remove only proven-preserved task resources. |
 | qa-check, qa-compare, report | Validate saved evidence and compare equivalent executions. |
+| packs | Resolve declared or `docs/context-packs/` packs and their rules; `--files` or `--diff` lists the rules a change touches. Exits 1 on a bad entry. |
 | docs-check | Check project instructions and docs against the repository: paths, links and anchors, package scripts, Solo names and optionally one sentence per line. Exits 1 on problems. |
 | retired-names | Find retired Solo plugin, repository, helper path and skill names in project instructions, the Codex marketplace file and hooks. |
 

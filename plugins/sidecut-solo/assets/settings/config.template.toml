@@ -38,3 +38,15 @@
 # issue_tracker = "Your issue tracker"
 # task_board = "Your task board"
 # ci = "Your CI service or runner guide"
+
+# --- Packs: rules Solo reads and cites, declared here; local and personal files add more ---
+# With no [[packs]], docs/context-packs/ is read as before.
+
+# [[packs]]
+# source = "docs/context-packs"    # a folder in the repo, a ~/ path, or a git source
+# pack = "api"                     # one id or a list, when the folder holds several packs
+
+# [[packs]]
+# source = "ssh://git@example.com/your-org/house-rules.git"
+# ref = "v1.0.0"                   # required for a git source: a tag or a full commit sha
+# path = "packs"                   # the folder inside that repo that holds the packs

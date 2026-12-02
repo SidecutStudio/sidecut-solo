@@ -47,7 +47,7 @@ describe('.solo/config.toml', () => {
     expect(text.split('\n')[0]).toBe(`# solo-template-version: ${TEMPLATE_VERSION}`);
     expect(parse(text)).toEqual({});
     for (const key of Object.keys(KEYS)) {
-      expect(text).toMatch(new RegExp(`^# (${key} = |\\[${key}\\]$)`, 'm'));
+      expect(text).toMatch(new RegExp(`^# (${key} = |\\[${key}\\]$|\\[\\[${key}\\]\\]$)`, 'm'));
     }
     expect(text).toMatch(/^# merge = "ask" +# ask \| when-green \| never/m);
     expect(readFileSync(join(repo, '.gitignore'), 'utf8')).toContain('.solo/*.local.toml');
@@ -187,6 +187,40 @@ describe('.solo/config.toml', () => {
     expect(parse(text)).toEqual(parse(source));
     expect(text).toContain('# Our merge rule.\nmerge = "when-green"  # agreed');
     expect(config(repo, '--refresh').notes.join(' ')).toContain('is current');
+  });
+
+  test('refresh keeps [[packs]] entries and their comments, and a rebuilt file is current', () => {
+    const { repo } = makeRepo();
+    const source = [
+      'merge = "when-green"',
+      '',
+      '[checks]',
+      'test = "npm test"',
+      '',
+      '# Our own rules.',
+      '[[packs]]',
+      'source = "docs/context-packs"',
+      'pack = ["api", "ui"]',
+      '',
+      '# The team pack, pinned.',
+      '[[packs]]',
+      'source = "ssh://git@example.com/your-org/house-rules.git"',
+      'ref = "v1.2.0"  # bump on purpose',
+      'path = "packs"',
+      '',
+    ].join('\n');
+    write(repo, { '.solo/config.toml': source });
+    config(repo, '--refresh', '--write');
+    const text = readFileSync(join(repo, '.solo/config.toml'), 'utf8');
+    expect(parse(text)).toEqual(parse(source));
+    for (const line of [
+      '# Our own rules.',
+      '# The team pack, pinned.',
+      'ref = "v1.2.0"  # bump on purpose',
+    ])
+      expect(text).toContain(line);
+    expect(text).not.toContain('# source = "docs/context-packs"');
+    expect(config(repo, '--refresh').changes).toEqual([]);
   });
 
   test('a template version newer than the helper is refused', () => {

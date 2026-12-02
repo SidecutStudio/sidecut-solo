@@ -139,7 +139,22 @@ function split(text: string, keys: Set<string>): Parts {
       parts.tables.set(name, table);
       continue;
     }
-    if (/^\s*\[\[/.test(line)) throw new WorkflowError(`can't rebuild an array of tables: ${line}`);
+    const arrayHeader = /^\s*\[\[([A-Za-z0-9_-]+)\]\]\s*(#.*)?$/.exec(line);
+    if (arrayHeader) {
+      if (arrayHeader[1] !== 'packs')
+        throw new WorkflowError(`can't rebuild an array of tables: ${line}`);
+      // Every [[packs]] entry is kept as written, together, as one block.
+      if (table?.key === 'packs') {
+        table.lines.push(line);
+        continue;
+      }
+      if (parts.tables.has('packs')) throw new WorkflowError('keep the [[packs]] entries together');
+      if (table) trimTrailing(table);
+      const carried = table ? carryComments(table) : [];
+      table = { key: 'packs', above: [...take(), ...carried], lines: [line] };
+      parts.tables.set('packs', table);
+      continue;
+    }
     const assignment = /^\s*([A-Za-z0-9_-]+)\s*=/.exec(line);
     if (!assignment) throw new WorkflowError(`can't rebuild this line: ${line}`);
     if (/"""|'''/.test(line)) throw new WorkflowError(`can't rebuild a multi-line string: ${line}`);
@@ -221,6 +236,19 @@ function rebuild(source: string, known: Set<string>): Rebuilt {
     }
     const key = /^#\s*([a-z_]+)\s*=/.exec(line)?.[1];
     const tableName = /^#\s*\[([a-z_]+)\]$/.exec(line)?.[1];
+    if (/^#\s*\[\[packs\]\]$/.test(line.trim()) && parts.tables.has('packs')) {
+      const entry = parts.tables.get('packs') as Entry;
+      out.push(...rename(entry.above), ...entry.lines);
+      used.add('packs');
+      // Skip the rest of the template's commented example entries.
+      while (
+        i + 1 < lines.length &&
+        (isBlank(lines[i + 1] as string) ||
+          /^#\s*(\[\[packs\]\]|(source|ref|path|pack)\s*=)/.test((lines[i + 1] as string).trim()))
+      )
+        i++;
+      continue;
+    }
     if (key && known.has(key) && parts.keys.has(key)) {
       const entry = parts.keys.get(key) as Entry;
       out.push(...rename(entry.above), ...entry.lines);
