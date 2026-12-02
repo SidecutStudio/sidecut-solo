@@ -26,6 +26,7 @@
 # --- Writing ---
 
 # voice_guide = ""                 # a guide's path from the repo root (absolute only in personal settings); "" uses Solo's own
+# plans_dir = ""                   # where solo-plan saves plans (outside the repo only in a local or personal file); "" uses the repo's plans folder, else docs/plans/
 
 # --- Checks to run (name = command) ---
 

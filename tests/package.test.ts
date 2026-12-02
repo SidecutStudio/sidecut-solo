@@ -110,6 +110,16 @@ test('the packaged user-input guide keeps both hosts, Antigravity turn ordering 
   expect(guidance).toContain('cannot satisfy a separate plan approval');
 });
 
+test.each(['references/hands-off.md', 'skills/solo-ship/SKILL.md'])(
+  '%s passes a file outside the plugin layout only when the CHANGELOG names its path',
+  async (file) => {
+    const text = await readFile(join(PLUGIN, file), 'utf8');
+    expect(text).toContain('report every file outside it');
+    expect(text).toContain('only when the CHANGELOG names that exact path as kept');
+    expect(text).not.toMatch(/kept for one release/);
+  },
+);
+
 test('every file naming the user-input guide is in the pointer list', async () => {
   const { readdir } = await import('node:fs/promises');
   const files = (await readdir(PLUGIN, { recursive: true })).filter(

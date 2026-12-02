@@ -16,4 +16,4 @@ Not for choosing which approach to take: that's `solo-decide`.
 
 - Every requirement has a step and every step has a check.
 - The riskiest unknown comes first, and each open question carries a recommended answer.
-- A plan-only request changes no code, and a saved plan lands in the repo's plans folder or `docs/plans/`.
+- A plan-only request changes no code, and a saved plan lands in the folder the user names, else `plans_dir` from Solo settings, else the repo's plans folder or `docs/plans/`.

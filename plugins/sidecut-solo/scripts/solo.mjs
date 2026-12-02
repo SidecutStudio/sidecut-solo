@@ -8,7 +8,7 @@ import { cwd } from "node:process";
 // src/helper/lib/config.ts
 import { existsSync as existsSync2, lstatSync as lstatSync2, readFileSync as readFileSync2, realpathSync as realpathSync2 } from "node:fs";
 import { homedir } from "node:os";
-import { join as join2, resolve as resolve2 } from "node:path";
+import { isAbsolute as isAbsolute2, join as join2, relative, resolve as resolve2, sep } from "node:path";
 
 // node_modules/smol-toml/dist/error.js
 function getLineColFromPtr(string, ptr) {
@@ -1394,8 +1394,7 @@ function reviewLevel(paths, lines, policy = "auto") {
 // src/helper/lib/config.ts
 var LAYERS = [".solo/config.toml", ".solo/config.local.toml"];
 var OLD_LAYERS = ["solo-workflow.toml", "solo-workflow.local.toml"];
-var LEGACY_LAYERS = [...OLD_LAYERS, ".solo/config.local.toml"];
-var REPO_LAYERS = /* @__PURE__ */ new Set([".solo/config.toml", "solo-workflow.toml"]);
+var REPO_LAYERS = /* @__PURE__ */ new Set([".solo/config.toml"]);
 var MERGE_POLICIES = ["ask", "when-green", "never"];
 var MERGE_METHODS = ["squash", "merge", "rebase"];
 var WORKTREE_POLICIES = ["always", "when-overlapping", "never"];
@@ -1409,6 +1408,7 @@ var PERSONAL_KEYS = /* @__PURE__ */ new Set([
   "review_effort",
   "deep_review_rounds",
   "voice_guide",
+  "plans_dir",
   "packs"
 ]);
 var KEYS = {
@@ -1425,6 +1425,7 @@ var KEYS = {
   review_effort: "string",
   deep_review_rounds: "number",
   voice_guide: "string",
+  plans_dir: "string",
   integrations: "table",
   packs: "packs"
 };
@@ -1478,7 +1479,7 @@ function kindOf(value) {
   }
   return "other";
 }
-function problems(data, name, personal) {
+function problems(data, name, personal, root) {
   const found = [];
   for (const [key, value] of Object.entries(data)) {
     const kind = Object.hasOwn(KEYS, key) ? KEYS[key] : void 0;
@@ -1505,6 +1506,11 @@ function problems(data, name, personal) {
         key,
         `${name}: [integrations] accepts nonempty strings for ${INTEGRATIONS.join(", ")}`
       ]);
+    } else if (key === "plans_dir" && REPO_LAYERS.has(name) && outsideRepo(root, value)) {
+      found.push([
+        key,
+        `${name}: a 'plans_dir' outside the repo belongs in a local or personal file, not the team's settings`
+      ]);
     } else if (kind === "number" && !(Number.isInteger(value) && value >= 1)) {
       found.push([key, `${name}: '${key}' must be a whole number of at least 1`]);
     } else if (kind === "list" && !value.every((v) => typeof v === "string")) {
@@ -1512,6 +1518,12 @@ function problems(data, name, personal) {
     }
   }
   return found;
+}
+function outsideRepo(root, value) {
+  const path = value.replace(/\\/g, "/");
+  if (path.startsWith("~") || isAbsolute2(path) || /^[A-Za-z]:/.test(path)) return true;
+  const rel = relative(root, resolve2(root, path));
+  return rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute2(rel);
 }
 function gitRoot(repo) {
   try {
@@ -1561,8 +1573,14 @@ function load(repo) {
   const found = [];
   let userPreferences;
   const fresh = present(join2(root, LAYERS[0]));
-  const legacy = !fresh && OLD_LAYERS.some((name) => present(join2(root, name)));
-  for (const name of [preferences, ...legacy ? LEGACY_LAYERS : LAYERS]) {
+  const stale = OLD_LAYERS.filter((name) => present(join2(root, name)));
+  const moveNeeded = !fresh && stale.length > 0;
+  if (moveNeeded) {
+    found.push(
+      `${stale.join(" and ")}: no longer read; settings now live in .solo/config.toml (move them with \`solo config --migrate\`)`
+    );
+  }
+  for (const name of [preferences, ...LAYERS]) {
     const personal = name === preferences;
     const path = personal ? name : join2(root, name);
     if (!present(path)) continue;
@@ -1575,11 +1593,12 @@ function load(repo) {
     }
     if (personal) userPreferences = name;
     else files.push(name);
-    const issues = problems(data, name, personal);
+    const issues = problems(data, name, personal, root);
     found.push(...issues.map(([, message]) => message));
     const bad = new Set(issues.map(([key]) => key));
     for (const [key, value] of Object.entries(data)) {
       if (bad.has(key)) continue;
+      if (key === "plans_dir" && !value.trim()) continue;
       const prior = merged[key];
       if (key === "packs") {
         const added = value.map((entry, i) => ({ entry, i })).filter(({ i }) => !bad.has(`packs#${i}`)).map(({ entry, i }) => ({ ...entry, declared_in: `${name} packs[${i}]` }));
@@ -1600,13 +1619,13 @@ function load(repo) {
     problems: found
   };
   if (userPreferences) result.user_preferences = userPreferences;
-  const stale = fresh ? OLD_LAYERS.filter((name) => present(join2(root, name))) : [];
-  if (legacy) result.legacy_settings = true;
+  if (moveNeeded) result.move_needed = true;
   if (stale.length) result.stale_files = stale;
   if (setupNeeded) {
     result.hint = "No Solo settings found. Offer setup through solo-setup before acting.";
-  } else if (legacy) {
-    result.hint = pinsOldAgentskills(root) ? "Solo settings are still in solo-workflow.toml, read until Solo 0.50.0. Keep them there for now: this repo pins sidecut-agentskills below 2.28.0, whose house-style check needs solo-workflow.toml (SOLO_REQUIRED). Move them with `solo config --migrate` after that pin moves." : "Solo settings are still in solo-workflow.toml, read until Solo 0.50.0. Say once that a move is due: solo-setup moves them to .solo/config.toml with `solo config --migrate`.";
+  } else if (moveNeeded) {
+    const files2 = stale.join(" and ");
+    result.hint = pinsOldAgentskills(root) ? `Found ${files2}, which Solo no longer reads: settings now live in .solo/config.toml, so none of its values apply. This repo pins sidecut-agentskills below 2.28.0, whose house-style check needs solo-workflow.toml (SOLO_REQUIRED). Say so plainly: move that pin to 2.28.0 or later, then the settings with \`solo config --migrate\` through solo-setup.` : `Found ${files2}, which Solo no longer reads: settings now live in .solo/config.toml, so none of its values apply. Say so plainly and offer solo-setup, which moves them with \`solo config --migrate\`.`;
   } else if (stale.length) {
     result.hint = `${stale.join(" and ")} sit beside .solo/ and are no longer read; remove them once their values are in .solo/.`;
   }
@@ -2944,7 +2963,7 @@ function cleanupWorktree(store, destination, preservedRef) {
 
 // src/helper/lib/docs.ts
 import { existsSync as existsSync8, readdirSync as readdirSync5, readFileSync as readFileSync6, statSync as statSync2 } from "node:fs";
-import { dirname as dirname3, join as join8, normalize as normalize2, relative } from "node:path";
+import { dirname as dirname3, join as join8, normalize as normalize2, relative as relative2 } from "node:path";
 
 // src/helper/lib/names.ts
 import { existsSync as existsSync7, readdirSync as readdirSync4, readFileSync as readFileSync5, statSync } from "node:fs";
@@ -3152,7 +3171,7 @@ function retiredNames(repo) {
   const root = repoRoot(repo);
   const current = manifest();
   const files = candidates(root);
-  const legacy = Boolean(load(root).legacy_settings);
+  const legacy = Boolean(load(root).move_needed);
   const findings = [];
   for (const file of files) {
     const path = join7(root, file);
@@ -3175,7 +3194,7 @@ function retiredNames(repo) {
       skills: current.skills
     },
     scanned: files.length,
-    ...legacy ? { legacy_settings: true } : {},
+    ...legacy ? { move_needed: true } : {},
     findings,
     note: findings.length ? "These name a retired Solo plugin, repository, helper path or skill. Replace each with the current name." : void 0
   };
@@ -3371,7 +3390,7 @@ function docsCheck(repo, options = {}) {
         const token = span.replace(/^\.\//, "").replace(/(?::\d+(?:-\d+)?|#.*)$/, "").replace(/[.,;:]$/, "");
         if (!token || /[<>$|=()@~\\]|:\/\/|^\//.test(token)) continue;
         if (token.split("/").some((part) => /^[A-Z][A-Z0-9_]+$/.test(part))) continue;
-        const fromDoc = relative(".", join8(here, token));
+        const fromDoc = relative2(".", join8(here, token));
         const first = token.split("/")[0];
         const relativeToDoc = token.startsWith("../") || here !== "." && exists(fromDoc);
         const wasHere = !top.has(first) && deleted.has(token.replace(/\/$/, "")) && !/\b(?:deleted|removed|retired|renamed|moved|gone|dropped|formerly|used to)\b/i.test(raw);
@@ -3405,7 +3424,7 @@ function docsCheck(repo, options = {}) {
         } catch {
           linked = rawPath;
         }
-        const resolved = linked ? relative(".", linked.startsWith("/") ? `.${linked}` : join8(here, linked)) : file;
+        const resolved = linked ? relative2(".", linked.startsWith("/") ? `.${linked}` : join8(here, linked)) : file;
         if (resolved.startsWith("..")) continue;
         if (linked && !exists(resolved) && !existsSync8(join8(root, resolved))) {
           problems2.push({
@@ -3888,7 +3907,7 @@ import {
   writeFileSync as writeFileSync2
 } from "node:fs";
 import { homedir as homedir2, tmpdir } from "node:os";
-import { basename as basename2, dirname as dirname4, join as join10, resolve as resolve5, sep } from "node:path";
+import { basename as basename2, dirname as dirname4, join as join10, resolve as resolve5, sep as sep2 } from "node:path";
 var DEFAULT_PACKS = "docs/context-packs";
 var FULL_SHA2 = /^[0-9a-f]{40}$/;
 var MAX_RULE_BYTES = 2e5;
@@ -3934,7 +3953,7 @@ function inside(path, base) {
   try {
     const real = realpathSync5(path);
     const top = realpathSync5(base);
-    return real === top || real.startsWith(top + sep);
+    return real === top || real.startsWith(top + sep2);
   } catch {
     return false;
   }
@@ -4200,7 +4219,7 @@ function listed(root, commit, paths) {
 }
 function atBase(root, base) {
   const into = mkdtempSync(join10(tmpdir(), "solo-packs-base-"));
-  const settings = present2(root, base, [".solo/config.toml", "solo-workflow.toml"]);
+  const settings = present2(root, base, [".solo/config.toml"]);
   extract(root, base, settings, into);
   const config = load(into).config.packs ?? [];
   const folders = config.filter((e) => !isGitSource(e.source) && !e.source.startsWith("~/")).map((e) => e.source.replace(/\/+$/, ""));
@@ -4227,7 +4246,9 @@ function resolvePacks(repo, options = {}) {
 function resolveIn(root, real, options) {
   const loaded = load(root);
   const warnings = [];
-  const errors = loaded.problems.filter((p) => /packs/.test(p));
+  const errors = loaded.problems.filter(
+    (p) => /packs/.test(p) || loaded.move_needed && /no longer read/.test(p)
+  );
   const declared = loaded.config.packs ?? [];
   const teamDeclared = declared.some((e) => REPO_LAYERS.has(e.declared_in.split(" ")[0]));
   const packs = [];
@@ -5629,7 +5650,7 @@ async function main(argv) {
   const explicitTask = leading.task ?? later.task;
   const loaded = load(repo);
   const settings = loaded.config;
-  if (loaded.problems.length && ["checks", "merge", "automerge", "gate", "authorization", "review"].includes(command)) {
+  if (loaded.problems.length && ["checks", "merge", "automerge", "gate", "authorization", "review", "brief"].includes(command)) {
     throw new WorkflowError(`fix Sidecut Solo settings first: ${loaded.problems.join("; ")}`);
   }
   const required = [

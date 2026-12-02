@@ -96,8 +96,11 @@ describe('.solo/config.toml', () => {
       write(repo, { 'solo-workflow.toml': source });
       execFileSync('git', ['-C', repo, 'add', 'solo-workflow.toml']);
       execFileSync('git', ['-C', repo, 'commit', '-qm', 'settings']);
-      const before = load(repo);
-      expect(before.legacy_settings).toBe(true);
+      expect(load(repo).move_needed).toBe(true);
+      // The settings the old file held, read as .solo/config.toml would read them.
+      const { repo: moved } = makeRepo();
+      write(moved, { '.solo/config.toml': source });
+      const before = load(moved);
       const shown = config(repo, '--migrate');
       expect(shown.written).toBe(false);
       expect(existsSync(join(repo, 'solo-workflow.toml'))).toBe(true);
@@ -107,11 +110,11 @@ describe('.solo/config.toml', () => {
       expect(parse(text)).toEqual(parse(source));
       const have = new Set(commented(text));
       for (const line of commented(renameInComment(source))) expect(have).toContain(line);
-      // Dual read: the same effective settings from either layout.
+      // The moved file reads as the old one's values would have.
       const after = load(repo);
       expect(after.config).toEqual(before.config);
       expect(after.defaults).toEqual(before.defaults);
-      expect(after.legacy_settings).toBeUndefined();
+      expect(after.move_needed).toBeUndefined();
       // git mv, so history follows.
       const status = execFileSync('git', ['-C', repo, 'status', '--porcelain'], {
         encoding: 'utf8',
@@ -131,7 +134,6 @@ describe('.solo/config.toml', () => {
       'AGENTS.md':
         'Intro names solo-workflow.toml.\n\n<!-- solo-workflow:start -->\n## Sidecut Solo\n\nFollow `solo-workflow.toml`. Use the relevant Solo skill, or `solo` to route the request.\n<!-- solo-workflow:end -->\n',
     });
-    const before = load(repo);
     config(repo, '--migrate', '--write');
     expect(existsSync(join(repo, 'solo-workflow.local.toml'))).toBe(false);
     expect(readFileSync(join(repo, '.solo/config.local.toml'), 'utf8')).toBe(
@@ -143,7 +145,7 @@ describe('.solo/config.toml', () => {
     const agents = readFileSync(join(repo, 'AGENTS.md'), 'utf8');
     expect(agents).toContain('Intro names solo-workflow.toml.');
     expect(agents).toContain('Follow `.solo/config.toml`.');
-    expect(load(repo).config).toEqual(before.config);
+    expect(load(repo).config).toEqual({ merge: 'ask', review: 'light' });
   });
 
   test("a key this Solo doesn't read is kept as written and reported", () => {
@@ -255,14 +257,10 @@ describe('.solo/config.toml', () => {
       '.solo/config.local.toml': '# my overrides\nreview = "deep"\n',
     });
     const result = load(repo);
-    expect(result.legacy_settings).toBe(true);
-    expect(result.config).toMatchObject({
-      merge: 'never',
-      required_checks: ['ci'],
-      review: 'deep',
-    });
-    expect(result.files).toEqual(['solo-workflow.toml', '.solo/config.local.toml']);
-    expect(result.stale_files).toBeUndefined();
+    expect(result.move_needed).toBe(true);
+    expect(result.config).toEqual({ review: 'deep' });
+    expect(result.files).toEqual(['.solo/config.local.toml']);
+    expect(result.stale_files).toEqual(['solo-workflow.toml']);
   });
 
   test('both layouts present: .solo/ wins and the old files are reported stale', () => {
@@ -275,7 +273,7 @@ describe('.solo/config.toml', () => {
     expect(result.config.merge).toBe('never');
     expect(result.files).toEqual(['.solo/config.toml']);
     expect(result.stale_files).toEqual(['solo-workflow.toml']);
-    expect(result.legacy_settings).toBeUndefined();
+    expect(result.move_needed).toBeUndefined();
     expect(result.hint).toContain('no longer read');
     expect(() => config(repo, '--migrate')).toThrow(/already exists/);
   });

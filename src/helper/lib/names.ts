@@ -114,7 +114,7 @@ const RETIRED_PLUGINS = ['sidecut-solo-workflow', 'solo-workflow'];
 const RETIRED_DISPLAY = ['Sidecut Solo Workflow', 'Solo Workflow'];
 // The helper's path before the plugin layout (0.49.0), and its source path before that.
 const RETIRED_HELPERS = ['server/data/helper/solo', 'scripts/solo.ts'];
-// The settings files before .solo/ (0.49.0), still read until 0.50.0.
+// The settings files before .solo/ (0.49.0), no longer read since 0.50.0.
 const RETIRED_SETTINGS: [string, string][] = [
   ['solo-workflow.local.toml', '.solo/config.local.toml'],
   ['solo-workflow.toml', '.solo/config.toml'],
@@ -188,7 +188,7 @@ function scan(text: string, current: ReturnType<typeof manifest>, legacy = false
       add(match.index, old, now);
     }
   }
-  // While the settings are still in solo-workflow.toml, the old names are the right ones.
+  // Until the settings move out of solo-workflow.toml, the old names still name the real file.
   for (const [old, now] of legacy ? [] : RETIRED_SETTINGS) {
     for (const match of text.matchAll(
       new RegExp(`(?<![\\w./-])${old.replaceAll('.', '\\.')}`, 'g'),
@@ -247,7 +247,7 @@ export function retiredNames(repo: string) {
   const root = repoRoot(repo);
   const current = manifest();
   const files = candidates(root);
-  const legacy = Boolean(load(root).legacy_settings);
+  const legacy = Boolean(load(root).move_needed);
   const findings: Finding[] = [];
   for (const file of files) {
     const path = join(root, file);
@@ -270,7 +270,7 @@ export function retiredNames(repo: string) {
       skills: current.skills,
     },
     scanned: files.length,
-    ...(legacy ? { legacy_settings: true } : {}),
+    ...(legacy ? { move_needed: true } : {}),
     findings,
     note: findings.length
       ? 'These name a retired Solo plugin, repository, helper path or skill. Replace each with the current name.'

@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.50.0] - 2026-12-02
+
+### Added
+
+- **`plans_dir`**, the folder `solo-plan` saves plans in. The order is: the folder the user's request names, then `plans_dir`, then the repo's plans folder, then `docs/plans/`. A relative path is read from the checkout. A folder outside the repo, such as one folder for plans that span several repos, goes in `.solo/config.local.toml` or `~/.config/solo/preferences.toml`; the team's `.solo/config.toml` refuses it. The team's file also refuses `..` past the repo root and Windows drive or UNC paths. An empty `plans_dir = ""` counts as unset. `solo config` reads it, the settings template lists it, and `references/settings.md` explains it.
+
+### Changed
+
+- The shipped-tree check in hands-off runs and `solo-ship` reports every file outside the house style's Plugin layout. A file outside it passes only when the CHANGELOG names that exact path as kept. Any other one blocks delivery until it is removed or named, so no transition file ships by default.
+
+### Removed
+
+- **Solo no longer reads `solo-workflow.toml` or `solo-workflow.local.toml`**, as 0.49.0 announced. Every Sidecut repo is on `.solo/`. In a repo that still has the old file and no `.solo/config.toml`, `solo config` says it found the old file and that settings now live in `.solo/config.toml`: it reports `move_needed`, lists the file in `stale_files` and under `problems`, and its hint offers `solo-setup`, which moves it with `solo config --migrate`. Until then the commands that enforce settings refuse, `solo brief` included, so a `merge = "never"` in the old file is never silently dropped. `solo packs` counts the unmoved file as an error and exits 1 rather than reporting no packs. `legacy_settings` is gone. The merge and turn guards still treat an unmoved `solo-workflow.toml` as a Solo repo, and `solo retired-names` still leaves the old names alone until the move.
+
+## [0.49.1] - 2026-12-02
+
+### Removed
+
+- The plugin no longer ships a `server/` folder. The one-line pointers 0.49.0 left at the old `server/data/<name>.md` guide paths and the forwarding `server/data/helper/solo` are gone a release early: every skill, hook and the server already use `references/`, `assets/` and `scripts/`, so the plugin holds only `skills/`, `references/`, `assets/`, `scripts/`, `hooks/`, its manifests, README, LICENSE and CHANGELOG. `solo retired-names` still reports `server/data/helper/solo`, with `scripts/solo` to use now.
+
 ## [0.49.0] - 2026-12-02
 
 ### Added
@@ -29,7 +49,7 @@
 - In a repo on the Agentskills house style, hands-off runs and `solo-ship`'s delivery check list the tree each plugin ships (`git ls-files plugins/<id>`) and report anything outside the house style's Plugin layout before reporting done; only the checker's blocking findings block delivery, and files kept for one release are expected.
 - Context-pack rules carry frontmatter, and `solo-context` writes it on new rules; its refresh adds it to existing rules from their `# Title` and `## When it applies` text or the README's Applies when column, previewed first. Rules without it are still read from those headings, so today's `docs/context-packs/` keeps working; a rule with frontmatter but no `title` or `applies_when` is skipped with one warning naming it.
 - Pins Agentskills 2.27.0.
-- The old paths keep working for this release: each moved guide's `server/data/<name>.md` is a one-line pointer to its new home, and `server/data/helper/solo` forwards to `scripts/solo`. 0.50.0 removes them.
+- The old paths keep working for this release: each moved guide's `server/data/<name>.md` is a one-line pointer to its new home, and `server/data/helper/solo` forwards to `scripts/solo`. 0.49.1 removes them.
 
 ## [0.48.1] - 2026-12-01
 
