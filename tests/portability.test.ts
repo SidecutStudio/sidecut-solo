@@ -40,7 +40,6 @@ const SKIPPED = [
   `${plugin}/server/index.mjs`,
   `${plugin}/server/data/helper/solo.mjs`,
   `${plugin}/server/THIRD_PARTY_LICENSES.txt`,
-  `${plugin}/codex/agents/`,
   'tests/portability.test.ts',
 ];
 const BINARY = /\.(png|woff2|ico)$/;
@@ -190,7 +189,6 @@ test("the helper's commands name nothing private in a stranger's repo", () => {
     'retired-names': 'findings',
     'docs-check': 'problems',
     inventory: 'branches',
-    'codex-agents': 'profiles',
   };
   for (const [command, key] of Object.entries(expected)) {
     const output = run(['sh', helper, command, '--repo', repo]);

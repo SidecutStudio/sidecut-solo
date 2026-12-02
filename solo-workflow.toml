@@ -6,18 +6,6 @@ merge_method = "squash"
 required_checks = ["gate", "check"]
 worktrees = "when-overlapping"
 voice_guide = "VOICE.md"
-# Generated from plugins/sidecut-solo/agents/*.md. Never edit by hand; change the .md source,
-# run node scripts/codex-agents.ts and commit the regenerated files with it.
-protected_paths = [
-  "plugins/sidecut-solo/codex/agents/solo-investigator.toml",
-  ".codex/agents/solo-investigator.toml",
-  "plugins/sidecut-solo/codex/agents/solo-refuter.toml",
-  ".codex/agents/solo-refuter.toml",
-  "plugins/sidecut-solo/codex/agents/solo-reviewer.toml",
-  ".codex/agents/solo-reviewer.toml",
-  "plugins/sidecut-solo/codex/agents/solo-verifier.toml",
-  ".codex/agents/solo-verifier.toml",
-]
 
 [checks]
 check = "npm run check"

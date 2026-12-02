@@ -26,8 +26,8 @@ Review what people actually see and explain the most useful improvements. Report
 7. Collect broad candidate findings before selecting them. Do not invent a quota when the surface is small.
 8. Try to disprove every claim cheaply. Test hidden controls, inspect destination code, measure contrast and target sizes and compare neighboring screens.
 9. Reload suspicious capture artifacts. Drop disproven claims, narrow partial claims and label consequential findings that cannot be checked.
-10. Get a cold second look before the challenge. A read-only verifier walks the same surfaces, widths and themes with only the URL and the step 2 list, never your findings, and reports what it sees. Its findings stand until disproved.
-11. Challenge surprising findings and findings feeding a merge or build. Use a refuter for code claims and a read-only verifier for rendered claims.
+10. Get a cold second look before the challenge. A read-only verifier (a general subagent started with solo-qa's verifier prompt) walks the same surfaces, widths and themes with only the URL and the step 2 list, never your findings, and reports what it sees. Its findings stand until disproved.
+11. Challenge surprising findings and findings feeding a merge or build. Use a refuter (solo-review's refuter prompt) for code claims and a read-only verifier for rendered claims.
 12. Pass exact head and file lines for code claims, or URL, width, theme and observation for rendered claims. Permit no new effects during challenge.
 13. Classify confirmed findings as Critical, Moderate or Minor.
 14. Write the report as Write the report below describes. Start with first impression and plain-language fixes, then provide implementation evidence separately. Use `server/data/visual-reports.md` from the loaded plugin root for the HTML report while preserving this skill's findings and handoff requirements.

@@ -24,7 +24,7 @@ Explain the demonstrated cause or narrow the uncertainty without changing the us
 7. After two failed explanations sharing an assumption, write that assumption down and test it before another attempt.
 8. When ordinary reproduction and boundary checks can't establish the cause, follow Investigate difficult failures below for temporary instrumentation, isolated reproduction, version tracing and repeated failures.
 9. Recheck the conclusion against all observations. Keep confirmed facts, inference and unknowns distinct.
-10. Use the investigator agent (`solo_investigator` in Codex, `investigator` via `invoke_subagent` in Gemini/Antigravity) for broad logs or CI history unless the user forbids delegation. Give it a bounded question and read-only scope.
+10. For broad logs or CI history, start a general subagent with [investigator-agent.md](references/investigator-agent.md) as its prompt unless the user forbids delegation. Give it a bounded question and read-only scope.
 11. When presenting a diagnosis with five or more findings, a timeline or measured data, use `server/data/visual-reports.md` from the loaded plugin root to choose between chat and an HTML report.
 
 ## Investigate difficult failures

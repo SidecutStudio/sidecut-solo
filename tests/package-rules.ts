@@ -1,7 +1,6 @@
 // What makes plugins/sidecut-solo a valid package. Used by the package tests and scripts/package.ts.
 import { lstat, readdir, readFile } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
-import { parse as parseToml } from 'smol-toml';
 import { parse as parseYaml } from 'yaml';
 
 export const PLUGIN = join(import.meta.dirname, '..', 'plugins', 'sidecut-solo');
@@ -165,25 +164,6 @@ export async function packageErrors(root: string): Promise<string[]> {
       else if (!files.includes(resolved) && !files.some((f) => f.startsWith(`${resolved}/`))) {
         errors.push(`${file}: broken link ${target}`);
       }
-    }
-  }
-  for (const agent of files.filter((f) => /^agents\/[^/]+\.md$/.test(f))) {
-    const meta = frontmatter(await readFile(join(root, agent), 'utf8'));
-    if (!meta?.name || !meta.description) errors.push(`${agent}: needs name and description`);
-    if (!Array.isArray(meta?.tools) || meta.tools.length === 0)
-      errors.push(`${agent}: needs an explicit tools list`);
-  }
-  for (const profile of files.filter((f) => /^codex\/agents\/[^/]+\.toml$/.test(f))) {
-    try {
-      const data = parseToml(await readFile(join(root, profile), 'utf8')) as Record<
-        string,
-        unknown
-      >;
-      for (const key of ['name', 'description', 'developer_instructions']) {
-        if (typeof data[key] !== 'string') errors.push(`${profile}: missing ${key}`);
-      }
-    } catch {
-      errors.push(`${profile}: invalid TOML`);
     }
   }
   return errors;

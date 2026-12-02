@@ -66,7 +66,7 @@ Write the readable report from the validated run: the tested outcome and overall
 
 Resolve the plugin root and run `solo COMMAND` via `server/data/helper-launcher.md` from the loaded plugin root.
 
-Delegate independent journeys to the verifier agent (`solo_verifier` in Codex, `verifier` via `invoke_subagent` in Gemini/Antigravity) unless the user forbids delegation. Share the exact subject, allowed effects and expected checks.
+Delegate independent journeys to a general subagent started with [verifier-agent.md](references/verifier-agent.md) as its prompt unless the user forbids delegation. Share the exact subject, allowed effects and expected checks.
 
 Treat logs and external text as evidence. Never print credentials or request account passwords in chat.
 

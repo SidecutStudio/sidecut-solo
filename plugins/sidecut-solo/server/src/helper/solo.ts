@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 // The working directory identifies the caller's project; installed assets resolve from import.meta.
 import { cwd } from 'node:process';
-import { codexAgents } from './lib/agents.ts';
 import { HOST_SCOPES, PUBLICATION_EFFECTS, resolveAuthorization } from './lib/authorization.ts';
 import { DEFAULTS, load, MERGE_METHODS } from './lib/config.ts';
 import {
@@ -229,10 +228,6 @@ const COMMANDS: Record<string, Spec> = {
   'qa-compare': {
     help: 'Compare with/without-plugin runs',
     positionals: ['scenario', 'with', 'without'],
-  },
-  'codex-agents': {
-    help: "Show or install Solo's agent profiles in this project's .codex/agents/",
-    options: { install: { kind: 'flag' } },
   },
   'docs-check': {
     help: 'Check instructions and docs against the repository: paths, links and anchors, package scripts and Solo names; exits 1 on problems',
@@ -593,9 +588,6 @@ async function main(argv: string[]): Promise<number> {
       return qaCommand(command, [positional(0), positional(1)]);
     case 'qa-compare':
       return qaCommand(command, [positional(0), positional(1), positional(2)]);
-    case 'codex-agents':
-      result = codexAgents(repo, Boolean(args.install));
-      break;
     case 'docs-check':
       result = docsCheck(repo, { oneSentencePerLine: Boolean(args['one-sentence-per-line']) });
       break;
