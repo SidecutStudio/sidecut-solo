@@ -9,7 +9,7 @@ Fill each slot with facts from the product's own repo. The examples below are fo
 1. **Say what it is before what it does.** Open with a plain category noun the reader already knows ("the release check", "a CLI and library"), not a vague claim.
 2. **Make the reader the subject.** Use verbs they already do rather than stacking what the software does internally.
 3. **One fact per sentence.** Stop instead of joining three or four clauses with commas and colons.
-4. **Name the bad default, then the change.** Use the reader's frustration in their own words ("You tag the release, then CI goes red.").
+4. **Name the bad default, then the change.** Use the reader's frustration in their own words ("You tag the release, then the build breaks.").
 5. **Machinery goes last.** Save implementation words (`worktree`, `MCP`, `manifest`, `CI`, `trace`, `harness`, `orchestration`, `pipeline`, `workflow`, `lifecycle`) and vanity counts (tests, PRs, skills, tools) for later on the page, after the reader knows what the tool does for them.
 6. **Take a stance.** Open with a point of view the reader can agree or disagree with ("A release should never surprise the person who cut it.").
 7. **Show the prompt the reader would type.** Real lowercase requests or before-and-after lines sell faster than describing mechanics.
@@ -76,7 +76,7 @@ Pick either shape:
 
 Numbered problems phrased the way a user complains:
 
-1. **"CI went red after I tagged"**
+1. **"The build broke after I tagged"**
    - **The problem:** two sentences naming the bad default.
    - **The fix:** what changes and which feature or skill handles it, plus a short `BEFORE` and `AFTER` line where it clarifies the difference.
 

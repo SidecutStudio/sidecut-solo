@@ -48,7 +48,6 @@ Use the interface a customer or operator actually touches. Check a specific prom
 - For a web app, start the built app on loopback with disposable data, and replace paid or external services at their boundary with sample responses. Keep checks that depend on a provider or the hosting environment apart from that offline browser suite, and run them against an isolated deployment.
 - Label mocked responses, fixture data and simulated dependencies, and name any live check still needed.
 
-
 ## Save repeatable verification
 
 Ordinary verification needs no files: state the expectation, run the check and report what happened. Use solo-dogfood for plugin evaluation or logging comparisons.
