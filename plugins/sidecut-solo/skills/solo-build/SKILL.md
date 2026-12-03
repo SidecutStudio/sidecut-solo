@@ -29,7 +29,7 @@ Make the requested change using the project's own patterns and checks.
 10. Use solo-review at the level `solo user-facing` suggests. Verify review claims before applying fixes.
 11. Review the changed head after fixes. If starting from a design, follow Build from a design below and report intentional differences.
 12. Commit only this task's changes using repository conventions. Use `solo push` to confirm the remote tip. Open a PR when the repository uses them.
-13. Use solo-ship whenever merging is requested or `merge = "when-green"` permits it. Carry forward the setup decision from the start of the task.
+13. Use `solo-ship` in the same run whenever the user's request asks to merge or ship, or `merge = "when-green"` permits it — do not stop after editing or testing when merging was already requested. Carry forward the setup decision from the start of the task.
 14. With `merge = "ask"`, ask once when the result is ready unless permission already exists. Keep merge and publication permission separate. In a hands-off task, `references/hands-off.md` from the loaded plugin root replaces these questions.
 
 ## Preserve existing work

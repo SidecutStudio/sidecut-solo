@@ -29,7 +29,7 @@ For a restructure, go straight to Restructure below.
 For "how should this be structured", change nothing until the user picks:
 
 1. Map today's layout: each top-level folder, what it holds, and the rules in `utils/`, route handlers and components, each with its file.
-2. Propose the target: folders by context or feature, each rule's new home, the lifecycle as one union, and the route and resource map from old to new.
+2. Propose the target: folders by context or feature, each rule's new home, the lifecycle as one union, and the route and resource map from old to new. Never keep or propose generic catch-all folders (`utils/`, `helpers/`, `common/`, `shared/`, `lib/`) in the target layout or as destinations for moved rules — move every rule into a named context or feature folder.
 3. Give a safe order of moves, each small enough to review, with the check that proves nothing broke and a redirect for every moved URL.
 4. Write a decision record only for the one choice that is hard to reverse, as `references/modeling.md` from the loaded plugin root says.
 
