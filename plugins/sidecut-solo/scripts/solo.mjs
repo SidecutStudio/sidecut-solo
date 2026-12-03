@@ -1132,12 +1132,18 @@ function worktrees(root) {
       entry.files = null;
       entry.missing = true;
     } else {
-      const raw = git(
-        entry.path,
-        ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all"],
-        false
-      );
-      entry.files = countStatus(raw);
+      try {
+        const raw = git(
+          entry.path,
+          ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all"],
+          false
+        );
+        entry.files = countStatus(raw);
+      } catch (error) {
+        if (entry.current) throw error;
+        entry.files = null;
+        entry.broken = true;
+      }
     }
     rows.push(entry);
   }
@@ -4027,11 +4033,12 @@ function run2(args, options = {}) {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
     timeout: options.timeout ?? 12e4,
-    // No prompt for credentials, no hooks or filters from a pack's repo, no system or user config.
+    // No prompt for credentials or SSH host keys, no hooks or filters from a pack's repo, no system or user config.
     env: {
       ...process.env,
       ...options.env,
       GIT_TERMINAL_PROMPT: "0",
+      GIT_SSH_COMMAND: options.env?.GIT_SSH_COMMAND ?? process.env.GIT_SSH_COMMAND ?? "ssh -o BatchMode=yes",
       GIT_CONFIG_NOSYSTEM: "1",
       GIT_CONFIG_GLOBAL: "/dev/null"
     }

@@ -545,6 +545,20 @@ describe('cli', () => {
     expect(cli(['nope']).code).toBe(2);
     expect(cli(['--help']).code).toBe(0);
   });
+
+  test('a broken sibling worktree does not abort inventory', () => {
+    const { repo } = makeRepo();
+    const sibling = join(scratch(), 'broken-wt');
+    git(repo, ['worktree', 'add', '-b', 'broken-branch', sibling]);
+    writeFileSync(join(sibling, '.git'), 'gitdir: /nonexistent/worktree/link\n');
+    const result = cli(['--repo', repo, 'inventory']);
+    expect(result.code).toBe(0);
+    const data = JSON.parse(result.stdout);
+    const broken = data.worktrees.find((w: { branch?: string }) => w.branch === 'broken-branch');
+    expect(broken).toBeDefined();
+    expect(broken.broken).toBe(true);
+    expect(broken.files).toBeNull();
+  });
 });
 
 /** A merged pull request as GitHub's REST API lists it. */

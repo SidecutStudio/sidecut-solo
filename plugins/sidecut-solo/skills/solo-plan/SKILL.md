@@ -24,7 +24,7 @@ Make the next action clear without making the user manage a process. Keep plans 
 7. Ask about unresolved decisions that change the plan now. Attach later decisions to the steps they block, with a recommendation. Follow `references/user-input.md` from the loaded plugin root.
 8. Check requirement coverage, consistent interfaces and specific failure cases. Remove details an implementer can safely determine without the user.
 9. For resumed work, follow Resume a plan below. Preserve completed work and constraints instead of replacing a still-useful plan.
-10. Show the plan and first action. Continue into `solo-build` when implementation is already authorized, unless the user requested approval first or the host is still in Plan mode. If approval is required, use the user-input guidance and any native plan approval flow.
+10. Show the plan and first action. When the user's request asks to add or build a feature (not "plan only"), continue straight into `solo-build` in the same run unless the user asked to approve the plan first, an unresolved decision blocks the first slice, or the host is in Plan mode. If approval is required, use the user-input guidance and any native plan approval flow.
 
 ## Choose the plan size
 

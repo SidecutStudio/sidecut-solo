@@ -202,6 +202,7 @@ export type Worktree = {
   current?: boolean;
   files?: { changed: number; untracked: number } | null;
   missing?: boolean;
+  broken?: boolean;
   [flag: string]: unknown;
 };
 
@@ -224,12 +225,18 @@ export function worktrees(root: string): Worktree[] {
       entry.files = null;
       entry.missing = true;
     } else {
-      const raw = git(
-        entry.path,
-        ['--no-optional-locks', 'status', '--porcelain=v1', '-z', '--untracked-files=all'],
-        false,
-      );
-      entry.files = countStatus(raw);
+      try {
+        const raw = git(
+          entry.path,
+          ['--no-optional-locks', 'status', '--porcelain=v1', '-z', '--untracked-files=all'],
+          false,
+        );
+        entry.files = countStatus(raw);
+      } catch (error) {
+        if (entry.current) throw error;
+        entry.files = null;
+        entry.broken = true;
+      }
     }
     rows.push(entry);
   }

@@ -206,11 +206,13 @@ function run(
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
     timeout: options.timeout ?? 120_000,
-    // No prompt for credentials, no hooks or filters from a pack's repo, no system or user config.
+    // No prompt for credentials or SSH host keys, no hooks or filters from a pack's repo, no system or user config.
     env: {
       ...process.env,
       ...options.env,
       GIT_TERMINAL_PROMPT: '0',
+      GIT_SSH_COMMAND:
+        options.env?.GIT_SSH_COMMAND ?? process.env.GIT_SSH_COMMAND ?? 'ssh -o BatchMode=yes',
       GIT_CONFIG_NOSYSTEM: '1',
       GIT_CONFIG_GLOBAL: '/dev/null',
     },

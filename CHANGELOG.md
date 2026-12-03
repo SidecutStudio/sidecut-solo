@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.50.1] - 2026-12-03
+
+### Fixed
+
+- `solo packs` sets `GIT_SSH_COMMAND` to `ssh -o BatchMode=yes` by default so remote SSH pack fetches fail fast instead of hanging on interactive host-key prompts in non-interactive shells.
+- `worktrees()` marks a non-current sibling worktree with a broken `.git` link as `broken: true, files: null` instead of aborting `solo worktree`, `solo start`, `solo status` and `solo delete-merged`.
+- `solo-model` explicitly forbids generic catch-all folders (`utils/`, `helpers/`, `common/`, `shared/`, `lib/`) in restructure proposals; `solo-plan` and `solo-build` continue straight into `solo-build` and `solo-ship` when building or merging is already requested.
+
 ## [0.50.0] - 2026-12-02
 
 ### Added
