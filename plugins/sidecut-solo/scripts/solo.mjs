@@ -1421,6 +1421,8 @@ var MERGE_POLICIES = ["ask", "when-green", "never"];
 var MERGE_METHODS = ["squash", "merge", "rebase"];
 var WORKTREE_POLICIES = ["always", "when-overlapping", "never"];
 var REVIEW_EFFORTS = ["low", "medium", "high"];
+var DETAIL_LEVELS = ["short", "full"];
+var COMMIT_STYLES = ["match", "conventional"];
 var INTEGRATIONS = ["issue_tracker", "task_board", "ci"];
 var PERSONAL_KEYS = /* @__PURE__ */ new Set([
   "worktrees",
@@ -1431,6 +1433,8 @@ var PERSONAL_KEYS = /* @__PURE__ */ new Set([
   "deep_review_rounds",
   "voice_guide",
   "plans_dir",
+  "detail",
+  "commit_style",
   "packs"
 ]);
 var KEYS = {
@@ -1448,6 +1452,8 @@ var KEYS = {
   deep_review_rounds: "number",
   voice_guide: "string",
   plans_dir: "string",
+  detail: "string",
+  commit_style: "string",
   integrations: "table",
   packs: "packs"
 };
@@ -1459,14 +1465,18 @@ var DEFAULTS = {
   review: "auto",
   review_model: "sonnet",
   review_effort: "medium",
-  deep_review_rounds: 3
+  deep_review_rounds: 3,
+  detail: "short",
+  commit_style: "match"
 };
 var CHOICES = {
   merge: MERGE_POLICIES,
   merge_method: MERGE_METHODS,
   worktrees: WORKTREE_POLICIES,
   review: REVIEW_POLICIES,
-  review_effort: REVIEW_EFFORTS
+  review_effort: REVIEW_EFFORTS,
+  detail: DETAIL_LEVELS,
+  commit_style: COMMIT_STYLES
 };
 function isGitSource(source) {
   return /^(https?|ssh|git|file):\/\//.test(source) || /^[\w.-]+@[\w.-]+:/.test(source) || /\.git\/?$/.test(source);
@@ -5636,6 +5646,7 @@ function brief(repo, settings) {
     `Push with \`solo push\`, then record the review of that head with \`solo review --reviewed-head <full sha> --reviewer same-agent|independent|user --level light|standard|deep --review-notes <text> --blocking-findings <n>\` (\`--scope fix-diff\` for a review of only the fix after a review that left no blocker or major findings). Any commit after it, a fix included, needs its own review first. After ${settings.deep_review_rounds ?? DEFAULTS.deep_review_rounds} deep rounds the helper refuses another: stop and report to the owner.`,
     `Run \`solo checks <pr> --reviewed-head <full sha>\`: every required check (${checks}) must pass on that exact head, and missing, queued, skipped, cancelled or failed are not passes.`,
     `Merge with \`solo merge <pr>\`, or hand it to automerge with \`solo automerge <pr>\` (merge policy: ${policy}; merge refuses a stacked PR until the one below it merges). After a merge or release, wait until the provider confirms it before reporting or going idle.`,
+    (settings.commit_style ?? DEFAULTS.commit_style) === "conventional" ? "Write every commit subject and pull request title as a Conventional Commit, `type(scope): summary`, with the version in parentheses on a release; a squash merge takes the title as the subject on main." : "Write commit subjects and pull request titles in the style of the repo's last 20 commit subjects.",
     "Never skip Git hooks (--no-verify). The brief above says whether proposing or making follow-ups is in scope; if it says nothing, report them and leave them undone.",
     `Repo: ${repo}`
   ].join(" ");

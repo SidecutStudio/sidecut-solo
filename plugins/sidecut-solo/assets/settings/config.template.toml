@@ -27,6 +27,8 @@
 
 # voice_guide = ""                 # a guide's path from the repo root (absolute only in personal settings); "" uses Solo's own
 # plans_dir = ""                   # where solo-plan saves plans (outside the repo only in a local or personal file); "" uses the repo's plans folder, else docs/plans/
+# detail = "short"                 # short | full: reports open with the outcome; short folds the details, full shows them open
+# commit_style = "match"           # match | conventional: follow the repo's recent commit subjects, or type(scope): summary
 
 # --- Checks to run (name = command) ---
 
