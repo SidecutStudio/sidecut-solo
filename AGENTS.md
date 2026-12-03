@@ -7,6 +7,7 @@ Sidecut Solo is an engineering workflow plugin for AI coding agents. Preserve it
 | You're working on | Read |
 | --- | --- |
 | What the plugin does, installing it | [README.md](README.md) |
+| Solo's vocabulary, lifecycles, and repo-owned rules | [domain.md](docs/domain.md) and [context packs](docs/context-packs/README.md) |
 | Solo's behavior, package boundaries or delivery guarantees | [specification.md](docs/specification.md) |
 | Versioning, releasing, the marketplace handoff | [RELEASING.md](RELEASING.md) |
 | Wording in skills, docs and product copy | [VOICE.md](VOICE.md) |

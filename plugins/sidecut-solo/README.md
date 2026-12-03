@@ -2,6 +2,10 @@
 
 Hand your coding agent a whole change and get back a reviewed pull request that follows your repo's rules.
 
+Say "fix signup and get it merged" and Solo walks your agent through the whole job. It finds the cause, makes the fix, and gets a second pair of eyes on the diff, then merges once every required check passes on that exact commit. It works in Claude Code, Codex, and Antigravity, stopping only when a decision or permission is yours.
+
+The hard part isn't writing the code. It's everything an agent tends to skip after that: calling a queued check a pass, merging an unreviewed commit, or losing uncommitted work during cleanup. Solo moves those gates out of the agent's judgment and into a small local helper that verifies them against Git and GitHub.
+
 ## Install
 
 You need Git, Node.js 24 or newer, and, to deliver through GitHub, the GitHub CLI (`gh`) signed in.
@@ -39,10 +43,6 @@ Open a project and ask in plain words:
 - "What's unfinished here, and is anything at risk of being lost?"
 
 ## What it does
-
-Say "fix signup and get it merged" and it finds the cause, makes the fix, gets it reviewed and merges it once the checks pass, stopping only when a decision is yours. It works across Claude Code, Codex and Gemini/Antigravity.
-
-The hard part isn't writing the code. It's everything an agent tends to skip after that: calling a queued check a pass, merging a commit nobody reviewed, losing uncommitted work while cleaning up, or saying "shipped" when only the merge happened. Solo moves those steps out of the agent's judgment and into a helper that checks them:
 
 - **Merges only what was reviewed.** The helper merges a pull request at the exact commit that was reviewed, and only once every required check passed on that commit. A missing, skipped, queued or cancelled check is never a pass.
 - **A second pair of eyes, sized to the risk.** A typo gets a careful pass from the agent itself. An ordinary fix goes to an independent reviewer agent that reads the exact diff cold, and the agent then checks the reviewer's claims against the code. Sign-in, payments, CI or hooks get a deep review, and a refuter agent challenges any surprising serious finding before you see it.
