@@ -143,7 +143,7 @@ A hands-off task ([hands-off.md](../plugins/sidecut-solo/references/hands-off.md
 | push, checks, authorization, gate, review, merge | Confirm remote tips, reviewed heads, required checks and delivery permission. `review` saves one commit's review, which `merge` reads; `merge` refuses commits after the reviewed head and a PR stacked on another open PR, and names the PRs stacked on the one it merged. |
 | automerge | Hand a PR with a clean saved review to a merge label or GitHub auto-merge, record the handoff and wait for it. |
 | wait-merge | Wait for a PR handed to automerge to merge, close or fail a required check, then say what comes next. While it runs, the turn guard lets the turn end. |
-| brief | Print the delivery paragraph a parent pastes into a sub-agent's brief. |
+| brief | Print the delivery paragraph a parent pastes into a sub-agent's prompt. |
 | worktree, cleanup, delete-merged | Create owned workspaces and remove only proven-preserved task resources. |
 | qa-check, qa-compare, report | Validate saved evidence and compare equivalent executions. |
 | packs | Resolve declared or `docs/context-packs/` packs and their rules; `--files` or `--diff` lists the rules a change touches. Exits 1 on a bad entry. |
