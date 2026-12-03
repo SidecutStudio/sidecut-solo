@@ -7,6 +7,7 @@ import {
   git,
   gitRun,
   inventory,
+  isPreservedIn,
   type Merged,
   mergedBranches,
   spawn,
@@ -982,7 +983,7 @@ export function cleanupWorktree(
       );
     }
     const target = git(store.repo, ['rev-parse', '--verify', `${durableRef}^{commit}`]);
-    if (gitRun(store.repo, ['merge-base', '--is-ancestor', before.head, target]).code) {
+    if (!isPreservedIn(store.repo, before.head, target)) {
       throw new WorkflowError(
         `Worktree HEAD ${before.head} is not contained in ${durableRef}; anchor its commits before cleanup`,
       );

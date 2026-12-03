@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.51.0] - 2026-12-03
+
+### Changed
+
+- `solo cleanup --preserved-ref <ref>` now accepts clean worktrees whose commits were squash-merged into `<ref>` (matching `solo delete-merged`'s patch-id and target-tree proof), while continuing to refuse unmerged, reverted, or dirty worktrees.
+
 ## [0.50.2] - 2026-12-03
 
 ### Changed

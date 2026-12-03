@@ -1253,6 +1253,22 @@ function mergedBranches(repo, into, only) {
   }
   return { into, target, branches: rows };
 }
+function isPreservedIn(root, tip, target) {
+  if (!gitRun(root, ["merge-base", "--is-ancestor", tip, target]).code) return true;
+  const base = gitRun(root, ["merge-base", tip, target]);
+  if (base.code) return false;
+  const baseSha = base.stdout.trim();
+  const targetTree = git(root, ["rev-parse", `${target}^{tree}`]);
+  const own = patchIds(root, git(root, ["diff", baseSha, tip], false));
+  if (!own.size) return false;
+  const landed = patchIds(
+    root,
+    git(root, ["log", "-p", "--format=commit %H", `${baseSha}..${target}`], false)
+  );
+  const merge2 = gitRun(root, ["merge-tree", "--write-tree", target, tip]);
+  const clean = merge2.code === 0 && merge2.stdout.split("\n", 1)[0] === targetTree;
+  return clean && [...own].every((id) => landed.has(id));
+}
 var STABLE = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
 function newer(remote, local) {
   const a = remote.split(".").map(Number);
@@ -2943,7 +2959,7 @@ function cleanupWorktree(store, destination, preservedRef) {
       );
     }
     const target = git(store.repo, ["rev-parse", "--verify", `${durableRef}^{commit}`]);
-    if (gitRun(store.repo, ["merge-base", "--is-ancestor", before.head, target]).code) {
+    if (!isPreservedIn(store.repo, before.head, target)) {
       throw new WorkflowError(
         `Worktree HEAD ${before.head} is not contained in ${durableRef}; anchor its commits before cleanup`
       );
