@@ -119,3 +119,19 @@ test('cleanup succeeds while a sibling worktree with a longer path remains', () 
   expect(cleanupWorktree(store, path, 'archive/sibling').status).toBe('removed');
   expect(existsSync(join(tmp, 'wt-2'))).toBe(true);
 });
+
+test('cleanup accepts a detached worktree whose commits were squash-merged into main', () => {
+  const { repo, tmp } = makeRepo();
+  const store = new Store(repo, 'squash');
+  store.start('Clean up after squash merge', []);
+  const path = join(tmp, 'wt-squash');
+  createWorktree(store, path, 'HEAD');
+  writeFileSync(join(path, 'feature.txt'), 'shipped\n');
+  git(path, ['add', 'feature.txt']);
+  git(path, ['commit', '-m', 'add feature']);
+  const wtHead = git(path, ['rev-parse', 'HEAD']);
+  git(repo, ['merge', '--squash', wtHead]);
+  git(repo, ['commit', '-m', 'add feature (#1)']);
+  expect(cleanupWorktree(store, path, 'main').status).toBe('removed');
+  expect(existsSync(path)).toBe(false);
+});

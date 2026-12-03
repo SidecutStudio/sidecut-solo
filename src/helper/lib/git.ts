@@ -404,6 +404,24 @@ export function mergedBranches(repo: string, into: string, only?: Branch[]): Mer
   return { into, target, branches: rows };
 }
 
+/** True when `tip` is an ancestor of `target` or cleanly squash-merged into `target`'s current tree. */
+export function isPreservedIn(root: string, tip: string, target: string): boolean {
+  if (!gitRun(root, ['merge-base', '--is-ancestor', tip, target]).code) return true;
+  const base = gitRun(root, ['merge-base', tip, target]);
+  if (base.code) return false;
+  const baseSha = base.stdout.trim();
+  const targetTree = git(root, ['rev-parse', `${target}^{tree}`]);
+  const own = patchIds(root, git(root, ['diff', baseSha, tip], false));
+  if (!own.size) return false;
+  const landed = patchIds(
+    root,
+    git(root, ['log', '-p', '--format=commit %H', `${baseSha}..${target}`], false),
+  );
+  const merge = gitRun(root, ['merge-tree', '--write-tree', target, tip]);
+  const clean = merge.code === 0 && merge.stdout.split('\n', 1)[0] === targetTree;
+  return clean && [...own].every((id) => landed.has(id));
+}
+
 const STABLE = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
 
 function newer(remote: string, local: string): boolean {
