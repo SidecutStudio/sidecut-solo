@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.50.2] - 2026-12-03
+
+### Changed
+
+- Refreshed `README.md` (and `plugins/sidecut-solo/README.md`) to lead with a clear, human two-paragraph overview before installation, added `docs/domain.md` glossary and lifecycles, and added the repo-owned `docs/context-packs/solo-helper/` context pack.
+
 ## [0.50.1] - 2026-12-03
 
 ### Fixed
