@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.52.0] - 2026-12-03
+
+### Added
+
+- **`detail`**, how much of a report shows at first: `short` (default) or `full`. Every report opens with the outcome in one plain sentence, then what needs the user, then the details (tool names, paths, commands, PR numbers, review notes, checks). `short` folds the details; `full` shows them open. Gaps, failed checks and unconfirmed facts always stay visible. `references/settings.md` gives the order, and the hands-off report follows it.
+- **`commit_style`**, how commit subjects and PR titles read: `match` (default) follows the repo's last 20 subjects, `conventional` writes `type(scope): summary` with the version in parentheses on a release PR. `solo-build` commits and titles PRs in that style, `solo-ship` checks the PR title before a squash merge, and `solo brief` tells workers which style to use.
+- Both are read by `solo config`, listed in the settings template and allowed in personal preferences.
+
 ## [0.51.0] - 2026-12-03
 
 ### Changed

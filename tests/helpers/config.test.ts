@@ -29,6 +29,8 @@ describe('settings', () => {
       review_model: 'sonnet',
       review_effort: 'medium',
       deep_review_rounds: 3,
+      detail: 'short',
+      commit_style: 'match',
     });
     expect(result.setup_needed).toBe(true);
     expect(result.user_preferences).toBeUndefined();
@@ -105,6 +107,8 @@ describe('settings', () => {
       review_model: 'sonnet',
       review_effort: 'medium',
       deep_review_rounds: 3,
+      detail: 'short',
+      commit_style: 'match',
     });
   });
 
@@ -216,6 +220,19 @@ describe('settings', () => {
     expect(load(repo).problems).toEqual([]);
     write(repo, { '.solo/config.toml': 'plans_dir = 3\n' });
     expect(load(repo).problems.join(' ')).toContain("'plans_dir' must be a string");
+  });
+
+  test('detail and commit_style take their choices and default to short and match', () => {
+    const { repo } = makeRepo();
+    const unset = load(repo);
+    expect(unset.defaults.detail).toBe('short');
+    expect(unset.defaults.commit_style).toBe('match');
+    write(repo, { '.solo/config.toml': 'detail = "full"\ncommit_style = "conventional"\n' });
+    expect(load(repo).config).toMatchObject({ detail: 'full', commit_style: 'conventional' });
+    write(repo, { '.solo/config.toml': 'detail = "long"\ncommit_style = "angular"\n' });
+    const bad = load(repo).problems.join(' ');
+    expect(bad).toContain("'detail' must be one of short, full");
+    expect(bad).toContain("'commit_style' must be one of match, conventional");
   });
 
   test('an empty plans_dir is unset and never hides a lower layer', () => {

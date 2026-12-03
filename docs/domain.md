@@ -6,7 +6,7 @@ The terms Sidecut Solo uses across its skills, helper CLI, MCP server, and hooks
 
 | Term | Meaning | Lives in |
 | --- | --- | --- |
-| **Settings** | Layered repository and personal rules (`base_branch`, `merge`, `required_checks`, `worktrees`, `review`, `plans_dir`, `[[packs]]`) loaded from `.solo/config.toml`, `.solo/config.local.toml`, and `~/.config/solo/preferences.toml`. | `src/helper/lib/config.ts`, `src/helper/lib/settings-file.ts` |
+| **Settings** | Layered repository and personal rules (`base_branch`, `merge`, `required_checks`, `worktrees`, `review`, `plans_dir`, `detail`, `commit_style`, `[[packs]]`) loaded from `.solo/config.toml`, `.solo/config.local.toml`, and `~/.config/solo/preferences.toml`. | `src/helper/lib/config.ts`, `src/helper/lib/settings-file.ts` |
 | **Task** | A named unit of work recorded under `.git/solo-tasks/<id>.json` with its goal, phase, snapshot fingerprint, owned worktrees, and reconciliation history. | `src/helper/lib/state.ts` |
 | **Worktree** | A Git working tree belonging to the repository, tracked with its branch, dirty file counts, and `missing` or `broken` status so cleanup never drops unpreserved work. | `src/helper/lib/git.ts` |
 | **Review** | A saved record under `.git/solo-reviews/<sha>.json` naming the reviewed commit SHA, reviewer (`same-agent`, `independent`, `user`), `level` (`light`, `standard`, `deep`), `scope` (`whole`, `fix-diff`), and `blocking_findings`. | `src/helper/lib/reviews.ts`, `src/helper/lib/review.ts` |

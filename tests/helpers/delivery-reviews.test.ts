@@ -174,6 +174,16 @@ describe('saved reviews and stacked PRs', () => {
     expect(out.stdout).toContain('--no-verify');
     expect(out.stdout).toContain('solo automerge <pr>');
     expect(out.stdout).toContain('After 3 deep rounds');
+    expect(out.stdout).toContain("style of the repo's last 20 commit subjects");
+  });
+
+  test('brief asks for Conventional Commits when commit_style says so', () => {
+    const { repo } = makeRepo();
+    writeFileSync(settingsPath(repo), 'commit_style = "conventional"\n');
+    const out = cli(['--repo', repo, 'brief']);
+    expect(out.code).toBe(0);
+    expect(out.stdout).toContain('`type(scope): summary`');
+    expect(out.stdout).not.toContain('last 20 commit subjects');
   });
 });
 

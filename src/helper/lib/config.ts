@@ -16,6 +16,8 @@ export const MERGE_POLICIES = ['ask', 'when-green', 'never'] as const;
 export const MERGE_METHODS = ['squash', 'merge', 'rebase'] as const;
 const WORKTREE_POLICIES = ['always', 'when-overlapping', 'never'] as const;
 const REVIEW_EFFORTS = ['low', 'medium', 'high'] as const;
+const DETAIL_LEVELS = ['short', 'full'] as const;
+const COMMIT_STYLES = ['match', 'conventional'] as const;
 const INTEGRATIONS = ['issue_tracker', 'task_board', 'ci'];
 const PERSONAL_KEYS = new Set([
   'worktrees',
@@ -26,6 +28,8 @@ const PERSONAL_KEYS = new Set([
   'deep_review_rounds',
   'voice_guide',
   'plans_dir',
+  'detail',
+  'commit_style',
   'packs',
 ]);
 
@@ -45,6 +49,8 @@ export const KEYS: Record<string, Kind> = {
   deep_review_rounds: 'number',
   voice_guide: 'string',
   plans_dir: 'string',
+  detail: 'string',
+  commit_style: 'string',
   integrations: 'table',
   packs: 'packs',
 };
@@ -60,6 +66,8 @@ export const DEFAULTS = {
   review_model: 'sonnet',
   review_effort: 'medium',
   deep_review_rounds: 3,
+  detail: 'short',
+  commit_style: 'match',
 };
 const CHOICES: Record<string, readonly string[]> = {
   merge: MERGE_POLICIES,
@@ -67,6 +75,8 @@ const CHOICES: Record<string, readonly string[]> = {
   worktrees: WORKTREE_POLICIES,
   review: REVIEW_POLICIES,
   review_effort: REVIEW_EFFORTS,
+  detail: DETAIL_LEVELS,
+  commit_style: COMMIT_STYLES,
 };
 
 type Settings = {
@@ -84,6 +94,8 @@ type Settings = {
   deep_review_rounds?: number;
   voice_guide?: string;
   plans_dir?: string;
+  detail?: string;
+  commit_style?: string;
   integrations?: Record<string, string>;
   packs?: DeclaredPack[];
 };

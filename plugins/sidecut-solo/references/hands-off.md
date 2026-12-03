@@ -35,4 +35,4 @@ Stop and ask, using [user-input.md](user-input.md), for anything outside the tas
 
 In a plugin repo that follows the Agentskills house style, list the tree the plugin ships (`git ls-files plugins/<id>`), check it against the house style's Plugin layout before reporting done, and report every file outside it. A file outside the layout passes only when the CHANGELOG names that exact path as kept. Any other one, such as a pointer left at an old path, is removed before reporting done, or the run stops and says why.
 
-Report the result as usual, then the "Decided for you" list, what ran, what was skipped, and where it stopped and why.
+Report the result as `detail` in [settings.md](settings.md) says, then the "Decided for you" list, what ran, what was skipped, and where it stopped and why.
