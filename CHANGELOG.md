@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.60.0] - 2026-12-04
+
+### Added
+
+- `solo review --owner-approved "<the owner's words>"` records a review the owner chose that the helper would refuse: a fix-diff review after a deep or fix-diff review with blocker or major findings, a lighter or fix-diff review after any deep review with them, a whole review below the change's strongest level after a fix-diff review with them, a lower level or narrower scope over the record saved for the same head, or one full deep round past `deep_review_rounds`. The words must be the owner's own reply to that decision, quoted exactly; a sub-agent reports to its parent instead. The record keeps `owner_approval` (words, time and the decision), a stronger re-save of that head keeps earlier ones in `earlier_approvals`, and the output says what was overridden. Each extra round needs its own approval: the same words for the same decision on another head of the change are refused, however they're cased, spaced or punctuated, while a new decision may get the same reply. Empty words are refused too, and nothing else is lowered: approval never lowers a head's findings, and unresolved findings still block the merge. solo-review lists raising `deep_review_rounds` to get past the cap, and invented or reused approval words, as red flags.
+
+### Changed
+
+- `solo review --scope fix-diff` now matches solo-review's after-fixes rules: a fix-diff review is accepted after a light or standard review of the whole change, even one with blocker or major findings. It's still refused after a deep or fix-diff review that left them, and after an older record with no level, and the refusal names the rule that applies.
+- After any deep review, whole or fix-diff, that left blocker or major findings and that no later deep review cleared, the next review must be a deep review of the whole change, so relabelling it standard or merging in a side branch with its own light review can't open the fix-diff path. After a fix-diff review that left them, the next whole review is at least the strongest level used on the change.
+- Re-saving a head's review can't weaken its record: a lower level or a fix diff over a whole review is refused, fewer findings are refused even with the owner's approval, and the stronger record stays.
+- `solo merge` with an inline review or `--review <file>` is held to the same rules against the change's saved records, taking a level or scope it leaves out from the record saved for its head, so a normal deep flow merges inline. A merge never replaces a record already saved for its head.
+- A change's earlier reviews are the records of commits below its head that haven't landed on the merge target (`base_branch`, else the remote's default branch, else `main` or `master`, as `origin/<name>` where it exists) and were saved on the checked-out branch. Moving the local base branch no longer resets the deep-round count or the deep rule. A squash-merged lower branch's records stop counting once their tree is on the target. A new branch cut from the target never inherits a merged change's records, even under a reused name. Records are ordered by ancestry, so re-saving an older head can't hide a newer review. With no merge target, no earlier records count and the result says to set `base_branch`. As before, an amend, squash or rebase leaves the earlier records behind. A PR stacked on another keeps its own deep rounds and deep rule, even after the PR below is squash-merged, main merged in and the lower branch deleted. Records from 0.52.0 still read.
+- `solo merge` never writes a review file's `owner_approval` into the saved record: only `solo review --owner-approved` records one.
+- When the deep-round cap is reached, the owner gets four choices: rethink the design, accept the remaining minor findings, a review of just the fixes, or one more full round.
+
 ## [0.59.0] - 2026-12-03
 
 ### Fixed

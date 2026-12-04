@@ -1081,7 +1081,7 @@ export function merge(
     }
     Object.assign(intent, { status: 'verified', after });
     // The merge is the review record's proof of use; keep one for this head either way.
-    // The saved record says what this merge relied on, even if an older one was there.
+    // A record already saved for this head stays; otherwise the review this merge relied on is saved.
     try {
       saveReview(store.repo, review, Number.POSITIVE_INFINITY, undefined, false);
     } catch {}

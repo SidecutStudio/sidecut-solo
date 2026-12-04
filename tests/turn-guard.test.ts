@@ -810,6 +810,7 @@ describe('solo automerge and wait-merge', () => {
 
   test('refuses a head without a clean saved review, or without permission, and hands nothing off', () => {
     const repo = soloRepo();
+    commit(repo, 'calc.py', 'def add(a, b):\n    return a * b\n', 'the change');
     const head = git(repo, ['rev-parse', 'HEAD']);
     reviewed(repo, head);
     commit(repo, 'calc.py', 'def add(a, b):\n    return a + b\n', 'fix');
