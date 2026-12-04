@@ -344,7 +344,7 @@ server.registerTool(
   {
     title: 'Delete remote branches',
     description:
-      "Deletes the named branches on a remote whose remote tip is proven to be in the target, or whose tip or a commit with the same files is kept in a merged PR's history on GitHub (in-merged-pr: its changes may have been revised before the merge), returns a command to restore each one, which for in-merged-pr fetches the PR head when its commit isn't local, and lists the branches it kept with the reason. Use it to clean up merged branches on GitHub; it keeps the remote's default branch, unproven branches, branches an open PR is based on and in-merged-pr branches that are an open PR's head or on a remote it can't match to a GitHub repository, deletes nothing when none can go and deletes nothing if a branch moved since the check.",
+      "Deletes the named branches on a remote whose remote tip is proven to be in the target, or whose tip or a commit with the same files is kept in a merged PR's history on GitHub (in-merged-pr: its changes may have been revised before the merge), returns a command to restore each one, which for in-merged-pr fetches the PR head when its commit isn't local, and lists the branches it kept with the reason. Use it to clean up merged branches on GitHub; it keeps the remote's default branch and unproven branches; on a remote it matches to a GitHub repository, branches an open PR is based on and in-merged-pr branches that are an open PR's head; on one it can't match, every in-merged-pr branch, and deletes nothing when none can go and deletes nothing if a branch moved since the check.",
     inputSchema: z.object({
       repo: repoInput,
       into: ref('Target branch, such as origin/main'),
