@@ -89,6 +89,13 @@ describe('session start', () => {
     expect(line).toContain('asks once');
   });
 
+  test('speaks in a repo with no commits yet', () => {
+    const repo = scratch();
+    git(repo, ['init', '-q', '-b', 'main']);
+    writeFileSync(settingsPath(repo), 'merge = "when-green"\n');
+    expect(context(repo, scratch())).toContain('new setting');
+  });
+
   test('names a pinned model its host no longer lists', () => {
     const bin = scratch();
     for (const [name, file] of [
@@ -211,7 +218,8 @@ describe('across a summary', () => {
     expect(git(repo, ['status', '--porcelain', '--ignored'])).toBe(before);
     const state = JSON.parse(readFileSync(saved, 'utf8'));
     expect(state).toMatchObject({ session: 's1', helper: LAUNCHER });
-    expect(state.skills).toEqual(['sidecut-solo:solo-build', 'sidecut-solo:solo-ship']);
+    expect(state.skills).toEqual(['sidecut-solo:solo-build']);
+    expect(state.named).toEqual(['sidecut-solo:solo-ship']);
     expect(state.checkouts[0]).toMatchObject({
       checkout: repo,
       branch: 'feature',
@@ -226,7 +234,9 @@ describe('across a summary', () => {
       `last reviewed ${reviewed.slice(0, 12)} (standard whole), 1 commit after it not reviewed`,
     );
     expect(back).toContain(`sh "${LAUNCHER}"`);
-    expect(back).toContain('sidecut-solo:solo-build, sidecut-solo:solo-ship');
+    expect(back).toContain('loaded or was told to run: sidecut-solo:solo-build.');
+    // A skill the prompt only named may have been named to rule it out: it isn't one to follow.
+    expect(back).toContain('named without running them: sidecut-solo:solo-ship');
     expect(back).toContain("host's skill tool");
     expect(back).toContain('never by reading its SKILL.md from disk');
     // Only a summary brings it back; another session never sees it.
@@ -255,6 +265,57 @@ describe('across a summary', () => {
     expect(back).toContain(`\`${tree}\`: task \`wt\``);
     expect(back).toContain('branch `task-branch`');
     expect(back).toContain(`sh "${LAUNCHER}"`);
+  });
+
+  test('reads Codex’s shell calls, kept as a JSON string in a tool call’s arguments', () => {
+    const repo = currentRepo();
+    const tree = join(scratch(), 'tree');
+    expect(cli(['--repo', repo, '--task', 'wt', 'worktree', tree, '--ref', 'main']).code).toBe(0);
+    const call = (cmd: string) => ({
+      type: 'response_item',
+      payload: { type: 'function_call', name: 'exec_command', arguments: JSON.stringify({ cmd }) },
+    });
+    const path = join(scratch(), 'rollout.jsonl');
+    writeFileSync(
+      path,
+      [
+        call(`sh "${LAUNCHER}" push --repo "${tree}"`),
+        call(`sh "${LAUNCHER}" checks 3 --repo ${tree}`),
+      ]
+        .map((line) => JSON.stringify(line))
+        .join('\n'),
+    );
+    const home = scratch();
+    expect(hook(SAVE, { ...preCompact(repo, path), turn_id: 't1' }, home)).toBe('');
+    const admin = git(tree, ['rev-parse', '--path-format=absolute', '--git-dir']);
+    const state = JSON.parse(readFileSync(join(admin, 'solo-saved-task', 's1.json'), 'utf8'));
+    expect(state.helper).toBe(LAUNCHER);
+    expect(state.checkouts.map((entry: { checkout: string }) => entry.checkout)).toEqual([
+      tree,
+      repo,
+    ]);
+  });
+
+  test('a launcher or --repo a command only mentions is not the one the session ran', () => {
+    const repo = currentRepo();
+    const other = makeRepo().repo;
+    const stray = join(scratch(), 'scripts', 'solo');
+    mkdirSync(join(stray, '..'), { recursive: true });
+    writeFileSync(stray, '');
+    const path = transcript(scratch(), [
+      `sh "${LAUNCHER}" checks 3 --repo ${repo}`,
+      `cat ${stray}`,
+      `git diff --stat -- ${stray}`,
+      `git commit -m "docs: mention --repo ${other} in the guide"`,
+    ]);
+    const home = scratch();
+    expect(hook(SAVE, preCompact(scratch(), path), home)).toBe('');
+    const state = JSON.parse(
+      readFileSync(join(repo, '.git', 'solo-saved-task', 's1.json'), 'utf8'),
+    );
+    expect(state.helper).toBe(LAUNCHER);
+    expect(state.checkouts.map((entry: { checkout: string }) => entry.checkout)).toEqual([repo]);
+    expect(existsSync(join(other, '.git', 'solo-saved-task'))).toBe(false);
   });
 
   test('a skill named only in relayed text is not the session’s', () => {

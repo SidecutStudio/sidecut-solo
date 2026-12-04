@@ -40,6 +40,10 @@ const TASK_AGE = 14 * DAY;
 const OPEN_STATES = ['in_progress', 'needs_reconciliation', 'blocked'];
 const MAX_CHECKOUTS = 4;
 const MAX_SKILLS = 12;
+/** Past this, a hook stops adding slower parts, to finish inside the host's 5-second limit. */
+const BUDGET = 3000;
+const started = Date.now();
+const late = () => Date.now() - started > BUDGET;
 
 // Git exports GIT_DIR and friends to its own hooks; a git run here must read the session's checkout.
 const ENV = Object.fromEntries(
@@ -69,16 +73,18 @@ function list(dir) {
 /** The checkout holding `dir`: its top folder, Git folders, branch and head, or undefined. */
 export function checkout(dir) {
   try {
-    const [top, common, admin, head] = git(dir, [
+    const [top, common, admin] = git(dir, [
       'rev-parse',
       '--path-format=absolute',
       '--show-toplevel',
       '--git-common-dir',
       '--git-dir',
-      'HEAD',
     ]).split('\n');
+    // A repo with no commits yet has no head, and is still a checkout.
+    let head;
     let branch;
     try {
+      head = git(dir, ['rev-parse', '-q', '--verify', 'HEAD']) || undefined;
       branch = git(dir, ['symbolic-ref', '-q', '--short', 'HEAD']) || undefined;
     } catch {}
     // An unmoved solo-workflow.toml (before 0.49.0) still marks a Solo checkout.
@@ -209,22 +215,50 @@ function expand(path) {
   return path.replace(/^(?:~|\$\{HOME\}|\$HOME)(?=\/|$)/, home);
 }
 
-/** The shell commands a transcript holds, as JSON strings under a command key, else its raw text. */
+const COMMAND_KEYS = new Set(['command', 'cmd', 'CommandLine']);
+
+/**
+ * The shell commands in a transcript: each line read as JSON, taking strings under a command key,
+ * the last word of a command array, and the same inside a tool call's `arguments` string, where
+ * Codex keeps its shell calls.
+ */
 function commands(text) {
   const found = [];
-  for (const [, value] of text.matchAll(
-    /"(?:command|cmd|CommandLine)"\s*:\s*("(?:[^"\\]|\\.)*")/g,
-  )) {
+  const walk = (value, key, depth) => {
+    if (depth > 12) return;
+    if (typeof value === 'string') {
+      if (COMMAND_KEYS.has(key)) found.push(value);
+      else if (key === 'arguments' && value.startsWith('{')) {
+        try {
+          walk(JSON.parse(value), '', depth + 1);
+        } catch {}
+      }
+    } else if (Array.isArray(value)) {
+      if (COMMAND_KEYS.has(key) && value.every((part) => typeof part === 'string'))
+        found.push(value.at(-1) ?? '');
+      else for (const item of value) walk(item, '', depth + 1);
+    } else if (value && typeof value === 'object')
+      for (const [name, item] of Object.entries(value)) walk(item, name, depth + 1);
+  };
+  for (const line of text.split('\n')) {
+    if (!line.includes('solo') && !line.includes('"Skill"')) continue;
     try {
-      found.push(JSON.parse(value));
+      walk(JSON.parse(line), '', 0);
     } catch {}
   }
-  return found.length ? found : [text];
+  return found;
 }
+
+// The launcher where a command runs it: first word, after `sh`, `node` or `exec`, quoted or bare.
+const LAUNCHER_AT =
+  /^(?:\w+=\S*\s+)*(?:(?:sh|bash|exec|node)\s+)?(?:"((?:~|\$\{?HOME\}?|\/)[^"\n]*\/scripts\/solo)"|'((?:~|\$\{?HOME\}?|\/)[^'\n]*\/scripts\/solo)'|((?:~|\$\{?HOME\}?|\/)[^\s"';&|()]*\/scripts\/solo))(?=\s|$)/;
+const REPO_ARG = /--repo(?:=|\s+)(?:"([^"\n]+)"|'([^'\n]+)'|([^\s"';&|()]+))/g;
 
 /**
  * What a session's transcript shows it used: the helper launcher it ran last, the checkouts its
  * helper commands named with `--repo` (newest first) and the skills it loaded with the Skill tool.
+ * Only a command that runs the launcher, or a `solo` shell function, counts: a path or `--repo` a
+ * command merely mentions (a `cat`, a commit message) doesn't.
  */
 export function fromTranscript(path) {
   const text = typeof path === 'string' && path ? ends(expand(path)) : '';
@@ -232,21 +266,17 @@ export function fromTranscript(path) {
   let helper;
   const repos = [];
   for (const command of commands(text)) {
-    const launchers = [
-      ...command.matchAll(/(["'])((?:~|\$\{?HOME\}?|\/)[^"'\n]*\/scripts\/solo)\1/g),
-      ...command.matchAll(
-        /(?<![^\s;&|(])()((?:~|\$\{?HOME\}?|\/)[^\s"';&|()]*\/scripts\/solo)(?=[\s;&|)]|$)/g,
-      ),
-    ].sort((a, b) => a.index - b.index);
-    for (const match of launchers) {
-      const launcher = expand(match[2]);
-      if (existsSync(launcher)) helper = launcher;
-    }
-    for (const match of command.matchAll(
-      /--repo(?:=|\s+)(?:"([^"\n]+)"|'([^'\n]+)'|([^\s"';&|()]+))/g,
-    )) {
-      const repo = expand(match[1] ?? match[2] ?? match[3]);
-      if (isAbsolute(repo)) repos.push(repo);
+    for (const part of command.split(/;|&&|\|\||\||\n|\{|\(|`|\$\(/)) {
+      const words = part.trim();
+      const at = LAUNCHER_AT.exec(words);
+      if (at) {
+        const launcher = expand(at[1] ?? at[2] ?? at[3]);
+        if (existsSync(launcher)) helper = launcher;
+      } else if (!/^solo\s/.test(words)) continue;
+      for (const match of words.matchAll(REPO_ARG)) {
+        const repo = expand(match[1] ?? match[2] ?? match[3]);
+        if (isAbsolute(repo)) repos.push(repo);
+      }
     }
   }
   const skills = [];
@@ -268,6 +298,17 @@ export function fromTranscript(path) {
 }
 
 // ---- Saved task state ---------------------------------------------------------------------------
+
+/**
+ * The skills to reload: those the session loaded (Skill tool calls, session notes) or was asked for
+ * with a slash command. Skills a prompt only named stay apart: it may have named one to rule it out.
+ */
+function skillLists(notes, called = []) {
+  const plugin = (names) => (names ?? []).map((name) => `sidecut-solo:${name}`);
+  const skills = [...new Set([...called, ...plugin(notes.loaded), ...plugin(notes.named)])];
+  const named = plugin(notes.mentioned).filter((name) => !skills.includes(name));
+  return { skills: skills.slice(0, MAX_SKILLS), named: [...new Set(named)].slice(0, MAX_SKILLS) };
+}
 
 const savedPath = (co, session) => join(co.admin, SAVED, `${safe(session)}.json`);
 
@@ -296,17 +337,16 @@ export function saveTask(raw) {
   // The task's own checkout is the one its helper commands named last, else the session's folder.
   const primary = checkouts[0];
   if (!primary) return undefined;
-  const solo = ['loaded', 'named', 'mentioned'].flatMap((key) => notes[key] ?? []);
+  const skills = skillLists(notes, seen.skills);
+  const described = [];
+  for (const co of checkouts) if (!described.length || !late()) described.push(describe(co));
   const state = {
     session: input.session,
     saved_at: new Date().toISOString(),
     trigger: raw.trigger,
     helper: seen.helper ?? LAUNCHER,
-    skills: [...new Set([...seen.skills, ...solo.map((name) => `sidecut-solo:${name}`)])].slice(
-      0,
-      MAX_SKILLS,
-    ),
-    checkouts: checkouts.map(describe),
+    ...skills,
+    checkouts: described,
   };
   const path = savedPath(primary, input.session);
   prune(dirname(path));
@@ -319,9 +359,8 @@ export function saveTask(raw) {
 }
 
 /** The state PreCompact saved for this session, from the path its notes keep or this checkout. */
-function savedState(input) {
+function savedState(input, co) {
   const notes = readJson(sessionFile(input.session), {});
-  const co = checkout(input.cwd);
   for (const path of [notes.saved, co && savedPath(co, input.session)]) {
     if (typeof path !== 'string') continue;
     const state = readJson(path, undefined);
@@ -351,11 +390,12 @@ function checkoutLine(entry) {
 }
 
 /** The context added after a summary: the saved state and the skills to reload. */
-function summaryContext(input) {
-  const { state, notes } = savedState(input);
-  const solo = ['loaded', 'named', 'mentioned'].flatMap((key) => notes[key] ?? []);
-  const skills = state?.skills ?? [...new Set(solo)].map((name) => `sidecut-solo:${name}`);
-  if (!state && !skills.length) return '';
+function summaryContext(input, co) {
+  const { state, notes } = savedState(input, co);
+  const { skills, named } = state
+    ? { skills: state.skills ?? [], named: state.named ?? [] }
+    : skillLists(notes);
+  if (!state && !skills.length && !named.length) return '';
   const lines = [];
   if (state) {
     lines.push(
@@ -371,6 +411,10 @@ function summaryContext(input) {
       ? `- Skills this session loaded or was told to run: ${skills.join(', ')}. Reload each one whose step is still to do with the host's skill tool before going on, never by reading its SKILL.md from disk, and follow it. Do the same for any other skill the task named.`
       : "- Reload any skill the task named with the host's skill tool before going on, never by reading its SKILL.md from disk.",
   );
+  if (named.length)
+    lines.push(
+      `- Skills the prompts named without running them: ${named.join(', ')}. Load one the same way only if the task still calls for it.`,
+    );
   if (state)
     lines.push(
       'This is a record from before the summary: check it against the checkout (`solo resume --task <id>`, `solo inventory`) before acting on it.',
@@ -398,10 +442,10 @@ function settings(co) {
 }
 
 /** One line about this checkout's Solo settings and unfinished task, or '' when there's nothing. */
-export function startLine(cwd) {
-  const co = checkout(cwd);
+export function startLine(co) {
   if (!co?.solo) return '';
-  const config = settings(co);
+  // The settings read is the slow part; skip it rather than lose the rest to the host's limit.
+  const config = late() ? undefined : settings(co);
   const parts = [];
   if (config?.move_needed)
     parts.push(
@@ -431,12 +475,10 @@ export function startLine(cwd) {
 /** SessionStart: the line, and after a summary the saved task state. Silent when there's nothing. */
 export function sessionContext(raw) {
   const input = normal(raw);
-  const text = [
-    startLine(input.cwd),
-    input.source === 'compact' && input.session ? summaryContext(input) : '',
-  ]
-    .filter(Boolean)
-    .join('\n\n');
+  const co = checkout(input.cwd);
+  // After a summary the saved state matters most, so it's read first.
+  const summary = input.source === 'compact' && input.session ? summaryContext(input, co) : '';
+  const text = [startLine(co), summary].filter(Boolean).join('\n\n');
   if (!text) return undefined;
   if (input.host === 'antigravity')
     return { injectSteps: [{ systemMessage: { systemMessage: text } }] };
