@@ -204,8 +204,9 @@ function scan(text: string, current: ReturnType<typeof manifest>, legacy = false
       const after = text.slice(match.index + old.length);
       const before = text.slice(Math.max(0, match.index - 60), match.index);
       if (CURRENT_AFTER.test(after)) continue;
-      // The settings file names are the settings scan's to report, or to leave while still read.
-      if (/^\.(?:local\.)?toml\b/.test(after)) continue;
+      // The settings file names are the settings scan's to report, or to leave while still read. A
+      // glob of them (`solo-workflow*.toml`) only checks the old files are gone.
+      if (/^\*?\.(?:local\.)?toml\b/.test(after)) continue;
       if (after.startsWith('/') && CURRENT_DIR.test(before)) continue;
       // OWNER/solo-workflow is the old repository when it is on GitHub or under Solo's own owner.
       const owner =

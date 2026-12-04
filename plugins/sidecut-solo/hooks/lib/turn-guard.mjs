@@ -12,6 +12,8 @@
 // - UserPromptSubmit: the Solo skills the user asks for with an exact `/sidecut-solo:solo-x` slash
 //   command are noted. Prose names, code, quotes and relayed text (another session's message, a task
 //   notification, pasted text) don't count, and a skill the host loads itself counts as loaded.
+//   Skills a prompt names as `sidecut-solo:solo-x` anywhere else are noted apart, for the saved task
+//   state in lib/session-context.mjs; they're never raised at Stop.
 // - PostToolUse: the Solo skills the session loads are noted, and at Stop each asked-for skill that
 //   never loaded is named once.
 //
@@ -43,12 +45,18 @@ const MAX_BLOCKS = 2;
 
 const safe = (value) => String(value ?? '').replace(/[^\w.-]/g, '_');
 
+// Git exports GIT_DIR and friends to its own hooks; a run here must read the session's checkout.
+const ENV = Object.fromEntries(
+  Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')),
+);
+
 function run(command, args, cwd, timeout) {
   return execFileSync(command, args, {
     cwd,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'ignore'],
     timeout,
+    env: ENV,
   }).trim();
 }
 
@@ -68,7 +76,7 @@ function place(dir) {
   }
 }
 
-function readJson(path, fallback) {
+export function readJson(path, fallback) {
   try {
     return JSON.parse(readFileSync(path, 'utf8'));
   } catch {
@@ -76,14 +84,15 @@ function readJson(path, fallback) {
   }
 }
 
-function writeJson(path, value) {
+export function writeJson(path, value) {
   mkdirSync(dirname(path), { recursive: true });
   const tmp = `${path}.${process.pid}.tmp`;
   writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`);
   renameSync(tmp, path);
 }
 
-const sessionFile = (id) => join(homedir(), '.sidecut', 'solo', 'sessions', `${safe(id)}.json`);
+export const sessionFile = (id) =>
+  join(homedir(), '.sidecut', 'solo', 'sessions', `${safe(id)}.json`);
 
 function isDir(path) {
   try {
@@ -99,7 +108,7 @@ function isDir(path) {
  */
 export function normal(input) {
   if (input.conversationId !== undefined || input.toolCall || input.workspacePaths) {
-    const cwd = [input.toolCall?.args?.Cwd, ...(input.workspacePaths ?? [])].find(isDir);
+    const cwd = [input.toolCall?.args?.Cwd, input.cwd, ...(input.workspacePaths ?? [])].find(isDir);
     return {
       host: 'antigravity',
       session: String(input.conversationId ?? ''),
@@ -326,17 +335,33 @@ function stripInlineCode(text) {
     .join('\n');
 }
 
-/** The prompt's own words: code, relayed blocks and quoted lines left out. */
-function ownWords(prompt) {
-  // Code first, so a tag named inside code isn't read as a relayed block.
-  let text = stripInlineCode(stripFences(String(prompt)));
+/** The text with relayed blocks (another session's message, a notification, pasted text) left out. */
+function withoutRelayed(text) {
   for (const tag of RELAYED) {
     // A relayed block left open runs to the end of the prompt: what follows is still relayed.
     const open = `<\\\\?~?${tag}\\b[^>\\n]{0,400}>`;
     const close = `<\\/\\\\?~?${tag}\\b[^>\\n]{0,400}>`;
     text = text.replace(new RegExp(`${open}[\\s\\S]*?(?:${close}|$)`, 'gi'), '\n');
   }
-  return text.replace(/^[ \t]*>.*$/gm, '');
+  return text;
+}
+
+/** The prompt's own words: code, relayed blocks and quoted lines left out. */
+function ownWords(prompt) {
+  // Code first, so a tag named inside code isn't read as a relayed block.
+  return withoutRelayed(stripInlineCode(stripFences(String(prompt)))).replace(/^[ \t]*>.*$/gm, '');
+}
+
+/**
+ * The Solo skills a prompt names as `sidecut-solo:solo-x` anywhere outside relayed text, code
+ * included, as a brief often writes them. They're kept for the saved task state, not raised at Stop.
+ */
+export function mentionedSkills(prompt) {
+  const text = withoutRelayed(String(prompt ?? ''));
+  const found = new Set();
+  for (const [, name] of text.matchAll(/(?<![\w-])sidecut-solo:(solo(?:-[a-z]+)*)(?![\w-])/g))
+    if (isSkill(name)) found.add(name);
+  return [...found];
 }
 
 const isSkill = (name) => existsSync(join(SKILLS, name, 'SKILL.md'));
@@ -397,10 +422,12 @@ export function notePrompt(raw) {
   // Claude Code marks prompts it makes itself (a wake-up, a schedule); only the user's count.
   const own = !input.source || input.source === 'user';
   const { named, loaded } = own ? namedSkills(input.prompt, input.host) : { named: [], loaded: [] };
-  if (named.length || loaded.length)
+  const mentioned = own ? mentionedSkills(input.prompt) : [];
+  if (named.length || loaded.length || mentioned.length)
     noteSession(input.session, (notes) => {
       notes.named = [...new Set([...(notes.named ?? []), ...named])];
       notes.loaded = [...new Set([...(notes.loaded ?? []), ...loaded])];
+      notes.mentioned = [...new Set([...(notes.mentioned ?? []), ...mentioned])];
     });
   for (const [path, record] of ownHandoffs(input, place(input.cwd)))
     if (record.blocks) {

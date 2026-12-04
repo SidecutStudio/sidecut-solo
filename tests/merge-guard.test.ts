@@ -164,7 +164,9 @@ describe('merge guard hook', () => {
     const hooks = JSON.parse(await readFile(join(PLUGIN, 'hooks', 'hooks.json'), 'utf8'));
     expect(Object.keys(hooks.hooks).sort()).toEqual([
       'PostToolUse',
+      'PreCompact',
       'PreToolUse',
+      'SessionStart',
       'Stop',
       'UserPromptSubmit',
     ]);

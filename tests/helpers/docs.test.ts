@@ -113,6 +113,7 @@ describe('docs-check', () => {
         'Attach `ExampleOrg/other-repo` and read `src/other.ts` there.',
         '`src/old.css` deleted.',
         'From `actor/` run `bun run build`, with `TASK` placeholders like `src/TASK/x.ts`.',
+        'Saved plans go in `docs/plans/`, which the first one creates.',
         '',
       ].join('\n'),
     );

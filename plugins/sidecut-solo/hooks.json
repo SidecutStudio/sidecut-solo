@@ -13,6 +13,15 @@
       }
     ]
   },
+  "task-context": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node ./hooks/session-start-task-context.mjs",
+        "timeout": 5
+      }
+    ]
+  },
   "merge-guard": {
     "PreToolUse": [
       {
