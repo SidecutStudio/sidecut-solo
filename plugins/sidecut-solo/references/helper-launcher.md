@@ -1,12 +1,7 @@
 # Helper launcher
 
-Resolve the installed plugin root (`PLUGIN_ROOT`) before running the bundled helper or skill scripts:
+`solo COMMAND` runs `sh "PLUGIN_ROOT/scripts/solo" COMMAND --repo REPO`, where `PLUGIN_ROOT` is the plugin's installed folder:
 
-- **Claude Code:** use `${CLAUDE_PLUGIN_ROOT}`.
-- **Codex and Gemini/Antigravity:** resolve two directories above the loaded skill file (following symlinks when `skills/` is symlinked).
-
-```sh
-sh "PLUGIN_ROOT/scripts/solo" COMMAND --repo REPO
-```
-
-Below, `solo COMMAND` means that launcher.
+- **Claude Code** writes that path into the loaded skill's text; it's two folders above the "Base directory for this skill" line. The variable isn't set in Bash: never put `$CLAUDE_PLUGIN_ROOT` in a command.
+- **Codex and Gemini/Antigravity** leave `${CLAUDE_PLUGIN_ROOT}` as written: read it as two folders above the loaded skill's folder, following a symlinked `skills/`.
+- **A subagent** uses the absolute path in its brief's `solo brief` paragraph.

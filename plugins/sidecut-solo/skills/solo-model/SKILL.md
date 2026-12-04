@@ -11,6 +11,8 @@ allowed-tools:
 
 Start project work with `solo config` as `references/settings.md` from the loaded plugin root says.
 
+`solo COMMAND` means `sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" COMMAND`. When a plugin path in this skill isn't absolute, follow `references/helper-launcher.md` from the loaded plugin root.
+
 Settle the words, states, routes and folders before code spreads them. Follow `references/modeling.md` from the loaded plugin root; it holds the rules and the file shapes.
 
 For a restructure, go straight to Restructure below.

@@ -20,7 +20,7 @@ A background worker sends a blocking question to its parent. Do not leave an una
 
 ## Helper path
 
-Resolve the installed plugin root before running its launcher. Claude Code supplies `CLAUDE_PLUGIN_ROOT`; Codex and Gemini/Antigravity derive it from the loaded skill directory, two directories above (following symlinks when `skills/` is symlinked).
+Resolve the installed plugin root as `references/helper-launcher.md` from the loaded plugin root says: Claude Code shows the absolute path in the loaded skill's text, Codex and Gemini/Antigravity take the folder two levels above the loaded skill's folder, and a subagent takes it from its `solo brief` paragraph.
 
 ```bash
 sh "<absolute-plugin-root>/scripts/solo" <command> --repo "<absolute-repo>" [--task <id>] [options]

@@ -20,6 +20,7 @@ Record both answers in the task record, for this task only; never save them to `
 - Keep a "Decided for you" list: each decision, what you chose and how to reverse it.
 - Run the same chain, checks and review levels as a supervised task. Hands-off removes questions, never gates.
 - On a failed required check, use solo-ship's CI repair, which has its own limit.
+- After a compaction, reload skills with the host's skill tool, never by reading their files.
 
 ## Stop and ask
 
