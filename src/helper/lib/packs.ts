@@ -249,13 +249,18 @@ function reach(url: string, attempt: (from: string, config: string[]) => void) {
   }
 }
 
+/** Git's words when SSH or HTTPS refused the sign-in, as opposed to a missing repo or ref. */
+const SIGN_IN_FAILURE =
+  /Host key verification failed|Permission denied|publickey|Authentication failed|could not read Username|terminal prompts disabled|returned error: 40[13]/i;
+
 /** The longest one git command may run. */
 const GIT_TIMEOUT = 120_000;
 /**
- * When a lock is old enough to be a crashed run's. One fetch can run four git commands to their
- * timeout (clone or fetch, then a commit fetch, over SSH and again over HTTPS), so it outlasts that.
+ * When a lock with no live owner on record is old enough to be a crashed run's. A fetch holds it
+ * through up to eight git commands (four fetches over SSH and HTTPS, then the checks and checkout),
+ * so it outlasts them all. A lock whose recorded process has gone is taken at once.
  */
-const STALE_LOCK = 5 * GIT_TIMEOUT;
+const STALE_LOCK = 10 * GIT_TIMEOUT;
 
 function run(
   args: string[],
@@ -301,17 +306,38 @@ const upstreamSeen = new Map<string, string | undefined>();
 
 const sleep = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
-/** Holds a per-source lock folder while `work` runs; another run waits up to 30 s, then gives up. */
-function locked<T>(dir: string, work: () => T): T | undefined {
+/** Whether the process a lock records is still running; a lock with no record reads as alive. */
+function ownerAlive(lock: string): boolean {
+  let pid: number;
+  try {
+    pid = Number(readFileSync(join(lock, 'pid'), 'utf8'));
+  } catch {
+    return true;
+  }
+  if (!Number.isInteger(pid) || pid <= 0) return true;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+/**
+ * Holds a per-source lock folder while `work` runs; another run waits up to 30 s, then gives up.
+ * A lock left by a run that was killed is taken over as soon as its process is gone.
+ */
+function locked<T>(dir: string, work: () => T): T | { busy: string } {
   const lock = `${dir}.lock`;
   for (let waited = 0; ; waited += 250) {
     try {
       mkdirSync(lock);
+      writeFileSync(join(lock, 'pid'), String(process.pid));
       break;
     } catch {
       const age = Date.now() - (statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now());
-      if (age > STALE_LOCK) rmSync(lock, { recursive: true, force: true });
-      else if (waited >= 30_000) return undefined;
+      if (!ownerAlive(lock) || age > STALE_LOCK) rmSync(lock, { recursive: true, force: true });
+      else if (waited >= 30_000) return { busy: lock };
       else sleep(250);
     }
   }
@@ -363,9 +389,12 @@ function fetchGit(root: string, source: string, ref: string, offline = false): F
       if (!upstreamSeen.has(memo)) {
         upstreamSeen.set(memo, undefined);
         let out = '';
+        // From the cache's own repo, so the project's local credential helper never runs.
         reach(url, (from, config) => {
           out = run(
             [
+              '--git-dir',
+              bare,
               ...config,
               'ls-remote',
               '--tags',
@@ -399,12 +428,12 @@ function fetchGit(root: string, source: string, ref: string, offline = false): F
     };
   mkdirSync(dirname(dir), { recursive: true });
   const got = locked(dir, () => fill(dir, bare, refsFile, url, source, ref, tree));
-  return (
-    got ?? {
-      skip: 'another Solo run is fetching it',
-      next: 'Run solo packs again once the other run finishes.',
-    }
-  );
+  return 'busy' in got
+    ? {
+        skip: 'another Solo run is fetching it',
+        next: `Run solo packs again once the other run finishes. If none is running, delete ${got.busy}.`,
+      }
+    : got;
 }
 
 /** Fetches a git source into its cache folder and checks out the tree at `ref`. */
@@ -428,22 +457,35 @@ function fill(
   };
   try {
     mkdirSync(dir, { recursive: true });
-    // Always from the URL given (the declared one or its HTTPS form), never a stored remote. Only
-    // tags and pinned commits are read, so branches aren't fetched: a branch renamed upstream into
-    // a folder (feature to feature/x) can't block the fetch.
+    // Always from the URL given (the declared one or its HTTPS form), never a stored remote. After
+    // the first clone only tags and pinned commits are read, never branches or the remote's HEAD:
+    // a branch renamed upstream into a folder (feature to feature/x), or a HEAD naming a branch
+    // that doesn't exist, can't block the fetch.
     reach(url, (from, config) => {
       if (!existsSync(bare))
         run([...config, 'clone', '--quiet', '--bare', '--no-hardlinks', '--', from, bare]);
-      else run([...config, '--git-dir', bare, 'fetch', '--quiet', '--tags', '--force', '--', from]);
+      else
+        run([
+          ...config,
+          '--git-dir',
+          bare,
+          'fetch',
+          '--quiet',
+          '--force',
+          '--',
+          from,
+          '+refs/tags/*:refs/tags/*',
+        ]);
       if (FULL_SHA.test(ref) && !has(ref))
         run([...config, '--git-dir', bare, 'fetch', '--quiet', '--', from, ref]);
     });
   } catch (error) {
     return {
       skip: `can't fetch it (${why(error)})`,
-      next: githubHttps(url)
-        ? 'Add github.com to ~/.ssh/known_hosts or sign in with `gh auth login`, then run solo packs again.'
-        : 'Check the source and your access to it, then run solo packs again.',
+      next:
+        githubHttps(url) && SIGN_IN_FAILURE.test(why(error))
+          ? 'Add github.com to ~/.ssh/known_hosts or sign in with `gh auth login`, then run solo packs again.'
+          : 'Check the source, its pinned ref and your access to it, then run solo packs again.',
     };
   }
   let commit: string;

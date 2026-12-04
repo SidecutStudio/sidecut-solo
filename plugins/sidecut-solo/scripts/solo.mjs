@@ -4125,8 +4125,9 @@ function reach(url, attempt) {
     }
   }
 }
+var SIGN_IN_FAILURE = /Host key verification failed|Permission denied|publickey|Authentication failed|could not read Username|terminal prompts disabled|returned error: 40[13]/i;
 var GIT_TIMEOUT = 12e4;
-var STALE_LOCK = 5 * GIT_TIMEOUT;
+var STALE_LOCK = 10 * GIT_TIMEOUT;
 function run2(args, options = {}) {
   return execFileSync("git", args, {
     cwd: options.cwd,
@@ -4155,16 +4156,32 @@ function cacheRoot(root) {
 }
 var upstreamSeen = /* @__PURE__ */ new Map();
 var sleep2 = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+function ownerAlive(lock) {
+  let pid;
+  try {
+    pid = Number(readFileSync8(join10(lock, "pid"), "utf8"));
+  } catch {
+    return true;
+  }
+  if (!Number.isInteger(pid) || pid <= 0) return true;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === "EPERM";
+  }
+}
 function locked(dir, work) {
   const lock = `${dir}.lock`;
   for (let waited = 0; ; waited += 250) {
     try {
       mkdirSync2(lock);
+      writeFileSync2(join10(lock, "pid"), String(process.pid));
       break;
     } catch {
       const age = Date.now() - (statSync3(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now());
-      if (age > STALE_LOCK) rmSync3(lock, { recursive: true, force: true });
-      else if (waited >= 3e4) return void 0;
+      if (!ownerAlive(lock) || age > STALE_LOCK) rmSync3(lock, { recursive: true, force: true });
+      else if (waited >= 3e4) return { busy: lock };
       else sleep2(250);
     }
   }
@@ -4207,6 +4224,8 @@ ${ref}`;
         reach(url, (from, config) => {
           out = run2(
             [
+              "--git-dir",
+              bare,
               ...config,
               "ls-remote",
               "--tags",
@@ -4241,10 +4260,10 @@ ${ref}`;
     };
   mkdirSync2(dirname4(dir), { recursive: true });
   const got = locked(dir, () => fill(dir, bare, refsFile, url, source, ref, tree));
-  return got ?? {
+  return "busy" in got ? {
     skip: "another Solo run is fetching it",
-    next: "Run solo packs again once the other run finishes."
-  };
+    next: `Run solo packs again once the other run finishes. If none is running, delete ${got.busy}.`
+  } : got;
 }
 function fill(dir, bare, refsFile, url, source, ref, tree) {
   const warnings = [];
@@ -4261,14 +4280,25 @@ function fill(dir, bare, refsFile, url, source, ref, tree) {
     reach(url, (from, config) => {
       if (!existsSync10(bare))
         run2([...config, "clone", "--quiet", "--bare", "--no-hardlinks", "--", from, bare]);
-      else run2([...config, "--git-dir", bare, "fetch", "--quiet", "--tags", "--force", "--", from]);
+      else
+        run2([
+          ...config,
+          "--git-dir",
+          bare,
+          "fetch",
+          "--quiet",
+          "--force",
+          "--",
+          from,
+          "+refs/tags/*:refs/tags/*"
+        ]);
       if (FULL_SHA2.test(ref) && !has(ref))
         run2([...config, "--git-dir", bare, "fetch", "--quiet", "--", from, ref]);
     });
   } catch (error) {
     return {
       skip: `can't fetch it (${why(error)})`,
-      next: githubHttps(url) ? "Add github.com to ~/.ssh/known_hosts or sign in with `gh auth login`, then run solo packs again." : "Check the source and your access to it, then run solo packs again."
+      next: githubHttps(url) && SIGN_IN_FAILURE.test(why(error)) ? "Add github.com to ~/.ssh/known_hosts or sign in with `gh auth login`, then run solo packs again." : "Check the source, its pinned ref and your access to it, then run solo packs again."
     };
   }
   let commit;

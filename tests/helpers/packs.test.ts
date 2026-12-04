@@ -1,4 +1,5 @@
-import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
+import { type ChildProcess, execFileSync, spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   chmodSync,
   existsSync,
@@ -324,6 +325,48 @@ describe('packs', () => {
     expect(again.out.errors).toEqual([]);
   });
 
+  test('a lock left by a run that was killed is taken over at once', () => {
+    const { repo, tmp } = makeRepo();
+    const bare = houseRepo(tmp);
+    write(repo, {
+      '.solo/config.toml': `[[packs]]\nsource = "${bare}"\nref = "v1.0.0"\npath = "packs"\n`,
+    });
+    const gone = spawnSync(process.execPath, ['-e', '']).pid;
+    const cache = join(repo, '.git', 'solo-packs');
+    const lock = join(
+      cache,
+      `${createHash('sha256').update(bare).digest('hex').slice(0, 16)}.lock`,
+    );
+    write(lock, { pid: String(gone) });
+    const started = Date.now();
+    const run = packs(repo);
+    expect(Date.now() - started).toBeLessThan(15_000);
+    expect(run.out.skipped).toEqual([]);
+    expect(run.out.packs).toHaveLength(1);
+    expect(existsSync(lock)).toBe(false);
+  });
+
+  test("a source whose HEAD names a branch that doesn't exist still fetches new tags", () => {
+    const { repo, tmp } = makeRepo();
+    const bare = houseRepo(tmp);
+    git(bare, 'symbolic-ref', 'HEAD', 'refs/heads/no-such-branch');
+    write(repo, {
+      '.solo/config.toml': `[[packs]]\nsource = "${bare}"\nref = "v1.0.0"\npath = "packs"\n`,
+    });
+    expect(packs(repo).out.packs).toHaveLength(1);
+    const work = join(tmp, 'house-work');
+    write(work, { 'packs/house/feature-folders.md': RULE('Version two', ['anything']) });
+    git(work, 'commit', '-q', '-am', 'Version two');
+    git(work, 'tag', 'v2.0.0');
+    git(work, 'push', '-q', bare, 'refs/tags/v2.0.0');
+    write(repo, {
+      '.solo/config.toml': `[[packs]]\nsource = "${bare}"\nref = "v2.0.0"\npath = "packs"\n`,
+    });
+    const again = packs(repo);
+    expect(again.out.skipped).toEqual([]);
+    expect(again.out.packs[0].rules[0].title).toBe('Version two');
+  });
+
   test('a docs/context-packs/ reached through a symlink outside the repo is skipped with a warning', () => {
     const { repo, tmp } = makeRepo();
     write(tmp, { 'elsewhere/api/x.md': RULE('Elsewhere', ['always']) });
@@ -490,6 +533,21 @@ describe('packs from a GitHub SSH source that SSH cannot reach', () => {
     const run = packs(repo);
     expect(run.out.skipped).toEqual([expect.objectContaining({ id: 'house' })]);
     expect(existsSync(asked)).toBe(false);
+  });
+
+  test('a GitHub source that is missing gets the plain next step, not the sign-in one', async () => {
+    const { repo, tmp } = makeRepo();
+    await github(tmp, true);
+    write(tmp, { 'bin/ssh': '#!/bin/sh\necho "ERROR: Repository not found." >&2\nexit 1\n' });
+    const source = `${GITHUB_SSH}:acme/missing.git`;
+    write(repo, {
+      '.solo/config.toml': `[[packs]]\nsource = "${source}"\nref = "v1.0.0"\npath = "packs"\npack = "house"\n`,
+    });
+    const run = packs(repo);
+    expect(run.out.skipped).toEqual([
+      expect.objectContaining({ id: 'house', next: expect.stringContaining('its pinned ref') }),
+    ]);
+    expect(run.out.skipped[0].next).not.toMatch(/known_hosts|gh auth login/);
   });
 
   test('without a gh sign-in the pack is named as skipped, with the next step, in every mode', async () => {
