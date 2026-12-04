@@ -2220,6 +2220,7 @@ function reviewDir(repo) {
   return join5(commonDir(repo), "solo-reviews");
 }
 var APPROVE = 'If the owner chose it anyway, record it with --owner-approved "<their words>"';
+var NO_TARGET = "no merge target found (base_branch, origin/HEAD, main or master), so this change's earlier reviews can't be told from merged ones and none are counted: set base_branch in .solo/config.toml";
 var RANK = { light: 1, standard: 2, deep: 3 };
 function sameWords(a, b) {
   const plain = (text) => text.toLowerCase().replace(/[\p{P}\p{S}]/gu, " ").replace(/\s+/g, " ").trim();
@@ -2239,7 +2240,7 @@ var short = (sha) => sha.slice(0, 12);
 function judge(repo, head, review, cap, base) {
   const scope = review.scope ?? "whole";
   const level = review.level;
-  const linked = changeReviews(repo, head, base);
+  const { target, records: linked } = changeReviews(repo, head, base);
   const saved = loadReview(repo, head);
   const fatal = [];
   const refusals = [];
@@ -2253,7 +2254,7 @@ function judge(repo, head, review, cap, base) {
   if (scope === "fix-diff") {
     if (!latest)
       fatal.push(
-        "no earlier review of this change is saved, so this head needs a review of the whole change (--scope whole)"
+        `no earlier review of this change is saved, so this head needs a review of the whole change (--scope whole)${target ? "" : `; ${NO_TARGET}`}`
       );
     else if (leftFindings(latest.review) && !latest.review.level)
       fatal.push(
@@ -2302,7 +2303,7 @@ function judge(repo, head, review, cap, base) {
         overrode: `replacing the ${old} saved for this head`
       });
   }
-  return { linked, saved, fatal, refusals, round };
+  return { linked, saved, fatal, refusals, round, target };
 }
 function unsavedReviewProblems(repo, review, cap = 3, base) {
   const head = review.head ?? "";
@@ -2354,7 +2355,7 @@ function saveReview(repo, review, cap = 3, base, asked = true, approved) {
       "review: --owner-approved: these words already approved the same decision on another head of this change. Ask the owner and quote their reply to this decision exactly"
     );
   const saved = judged?.saved;
-  const approval = words2 ? { words: words2, at: now(), decision } : asked ? void 0 : review.owner_approval;
+  const approval = words2 ? { words: words2, at: now(), decision } : void 0;
   const history = saved ? approvals(saved) : [];
   const record = {
     head,
@@ -2362,7 +2363,6 @@ function saveReview(repo, review, cap = 3, base, asked = true, approved) {
     blocking_findings: review.blocking_findings,
     notes: review.notes,
     ...review.level ? { level: review.level, scope } : {},
-    ...branchFor(repo, head, base) ?? {},
     ...judged?.round ? { deep_round: judged.round } : {},
     ...approval ? { owner_approval: approval } : {},
     ...history.length ? { earlier_approvals: history } : {},
@@ -2373,7 +2373,8 @@ function saveReview(repo, review, cap = 3, base, asked = true, approved) {
     path,
     review: record,
     ...judged?.round ? { deep_rounds: { used: judged.round, cap } } : {},
-    ...words2 ? { owner_approval: { words: words2, overrode: decision } } : {}
+    ...words2 ? { owner_approval: { words: words2, overrode: decision } } : {},
+    ...judged && !judged.target ? { note: NO_TARGET } : {}
   };
 }
 function loadReview(repo, head) {
@@ -2394,37 +2395,27 @@ function commitsAfter(repo, reviewed, head) {
 }
 var isAncestor = (repo, older, newer2) => !gitRun(repo, ["merge-base", "--is-ancestor", older, newer2]).code;
 function landing(repo, base) {
-  const name = base || gitRun(repo, ["symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD"]).stdout.trim().replace(/^origin\//, "");
-  if (!name) return void 0;
-  const ref = [`refs/remotes/origin/${name}`, `refs/heads/${name}`].find(
-    (candidate) => !gitRun(repo, ["rev-parse", "--verify", "--quiet", candidate]).code
-  );
-  return { name, ref };
+  const remoteDefault = gitRun(repo, [
+    "symbolic-ref",
+    "-q",
+    "refs/remotes/origin/HEAD"
+  ]).stdout.trim();
+  return [
+    ...base ? [`refs/remotes/origin/${base}`, `refs/heads/${base}`] : [],
+    ...remoteDefault ? [remoteDefault] : [],
+    "refs/remotes/origin/main",
+    "refs/remotes/origin/master",
+    "refs/heads/main",
+    "refs/heads/master"
+  ].find((ref) => !gitRun(repo, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).code);
 }
-function branchesHolding(repo, head, baseName) {
-  const listed2 = gitRun(repo, [
-    "for-each-ref",
-    "--format=%(refname:short)",
-    "--contains",
-    head,
-    "refs/heads/"
-  ]);
-  return listed2.stdout.split("\n").map((line) => line.trim()).filter((name) => name && name !== baseName);
-}
-function branchFor(repo, head, base) {
-  const baseName = landing(repo, base)?.name;
-  const holding = branchesHolding(repo, head, baseName);
-  const current = gitRun(repo, ["symbolic-ref", "--short", "-q", "HEAD"]).stdout.trim();
-  const branch = holding.includes(current) ? current : holding[0];
-  return branch ? { branch } : void 0;
-}
-function savedReviews(repo, except) {
+function savedReviews(repo, wanted, except) {
   const dir = reviewDir(repo);
   if (!existsSync5(dir)) return [];
   const out = [];
   for (const name of readdirSync3(dir)) {
     const sha = name.replace(/\.json$/, "");
-    if (sha === except) continue;
+    if (sha === except || !wanted.has(sha)) continue;
     const review = loadReview(repo, sha);
     if (review) out.push({ head: sha, review });
   }
@@ -2432,29 +2423,29 @@ function savedReviews(repo, except) {
 }
 function changeReviews(repo, head, base) {
   const target = landing(repo, base);
-  const names = new Set(branchesHolding(repo, head, target?.name));
+  if (!target) return { target, records: [] };
+  const listed2 = gitRun(repo, ["log", "--topo-order", "--format=%H %T", head, "--not", target]);
+  const order = /* @__PURE__ */ new Map();
+  const treeOf = /* @__PURE__ */ new Map();
+  for (const [index, line] of listed2.stdout.split("\n").entries()) {
+    const [sha, tree] = line.trim().split(" ");
+    if (!sha || !tree) continue;
+    order.set(sha, index);
+    treeOf.set(sha, tree);
+  }
+  const mine = savedReviews(repo, new Set(order.keys()), head);
   const trees = new Set(
-    target?.ref ? gitRun(repo, ["log", "--format=%T", "-n", "1000", target.ref]).stdout.split("\n") : []
+    gitRun(repo, ["log", "--format=%T", "-n", "1000", target]).stdout.split("\n")
   );
-  const treeOf = (sha) => gitRun(repo, ["rev-parse", "--verify", "-q", `${sha}^{tree}`]).stdout.trim();
-  const mine = savedReviews(repo, head).filter(
-    (item) => isAncestor(repo, item.head, head) || Boolean(item.review.branch) && names.has(item.review.branch)
-  );
-  const landed = mine.filter(
-    (item) => target?.ref && (isAncestor(repo, item.head, target.ref) || trees.has(treeOf(item.head) || "-"))
-  );
-  const kept = mine.filter(
-    (item) => !landed.includes(item) && !landed.some((done) => done.head !== item.head && isAncestor(repo, item.head, done.head))
-  );
-  return kept.sort(
-    (a, b) => (a.review.at ?? "").localeCompare(b.review.at ?? "") || (isAncestor(repo, a.head, b.head) ? -1 : 1)
-  );
+  const landed = mine.filter((item) => trees.has(treeOf.get(item.head) ?? "-"));
+  const records = mine.filter(
+    (item) => !landed.includes(item) && !landed.some((done) => isAncestor(repo, item.head, done.head))
+  ).sort((a, b) => (order.get(b.head) ?? 0) - (order.get(a.head) ?? 0));
+  return { target, records };
 }
 function reviewsBelow(repo, head, base) {
-  const ref = landing(repo, base)?.ref;
   const found = [];
-  for (const item of savedReviews(repo, head)) {
-    if (ref && isAncestor(repo, item.head, ref)) continue;
+  for (const item of changeReviews(repo, head, base).records) {
     const after = commitsAfter(repo, item.head, head);
     if (after !== void 0) found.push({ ...item, after });
   }
@@ -6350,7 +6341,7 @@ function brief(repo, settings) {
   const policy = settings.merge ?? DEFAULTS.merge;
   return [
     `Deliver through the Sidecut Solo helper, \`${solo}\` (add \`--repo <worktree>\` when running elsewhere), never a raw gh merge, auto-merge or merge label: in this repo the merge guard refuses gh merges and the turn guard catches a handoff made outside it.`,
-    `Push with \`solo push\`, then record the review of that head with \`solo review --reviewed-head <full sha> --reviewer same-agent|independent|user --level light|standard|deep --review-notes <text> --blocking-findings <n>\` (\`--scope fix-diff\` for a review of only the fix, after a light or standard review of the whole change or any review with no blocker or major findings; never after a fix-diff review that left them, and after a deep one with them, the next is a deep review of the whole change). Any commit after it, a fix included, needs its own review first. After ${settings.deep_review_rounds ?? DEFAULTS.deep_review_rounds} deep rounds the helper refuses another: stop and report to your parent, who asks the owner. Never pass \`--owner-approved\` yourself: its words must be the owner's own reply to that decision, quoted exactly. Never raise deep_review_rounds to get past it.`,
+    `Push with \`solo push\`, then record the review of that head with \`solo review --reviewed-head <full sha> --reviewer same-agent|independent|user --level light|standard|deep --review-notes <text> --blocking-findings <n>\` (\`--scope fix-diff\` for a review of only the fix, after a light or standard review of the whole change or any review with no blocker or major findings; never after a fix-diff review that left them, when the next whole review is at least the change's strongest level, and never while a deep review that left them isn't cleared by a later deep one: until then every review is a deep review of the whole change). Any commit after it, a fix included, needs its own review first. After ${settings.deep_review_rounds ?? DEFAULTS.deep_review_rounds} deep rounds the helper refuses another: stop and report to your parent, who asks the owner. Never pass \`--owner-approved\` yourself: its words must be the owner's own reply to that decision, quoted exactly. Never raise deep_review_rounds to get past it.`,
     `Run \`solo checks <pr> --reviewed-head <full sha>\`: every required check (${checks}) must pass on that exact head, and missing, queued, skipped, cancelled or failed are not passes.`,
     `Merge with \`solo merge <pr>\`, or hand it to automerge with \`solo automerge <pr>\` (merge policy: ${policy}; merge refuses a stacked PR until the one below it merges). After a merge or release, wait until the provider confirms it before reporting or going idle.`,
     (settings.commit_style ?? DEFAULTS.commit_style) === "conventional" ? "Write every commit subject and pull request title as a Conventional Commit, `type(scope): summary`, with the version in parentheses on a release; a squash merge takes the title as the subject on main." : "Write commit subjects and pull request titles in the style of the repo's last 20 commit subjects.",
