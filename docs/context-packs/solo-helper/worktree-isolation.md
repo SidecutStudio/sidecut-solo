@@ -13,6 +13,7 @@ When `worktrees()` inspects every Git worktree in a repository, a broken `.git` 
 - Catch `git status` failures on non-current worktrees and mark the entry `broken: true, files: null` instead of throwing.
 - Keep throwing when the current checkout itself fails.
 - Never treat `files: null` as clean for deletion.
+- Name each skipped worktree with `worktreeWarnings()`: `inventory` lists them under `warnings`, and the commands that read worktrees print them. Advise only `git worktree repair` or `git worktree prune`, never a forced removal.
 
 ## How to check
 

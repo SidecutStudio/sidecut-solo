@@ -99,8 +99,8 @@ Count open Critical design findings as blockers. Give code workers the code half
 - Starts a standard reviewer without `review_model` and `review_effort`, so it runs on the parent's model (0.34.0).
 - Sends the fixes for minor findings on a deep-reviewed change back for another full deep round (0.41.1).
 - Reviews a standard change alone and only recommends the reviewer agent (0.21.0).
-- Raises `deep_review_rounds` to get past the cap (0.57.0).
-- Invents, paraphrases or reuses `--owner-approved` words (0.57.0).
+- Raises `deep_review_rounds` to get past the cap (0.60.0).
+- Invents, paraphrases or reuses `--owner-approved` words (0.60.0).
 
 ## Rationalizations
 

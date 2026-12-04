@@ -1,11 +1,25 @@
-import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { cleanupWorktree, createWorktree } from '../../src/helper/lib/delivery.ts';
 import { run } from '../../src/helper/lib/execution.ts';
 import { git } from '../../src/helper/lib/git.ts';
-import { owns, Store } from '../../src/helper/lib/state.ts';
-import { makeRepo } from './fixture.ts';
+import {
+  defaultTask,
+  type OwnedWorktree,
+  owns,
+  Store,
+  type Task,
+} from '../../src/helper/lib/state.ts';
+import { runCommand } from '../process.ts';
+import { cli, makeRepo } from './fixture.ts';
 
 describe('task worktrees', () => {
   test('a task continues from its own worktree and cleans up only preserved work', async () => {
@@ -134,4 +148,430 @@ test('cleanup accepts a detached worktree whose commits were squash-merged into 
   git(repo, ['commit', '-m', 'add feature (#1)']);
   expect(cleanupWorktree(store, path, 'main').status).toBe('removed');
   expect(existsSync(path)).toBe(false);
+});
+
+/** A linked worktree on its own branch with one commit, made with plain Git (no Solo marker). */
+function plainWorktree(repo: string, path: string, branch: string): string {
+  git(repo, ['worktree', 'add', '-b', branch, path]);
+  writeFileSync(join(path, 'plain.txt'), 'work\n');
+  git(path, ['add', 'plain.txt']);
+  git(path, ['commit', '-m', 'plain work']);
+  return git(path, ['rev-parse', 'HEAD']);
+}
+
+/** The record a command run without --task uses in `repo`. */
+const defaultRecord = (repo: string): Task =>
+  JSON.parse(readFileSync(new Store(repo, defaultTask(repo)).path, 'utf8'));
+
+describe('broken sibling worktrees', () => {
+  /** A sibling whose .git file points at a Git folder that no longer exists. */
+  function brokenSibling(repo: string, tmp: string): string {
+    const sibling = join(tmp, 'broken-wt');
+    git(repo, ['worktree', 'add', '-b', 'broken-branch', sibling]);
+    writeFileSync(join(sibling, '.git'), 'gitdir: /nonexistent/worktree/link\n');
+    return sibling;
+  }
+
+  test('inventory lists a warning with a repair command and prints it', () => {
+    const { repo, tmp } = makeRepo();
+    const sibling = brokenSibling(repo, tmp);
+    const result = cli(['--repo', repo, 'inventory']);
+    expect(result.code).toBe(0);
+    const [warning, ...more] = JSON.parse(result.stdout).warnings as string[];
+    expect(more).toEqual([]);
+    expect(warning).toContain(sibling);
+    expect(warning).toContain(`git worktree repair ${sibling}`);
+    expect(warning).toContain('git worktree prune');
+    expect(warning).not.toContain('--force');
+    expect(result.stderr).toContain(warning);
+  });
+
+  test('commands that read worktrees warn and carry on', () => {
+    const { repo, tmp } = makeRepo();
+    const sibling = brokenSibling(repo, tmp);
+    const started = cli(['--repo', repo, 'start', 'Work beside a broken sibling']);
+    expect(started.code).toBe(0);
+    expect(started.stderr).toContain(`git worktree repair ${sibling}`);
+    const created = cli(['--repo', repo, 'worktree', join(tmp, 'fresh')]);
+    expect(created.code).toBe(0);
+    expect(created.stderr).toContain(`git worktree repair ${sibling}`);
+    git(repo, ['branch', 'old-merged']);
+    const deleted = cli(['--repo', repo, 'delete-merged', '--into', 'main', 'old-merged']);
+    expect(deleted.code).toBe(0);
+    expect(deleted.stderr).toContain(`git worktree repair ${sibling}`);
+  });
+
+  test('a clean repository has no warnings', () => {
+    const { repo } = makeRepo();
+    const result = cli(['--repo', repo, 'inventory']);
+    expect(JSON.parse(result.stdout).warnings).toEqual([]);
+    expect(result.stderr).toBe('');
+  });
+});
+
+describe('solo worktree without a task record', () => {
+  test('starts a record for the worktree and says so', () => {
+    const { repo, tmp } = makeRepo();
+    const path = join(tmp, 'fresh');
+    const result = cli(['--repo', repo, 'worktree', path]);
+    expect(result.code).toBe(0);
+    expect(result.stderr).toContain('Started task record');
+    expect(existsSync(path)).toBe(true);
+    const data = defaultRecord(repo);
+    expect(data.goal).toBe(`Work in ${path}`);
+    expect(data.owned_worktrees.map((item) => item.status)).toEqual(['created']);
+  });
+
+  test('refuses while another task record has uncertain work', () => {
+    const { repo, tmp } = makeRepo();
+    const other = new Store(repo, 'unsettled');
+    const data = other.start('Half done', []);
+    other.save({ ...data, end_state: 'needs_reconciliation' });
+    const path = join(tmp, 'fresh');
+    const result = cli(['--repo', repo, 'worktree', path]);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain("'unsettled' still has uncertain work");
+    expect(existsSync(path)).toBe(false);
+  });
+});
+
+describe('adopting a worktree Solo did not create', () => {
+  test('cleanup names the adopt command, and works once the worktree is adopted', () => {
+    const { repo, tmp } = makeRepo();
+    const path = join(tmp, 'plain');
+    const head = plainWorktree(repo, path, 'plain-work');
+    cli(['--repo', repo, 'start', 'Clean up after a host worktree']);
+    const refused = cli(['--repo', repo, 'cleanup', path, '--preserved-ref', 'plain-work']);
+    expect(refused.code).toBe(2);
+    expect(refused.stderr).toContain(`worktree --adopt ${path}`);
+    expect(existsSync(path)).toBe(true);
+
+    const adopted = cli(['--repo', repo, 'worktree', '--adopt', path]);
+    expect(adopted.code).toBe(0);
+    const record = JSON.parse(adopted.stdout) as OwnedWorktree;
+    expect(record).toMatchObject({ path, status: 'created', created_from: head });
+    const admin = git(path, ['rev-parse', '--path-format=absolute', '--git-dir']);
+    expect(readFileSync(join(admin, 'solo-workflow-owner'), 'ascii')).toBe(record.creation_token);
+    // Adopting again changes nothing.
+    expect(JSON.parse(cli(['--repo', repo, 'worktree', '--adopt', path]).stdout)).toEqual(record);
+    expect(defaultRecord(repo).owned_worktrees).toHaveLength(1);
+
+    // Every cleanup proof still holds for an adopted worktree.
+    writeFileSync(join(path, 'notes.txt'), 'valuable');
+    expect(cli(['--repo', repo, 'cleanup', path, '--preserved-ref', 'main']).stderr).toContain(
+      'preserve first',
+    );
+    unlinkSync(join(path, 'notes.txt'));
+    expect(cli(['--repo', repo, 'cleanup', path, '--preserved-ref', 'main']).stderr).toContain(
+      'not contained',
+    );
+    const done = cli(['--repo', repo, 'cleanup', path, '--preserved-ref', 'plain-work']);
+    expect(done.code).toBe(0);
+    expect(JSON.parse(done.stdout).status).toBe('removed');
+    expect(existsSync(path)).toBe(false);
+    expect(git(repo, ['rev-parse', 'plain-work'])).toBe(head);
+  });
+
+  test('adopt starts a task record when there is none', () => {
+    const { repo, tmp } = makeRepo();
+    const path = join(tmp, 'plain');
+    plainWorktree(repo, path, 'plain-work');
+    const result = cli(['--repo', repo, 'worktree', '--adopt', path]);
+    expect(result.code).toBe(0);
+    expect(result.stderr).toContain('Started task record');
+    expect(defaultRecord(repo).owned_worktrees.map((item) => item.path)).toEqual([path]);
+  });
+
+  test('cleanup from inside the worktree points back to the original checkout', () => {
+    const { repo, tmp } = makeRepo();
+    const path = join(tmp, 'plain');
+    plainWorktree(repo, path, 'plain-work');
+    cli(['--repo', path, 'start', 'Work done in the host worktree']);
+    const result = cli(['--repo', path, 'cleanup', path, '--preserved-ref', 'plain-work']);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain('original checkout');
+    expect(result.stderr).toContain(`worktree --adopt ${path}`);
+  });
+
+  test('a record from inside the worktree points cleanup from the main checkout at adopt', () => {
+    const { repo, tmp } = makeRepo();
+    const path = join(tmp, 'plain');
+    plainWorktree(repo, path, 'plain-work');
+    cli(['--repo', path, '--task', 'host', 'start', 'Work done in the host worktree']);
+    const result = cli([
+      '--repo',
+      repo,
+      '--task',
+      'host',
+      'cleanup',
+      path,
+      '--preserved-ref',
+      'plain-work',
+    ]);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain('belongs to another worktree');
+    expect(result.stderr).toContain('worktree --adopt');
+    expect(result.stderr).toContain('solo cleanup PATH --preserved-ref');
+  });
+
+  test('refuses the main checkout, the current checkout, symlinks and non-worktrees', () => {
+    const { repo, tmp } = makeRepo();
+    const path = join(tmp, 'plain');
+    plainWorktree(repo, path, 'plain-work');
+    const link = join(tmp, 'link');
+    symlinkSync(path, link);
+    const folder = join(tmp, 'folder');
+    mkdirSync(folder);
+    const adopt = (from: string, target: string) =>
+      cli(['--repo', from, 'worktree', '--adopt', target]);
+    expect(adopt(path, repo).stderr).toContain('main checkout');
+    expect(adopt(path, path).stderr).toContain('from inside');
+    expect(adopt(repo, link).stderr).toContain('symlink');
+    expect(adopt(repo, folder).stderr).toContain("isn't a worktree of this repository");
+    expect(adopt(repo, join(tmp, 'missing')).stderr).toContain('No worktree at');
+    const admin = git(path, ['rev-parse', '--path-format=absolute', '--git-dir']);
+    expect(existsSync(join(admin, 'solo-workflow-owner'))).toBe(false);
+  });
+
+  test('refuses a worktree another task owns or another marker claims', () => {
+    const { repo, tmp } = makeRepo();
+    const owner = new Store(repo, 'owner');
+    owner.start('Own a worktree', []);
+    const owned = join(tmp, 'owned');
+    createWorktree(owner, owned, 'HEAD');
+    const taken = cli(['--repo', repo, 'worktree', '--adopt', owned]);
+    expect(taken.code).toBe(2);
+    expect(taken.stderr).toContain("task 'owner'");
+
+    const marked = join(tmp, 'marked');
+    plainWorktree(repo, marked, 'marked-work');
+    const admin = git(marked, ['rev-parse', '--path-format=absolute', '--git-dir']);
+    writeFileSync(join(admin, 'solo-workflow-owner'), 'someone-else', 'ascii');
+    const claimed = cli(['--repo', repo, 'worktree', '--adopt', marked]);
+    expect(claimed.code).toBe(2);
+    expect(claimed.stderr).toContain('ownership marker');
+    expect(readFileSync(join(admin, 'solo-workflow-owner'), 'ascii')).toBe('someone-else');
+  });
+
+  test('refuses a worktree with a broken .git link', () => {
+    const { repo, tmp } = makeRepo();
+    const path = join(tmp, 'broken');
+    plainWorktree(repo, path, 'broken-work');
+    writeFileSync(join(path, '.git'), 'gitdir: /nonexistent/worktree/link\n');
+    const result = cli(['--repo', repo, 'worktree', '--adopt', path]);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain(`git worktree repair ${path}`);
+  });
+
+  test('--adopt and --ref do not go together', () => {
+    const { repo, tmp } = makeRepo();
+    const path = join(tmp, 'plain');
+    plainWorktree(repo, path, 'plain-work');
+    const result = cli(['--repo', repo, 'worktree', '--adopt', path, '--ref', 'main']);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain('--ref');
+  });
+
+  test('refuses a worktree another task is still working in', () => {
+    const { repo, tmp } = makeRepo();
+    const path = join(tmp, 'plain');
+    plainWorktree(repo, path, 'plain-work');
+    cli(['--repo', path, '--task', 'inside', 'start', 'Work in the host worktree']);
+    const refused = cli(['--repo', repo, 'worktree', '--adopt', path]);
+    expect(refused.code).toBe(2);
+    expect(refused.stderr).toContain(`'inside' is still working in ${path}`);
+    const admin = git(path, ['rev-parse', '--path-format=absolute', '--git-dir']);
+    expect(existsSync(join(admin, 'solo-workflow-owner'))).toBe(false);
+    // Once that task reaches its finish checkpoint, the worktree can be adopted.
+    const finish = ['checkpoint', 'finish', '--next', 'clean up', '--acceptance', 'merged'];
+    expect(cli(['--repo', path, '--task', 'inside', ...finish]).code).toBe(0);
+    expect(cli(['--repo', repo, 'worktree', '--adopt', path]).code).toBe(0);
+  });
+
+  test("adopting into a legacy default record leaves the worktree's own default task alone", () => {
+    const { repo, tmp } = makeRepo();
+    new Store(repo, 'default').start('Older default record', []);
+    const path = join(tmp, 'plain');
+    plainWorktree(repo, path, 'plain-work');
+    const before = defaultTask(path);
+    expect(before).not.toBe('default');
+    expect(cli(['--repo', repo, '--task', 'default', 'worktree', '--adopt', path]).code).toBe(0);
+    expect(defaultTask(path)).toBe(before);
+  });
+
+  test('refuses a locked worktree and names the lock', () => {
+    const { repo, tmp } = makeRepo();
+    const path = join(tmp, 'plain');
+    plainWorktree(repo, path, 'plain-work');
+    git(repo, ['worktree', 'lock', '--reason', 'agent session 42', path]);
+    const result = cli(['--repo', repo, 'worktree', '--adopt', path]);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain('locked');
+    expect(result.stderr).toContain('agent session 42');
+  });
+
+  test('re-adopting a replaced worktree lets cleanup remove it', () => {
+    const { repo, tmp } = makeRepo();
+    const store = new Store(repo, 'replaced');
+    store.start('Replace a worktree', []);
+    const path = join(tmp, 'wt');
+    createWorktree(store, path, 'HEAD');
+    git(repo, ['worktree', 'remove', path]);
+    plainWorktree(repo, path, 'replacement');
+    expect(cli(['--repo', repo, '--task', 'replaced', 'worktree', '--adopt', path]).code).toBe(0);
+    const cleaned = cli([
+      '--repo',
+      repo,
+      '--task',
+      'replaced',
+      'cleanup',
+      path,
+      '--preserved-ref',
+      'replacement',
+    ]);
+    expect(cleaned.stderr).not.toContain('creation identity');
+    expect(cleaned.code).toBe(0);
+    expect(existsSync(path)).toBe(false);
+  });
+
+  test('the record adopt starts does not hold up a later merge from the same checkout', () => {
+    const { repo, tmp } = makeRepo();
+    const path = join(tmp, 'plain');
+    plainWorktree(repo, path, 'plain-work');
+    expect(cli(['--repo', repo, 'worktree', '--adopt', path]).code).toBe(0);
+    const preserve = ['--preserved-ref', 'plain-work'];
+    expect(cli(['--repo', repo, 'cleanup', path, ...preserve]).code).toBe(0);
+    git(repo, ['switch', '-c', 'feature']);
+    writeFileSync(join(repo, 'feature.txt'), 'new\n');
+    git(repo, ['add', 'feature.txt']);
+    git(repo, ['commit', '-m', 'feature']);
+    const head = git(repo, ['rev-parse', 'HEAD']);
+    const review = ['--reviewed-head', head, '--reviewer', 'same-agent'];
+    const notes = ['--review-notes', 'read it', '--blocking-findings', '0'];
+    const result = cli(['--repo', repo, 'merge', '1', ...review, ...notes]);
+    expect(result.stderr).not.toContain('Working state changed');
+    expect(result.stderr).not.toContain('Reconcile uncertain work');
+    expect(result.stderr).toContain('not allowed this merge');
+  });
+});
+
+describe('adopt and cleanup, second review', () => {
+  test('adopt and cleanup run from a subfolder never remove the checkout they run in', () => {
+    const { repo, tmp } = makeRepo();
+    mkdirSync(join(repo, 'src'));
+    writeFileSync(join(repo, 'src', 'app.txt'), 'app\n');
+    git(repo, ['add', 'src']);
+    git(repo, ['commit', '-m', 'add src']);
+    const plain = join(tmp, 'plain');
+    plainWorktree(repo, plain, 'plain-work');
+    const adopted = cli(['--repo', join(plain, 'src'), 'worktree', '--adopt', plain]);
+    expect(adopted.code).toBe(2);
+    expect(adopted.stderr).toContain('from inside');
+
+    const store = new Store(repo, 'owner');
+    store.start('Own a worktree', []);
+    const owned = join(tmp, 'owned');
+    createWorktree(store, owned, 'HEAD');
+    const inside = join(owned, 'src');
+    const cleaned = cli([
+      '--repo',
+      inside,
+      '--task',
+      'owner',
+      'cleanup',
+      owned,
+      '--preserved-ref',
+      'main',
+    ]);
+    expect(cleaned.code).toBe(2);
+    expect(cleaned.stderr).toContain('original checkout');
+    expect(existsSync(owned)).toBe(true);
+  });
+
+  test('adopt refuses a worktree whose session holds a worktree it created', () => {
+    const { repo, tmp } = makeRepo();
+    const host = join(tmp, 'host');
+    plainWorktree(repo, host, 'host-work');
+    expect(cli(['--repo', host, 'worktree', join(tmp, 'sub')]).code).toBe(0);
+    const result = cli(['--repo', repo, '--task', 'main-task', 'worktree', '--adopt', host]);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain(`is still working in ${host}`);
+  });
+
+  test('solo start takes over a record a worktree command started on its own', () => {
+    const { repo, tmp } = makeRepo();
+    const path = join(tmp, 'fresh');
+    expect(cli(['--repo', repo, 'worktree', path]).code).toBe(0);
+    const started = cli(['--repo', repo, 'start', 'Ship the real change']);
+    expect(started.stderr).not.toContain('Task exists');
+    expect(started.code).toBe(0);
+    const data = defaultRecord(repo);
+    expect(data.goal).toBe('Ship the real change');
+    expect(data.owned_worktrees.map((item) => item.path)).toEqual([path]);
+    // A real record is never taken over.
+    expect(cli(['--repo', repo, 'start', 'Another goal']).stderr).toContain('Task exists');
+  });
+
+  test("cleanup's no-record refusal keeps the --task it was given", () => {
+    const { repo, tmp } = makeRepo();
+    new Store(repo, 'named').start('Named task', []);
+    const path = join(tmp, 'plain');
+    plainWorktree(repo, path, 'plain-work');
+    const result = cli([
+      '--repo',
+      repo,
+      '--task',
+      'named',
+      'cleanup',
+      path,
+      '--preserved-ref',
+      'plain-work',
+    ]);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain(`solo worktree --adopt ${path} --task named`);
+  });
+
+  test('the still-working refusal gives a checkpoint command that runs', () => {
+    const { repo, tmp } = makeRepo();
+    const path = join(tmp, 'plain');
+    plainWorktree(repo, path, 'plain-work');
+    cli(['--repo', path, '--task', 'inside', 'start', 'Work in the host worktree']);
+    const refused = cli(['--repo', repo, 'worktree', '--adopt', path]);
+    expect(refused.code).toBe(2);
+    const command = /`solo ([^`]*checkpoint finish[^`]*)`/.exec(refused.stderr)?.[1];
+    expect(command).toBeDefined();
+    const argv = runCommand(['sh', '-c', `printf '%s\\0' ${command}`])
+      .stdout.toString()
+      .split('\0')
+      .filter(Boolean);
+    expect(cli(argv).code).toBe(0);
+    expect(cli(['--repo', repo, 'worktree', '--adopt', path]).code).toBe(0);
+  });
+
+  test('a stale owner entry points to re-adopting under that task', () => {
+    const { repo, tmp } = makeRepo();
+    const owner = new Store(repo, 'owner');
+    owner.start('Own a worktree', []);
+    const path = join(tmp, 'wt');
+    createWorktree(owner, path, 'HEAD');
+    git(repo, ['worktree', 'remove', path]);
+    plainWorktree(repo, path, 'replacement');
+    const result = cli(['--repo', repo, 'worktree', '--adopt', path]);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain(`solo worktree --adopt ${path} --task owner`);
+  });
+
+  test('an owner whose checkout is gone points to a checked git worktree remove', () => {
+    const { repo, tmp } = makeRepo();
+    const gone = join(tmp, 'gone');
+    plainWorktree(repo, gone, 'gone-work');
+    cli(['--repo', gone, '--task', 'lost', 'start', 'Work from a checkout that goes away']);
+    const path = join(tmp, 'wt');
+    expect(cli(['--repo', gone, '--task', 'lost', 'worktree', path]).code).toBe(0);
+    git(repo, ['worktree', 'remove', gone]);
+    const result = cli(['--repo', repo, 'worktree', '--adopt', path]);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain(`checkout ${gone} is gone`);
+    expect(result.stderr).toContain(`git worktree remove ${path}`);
+  });
 });
