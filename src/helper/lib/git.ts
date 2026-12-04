@@ -264,7 +264,7 @@ function sync(track: string, hasUpstream: boolean): [number | null, number | nul
 }
 
 /** Local branches with their upstream and ahead/behind counts as of the last fetch. */
-function branches(root: string): Branch[] {
+export function branches(root: string): Branch[] {
   const format =
     '%(refname:short)%09%(objectname)%09%(upstream:short)%09%(upstream:track,nobracket)';
   const refs = git(root, ['for-each-ref', `--format=${format}`, 'refs/heads'], false);

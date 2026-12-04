@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import { MERGE_METHODS } from './config.ts';
 import {
   type Branch,
+  branches,
   git,
   gitRun,
   inventory,
@@ -33,7 +34,8 @@ import {
 } from './state.ts';
 
 // `merged` statuses that prove a branch's content is already in the target.
-const PROVEN = ['ancestor', 'squash-merged', 'content-in-target', 'pr-merged'];
+const PROVEN = ['ancestor', 'squash-merged', 'content-in-target', 'pr-merged', 'in-merged-pr'];
+const SHA = /^[0-9a-f]{40}$/;
 
 // biome-ignore lint/suspicious/noExplicitAny: gh JSON is checked field by field by its callers.
 type Json = any;
@@ -76,17 +78,60 @@ function gh(repo: string, args: string[], okCodes: number[] = [0], timeoutMs = 6
 }
 
 /**
- * Upgrade unproven branches whose exact tip is the head of a PR merged into the target. Git alone
- * can't prove a squash-merged branch landed once later target commits touch the same lines; a
- * merged PR whose head commit equals the local tip does. Without gh the rows stay unproven.
+ * Whether merged PR `pr` carried `tip`'s work: its head descends from `tip`, or one of its commits
+ * has `tip`'s tree. Read locally when the head commit is here, else asked of GitHub. Any failure
+ * answers no.
+ */
+function carriedBy(repo: string, target: string, tip: string, pr: Json): boolean {
+  const head: string = pr.headRefOid ?? '';
+  if (!SHA.test(head) || !SHA.test(tip)) return false;
+  const tree = git(repo, ['rev-parse', `${tip}^{tree}`]);
+  if (!gitRun(repo, ['cat-file', '-e', `${head}^{commit}`]).code) {
+    if (!gitRun(repo, ['merge-base', '--is-ancestor', tip, head]).code) return true;
+    const trees = gitRun(repo, ['log', '--format=%T', head, '--not', target]).stdout;
+    return trees.split('\n').includes(tree);
+  }
+  try {
+    // GitHub's compare reads base...head: "behind" means the PR head descends from the tip.
+    const compared = gh(repo, [
+      'api',
+      `repos/{owner}/{repo}/compare/${head}...${tip}`,
+      '--jq',
+      '{status: .status}',
+    ]);
+    if (['behind', 'identical'].includes(compared.status)) return true;
+  } catch {
+    // A tip GitHub never saw can still match a PR commit's tree.
+  }
+  try {
+    const pages: Json[][] = gh(repo, [
+      'api',
+      '--paginate',
+      '--slurp',
+      `repos/{owner}/{repo}/pulls/${Number(pr.number)}/commits?per_page=100`,
+    ]);
+    return pages.flat().some((item) => item.commit?.tree?.sha === tree);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Upgrade unproven branches using PRs merged into the target. Git alone can't prove a
+ * squash-merged branch landed once later target commits touch the same lines. A merged PR whose
+ * head is the tip proves it (`pr-merged`), and so does one from a branch of the same name whose
+ * head descends from the tip or holds its tree, as when the PR got review fixes after it
+ * (`in-merged-pr`). Without gh the rows stay unproven.
  */
 export function markPrMerged(repo: string, result: Merged): Merged {
   const unproven = result.branches.filter((row) => row.status === 'unproven');
   if (!unproven.length) return result;
-  let base = result.into;
-  for (const remote of git(repo, ['remote']).split('\n').filter(Boolean)) {
-    if (base.startsWith(`${remote}/`)) base = base.slice(remote.length + 1);
-  }
+  const remotes = git(repo, ['remote']).split('\n').filter(Boolean);
+  const short = (ref: string) => {
+    const remote = remotes.find((name) => ref.startsWith(`${name}/`));
+    return remote ? ref.slice(remote.length + 1) : ref;
+  };
+  const base = short(result.into);
   let prs: Json[];
   try {
     // REST, not `gh pr list`: GraphQL is refused in some hosts, such as Claude Code on the web.
@@ -102,29 +147,44 @@ export function markPrMerged(repo: string, result: Merged): Merged {
       .map((pr) => ({
         number: pr.number,
         headRefOid: pr.head?.sha,
+        headRefName: pr.head?.ref,
         mergeCommit: pr.merge_commit_sha ? { oid: pr.merge_commit_sha } : null,
       }));
   } catch (error) {
     return { ...result, pr_lookup: `unavailable: ${(error as Error).message}` };
   }
+  // Historical landing only proves preservation when the provider's merge commit is already in
+  // the resolved target's local history.
+  const landed = (pr: Json) =>
+    Boolean(pr?.mergeCommit?.oid) &&
+    !gitRun(repo, ['merge-base', '--is-ancestor', pr.mergeCommit.oid, result.target]).code;
   const heads = new Map(prs.map((pr) => [pr.headRefOid, pr]));
   for (const row of unproven) {
-    const pr = heads.get(row.tip);
-    const mergeCommit = pr?.mergeCommit?.oid;
-    if (!mergeCommit) continue;
-    // Historical landing only proves preservation when the provider's merge commit is already
-    // in the resolved target's local history.
-    if (gitRun(repo, ['merge-base', '--is-ancestor', mergeCommit, result.target]).code) continue;
-    Object.assign(row, { status: 'pr-merged', pr: pr.number });
+    const exact = heads.get(row.tip);
+    if (landed(exact)) {
+      Object.assign(row, { status: 'pr-merged', pr: exact.number });
+      continue;
+    }
+    const names = new Set([row.branch, row.upstream ? short(row.upstream) : row.branch]);
+    const carrier = prs.find(
+      (pr) =>
+        names.has(pr.headRefName) && landed(pr) && carriedBy(repo, result.target, row.tip, pr),
+    );
+    if (carrier) Object.assign(row, { status: 'in-merged-pr', pr: carrier.number });
   }
   return { ...result, pr_lookup: `checked ${prs.length} merged PRs into ${base}` };
 }
 
-/**
- * Delete the named local branches, all or none, once `merged` proves each is in `into`. Never a
- * branch checked out in any worktree or the target itself, and each ref only if its tip hasn't
- * moved since it was checked.
- */
+/** `merged` for the named local branches, or every one when none is named. */
+export function listMerged(repo: string, into: string, names: string[] = []): Merged {
+  if (!names.length) return markPrMerged(repo, mergedBranches(repo, into));
+  const local = new Map(branches(repo).map((row) => [row.branch, row]));
+  const missing = names.filter((name) => !local.has(name));
+  if (missing.length) throw new WorkflowError(`No local branch named ${missing.join(', ')}`);
+  const only = [...new Set(names)].map((name) => local.get(name) as Branch);
+  return markPrMerged(repo, mergedBranches(repo, into, only));
+}
+
 /**
  * Whether `git config --remove-section` left nothing to clean up: it removed the section, or the
  * branch never had one. Older Git exits 5 for a missing section; newer Git exits 128 with
@@ -134,9 +194,27 @@ export function noSectionLeft(code: number, stderr: string): boolean {
   return code === 0 || code === 5 || /no such section/i.test(stderr);
 }
 
+/** One named branch a delete left alone, and why. */
+type Kept = { branch: string; reason: string };
+
+function nothingDeleted(kept: Kept[]): WorkflowError {
+  return new WorkflowError(
+    `Deleted nothing. ${kept.map((row) => `${row.branch}: ${row.reason}`).join('; ')}`,
+  );
+}
+
+/**
+ * Delete the named local branches that `merged` proves are in `into`, in one ref transaction,
+ * and keep the rest with a reason. Never a branch checked out in any worktree or the target
+ * itself, and each ref only if its tip hasn't moved since it was checked. Refuses outright when
+ * none can go.
+ */
 export function deleteMerged(repo: string, into: string, names: string[]) {
   if (!names.length) throw new WorkflowError('Name the branches to delete');
-  const result = markPrMerged(repo, mergedBranches(repo, into));
+  const requested = new Set(names);
+  // Only the named branches are classified, so GitHub is asked about nothing else.
+  const named = branches(repo).filter((row) => requested.has(row.branch));
+  const result = markPrMerged(repo, mergedBranches(repo, into, named));
   const rows = new Map(result.branches.map((row) => [row.branch, row]));
   const checkedOut = new Set(
     worktrees(repo)
@@ -144,17 +222,18 @@ export function deleteMerged(repo: string, into: string, names: string[]) {
       .filter(Boolean),
   );
   const target = gitRun(repo, ['rev-parse', '--symbolic-full-name', into]).stdout.trim() || into;
-  const selected = [...new Set(names)];
-  const refused: string[] = [];
-  for (const name of selected) {
+  const selected: string[] = [];
+  const kept: Kept[] = [];
+  for (const name of requested) {
     const row = rows.get(name);
-    if (!row) refused.push(`${name}: no such local branch`);
-    else if (target === `refs/heads/${name}`) refused.push(`${name}: it is the target`);
-    else if (checkedOut.has(name)) refused.push(`${name}: checked out in a worktree`);
-    else if (!PROVEN.includes(row.status))
-      refused.push(`${name}: ${row.status}, not proven to be in ${into}`);
+    const keep = (reason: string) => kept.push({ branch: name, reason });
+    if (!row) keep('no such local branch');
+    else if (target === `refs/heads/${name}`) keep('it is the target');
+    else if (checkedOut.has(name)) keep('checked out in a worktree');
+    else if (!PROVEN.includes(row.status)) keep(`${row.status}, not proven to be in ${into}`);
+    else selected.push(name);
   }
-  if (refused.length) throw new WorkflowError(`Deleted nothing. ${refused.join('; ')}`);
+  if (!selected.length) throw nothingDeleted(kept);
   const transaction = ['start'];
   if (target.startsWith('refs/')) transaction.push(`verify ${target} ${result.target}`);
   for (const name of selected) transaction.push(`delete refs/heads/${name} ${rows.get(name)?.tip}`);
@@ -179,7 +258,7 @@ export function deleteMerged(repo: string, into: string, names: string[]) {
       restore: `git branch ${name} ${row?.tip}`,
     });
   }
-  return { into, deleted, cleanup_errors: cleanupErrors, pr_lookup: result.pr_lookup };
+  return { into, deleted, kept, cleanup_errors: cleanupErrors, pr_lookup: result.pr_lookup };
 }
 
 const REMOTE_NAME = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
@@ -252,11 +331,12 @@ export function githubRepo(url: string): string | null {
 }
 
 /**
- * Delete the named branches on a remote, all or none, once `merged` proves each one's remote tip
- * is in `into`. Fetches first, asks the remote for its default branch and never deletes it or the
- * target, and leases each delete on the tip it checked, so a branch that moved since is left
- * alone. On a GitHub remote it also refuses while an open PR is based on a branch it would delete,
- * since GitHub closes that PR. An open PR whose head is the branch has nothing left to merge.
+ * Delete the named branches on a remote whose remote tip `merged` proves is in `into`, in one
+ * atomic push, and keep the rest with a reason. Fetches first, asks the remote for its default
+ * branch and never deletes it or the target, and leases each delete on the tip it checked, so a
+ * push that finds a branch moved deletes nothing. On a GitHub remote it also keeps a branch while
+ * an open PR is based on it, since GitHub closes that PR. An open PR whose head is the branch has
+ * nothing left to merge. Refuses outright when none can go.
  */
 export function deleteRemoteMerged(repo: string, into: string, names: string[], remote = 'origin') {
   if (!names.length) throw new WorkflowError('Name the branches to delete');
@@ -276,30 +356,30 @@ export function deleteRemoteMerged(repo: string, into: string, names: string[], 
     );
   }
   const target = gitRun(repo, ['rev-parse', '--symbolic-full-name', into]).stdout.trim();
-  const refused: string[] = [];
+  const kept: Kept[] = [];
+  const keep = (branch: string, reason: string) => kept.push({ branch, reason });
   const rows: Branch[] = [];
   for (const name of [...new Set(names)]) {
     const tip = refs.get(name);
     if (!BRANCH_NAME.test(name) || gitRun(repo, ['check-ref-format', `refs/heads/${name}`]).code) {
-      refused.push(`${name}: not a usable branch name`);
-    } else if (!tip) refused.push(`${name}: no such branch on ${remote}`);
-    else if (name === base) refused.push(`${name}: it is the default branch of ${remote}`);
+      keep(name, 'not a usable branch name');
+    } else if (!tip) keep(name, `no such branch on ${remote}`);
+    else if (name === base) keep(name, `it is the default branch of ${remote}`);
     else if (target === `refs/remotes/${remote}/${name}` || target === `refs/heads/${name}`) {
-      refused.push(`${name}: it is the target`);
+      keep(name, 'it is the target');
     } else
       rows.push({ branch: name, tip, upstream: null, ahead: null, behind: null, sync: remote });
   }
-  if (refused.length) throw new WorkflowError(`Deleted nothing. ${refused.join('; ')}`);
+  if (!rows.length) throw nothingDeleted(kept);
   const result = markPrMerged(repo, mergedBranches(repo, into, rows));
-  for (const row of result.branches) {
-    if (!PROVEN.includes(row.status)) {
-      refused.push(`${row.branch}: ${row.status}, not proven to be in ${into}`);
-    }
-  }
-  if (refused.length) throw new WorkflowError(`Deleted nothing. ${refused.join('; ')}`);
+  let proven = result.branches.filter((row) => {
+    if (PROVEN.includes(row.status)) return true;
+    keep(row.branch, `${row.status}, not proven to be in ${into}`);
+    return false;
+  });
   const github = githubRepo(gitRun(repo, ['remote', 'get-url', remote]).stdout);
   if (github) {
-    for (const row of result.branches) {
+    proven = proven.filter((row) => {
       let based: Json[];
       try {
         based = gh(repo, [
@@ -307,23 +387,19 @@ export function deleteRemoteMerged(repo: string, into: string, names: string[], 
           `repos/${github}/pulls?state=open&base=${encodeURIComponent(row.branch)}&per_page=100`,
         ]);
       } catch (error) {
-        throw new WorkflowError(
-          `Deleted nothing. Couldn't check for open PRs based on ${row.branch}: ${(error as Error).message}`,
-        );
+        keep(row.branch, `couldn't check for open PRs based on it: ${(error as Error).message}`);
+        return false;
       }
-      if (based.length) {
-        refused.push(
-          `${row.branch}: open PR ${based.map((pr) => `#${pr.number}`).join(', ')} is based on it; retarget it first`,
-        );
-      }
-    }
-    if (refused.length) throw new WorkflowError(`Deleted nothing. ${refused.join('; ')}`);
+      if (!based.length) return true;
+      const prs = based.map((pr) => `#${pr.number}`).join(', ');
+      keep(row.branch, `open PR ${prs} is based on it; retarget it first`);
+      return false;
+    });
   }
+  if (!proven.length) throw nothingDeleted(kept);
   // A lease on the checked tip, not a force: the delete is refused if anyone moved the branch.
-  const leases = result.branches.map(
-    (row) => `--force-with-lease=refs/heads/${row.branch}:${row.tip}`,
-  );
-  const deletes = result.branches.map((row) => `:refs/heads/${row.branch}`);
+  const leases = proven.map((row) => `--force-with-lease=refs/heads/${row.branch}:${row.tip}`);
+  const deletes = proven.map((row) => `:refs/heads/${row.branch}`);
   const pushed = spawn(
     ['git', '-C', repo, 'push', '--atomic', ...leases, remote, ...deletes],
     undefined,
@@ -349,13 +425,14 @@ export function deleteRemoteMerged(repo: string, into: string, names: string[], 
   return {
     remote,
     into,
-    deleted: result.branches.map((row) => ({
+    deleted: proven.map((row) => ({
       branch: row.branch,
       tip: row.tip,
       status: row.status,
       ...(row.pr ? { pr: row.pr } : {}),
       restore: `git push ${remote} ${row.tip}:refs/heads/${row.branch}`,
     })),
+    kept,
     fetched: { added: fetched.added, removed: fetched.removed, moved: fetched.moved },
     pr_lookup: result.pr_lookup,
   };

@@ -155,7 +155,7 @@ const pushRemote = remoteName
 const branchList = z
   .array(ref('Branch'))
   .min(1)
-  .describe('Branch names to delete, such as fix/login; all or none are deleted');
+  .describe('Branch names to delete, such as fix/login');
 
 server.registerTool(
   'get_settings',
@@ -232,14 +232,22 @@ server.registerTool(
   {
     title: 'List merged branches',
     description:
-      "Returns each local branch with whether its content is already in a target branch, using Git and, for squash merges, the target's merged pull requests on GitHub. Use it to tell which branches are safe to delete; it deletes nothing.",
-    inputSchema: z.object({ repo: repoInput, into: ref('Target branch') }),
+      "Returns each local branch, or only the named ones, with whether its content is already in a target branch, using Git and, for squash merges, the target's merged pull requests on GitHub. Use it to tell which branches are safe to delete; it deletes nothing.",
+    inputSchema: z.object({
+      repo: repoInput,
+      into: ref('Target branch'),
+      branches: z
+        .array(ref('Branch'))
+        .optional()
+        .describe('Local branch names to check, such as fix/login; default: every local branch'),
+    }),
     outputSchema: resultOutput,
     annotations: github,
   },
-  async ({ repo, into }) => {
+  async ({ repo, into, branches }) => {
     const root = project(repo);
-    return typeof root === 'string' ? helperJson(root, ['merged', `--into=${into}`]) : root;
+    if (typeof root !== 'string') return root;
+    return helperJson(root, ['merged', `--into=${into}`, ...(branches ?? [])]);
   },
 );
 
@@ -319,7 +327,7 @@ server.registerTool(
   {
     title: 'Delete merged branches',
     description:
-      'Deletes the named local branches, all or none, once each is proven to be in the target, and returns a command to restore each one. Use it after list_merged_branches; it refuses unproven branches, the target and any branch checked out in a worktree.',
+      'Deletes the named local branches proven to be in the target, returns a command to restore each one and lists the branches it kept with the reason. Use it after list_merged_branches; it keeps unproven branches, the target and any branch checked out in a worktree, and deletes nothing when none can go.',
     inputSchema: z.object({ repo: repoInput, into: ref('Target branch'), branches: branchList }),
     outputSchema: resultOutput,
     annotations: { ...deletes, openWorldHint: true },
@@ -336,7 +344,7 @@ server.registerTool(
   {
     title: 'Delete remote branches',
     description:
-      "Deletes the named branches on a remote, all or none, once each remote tip is proven to be in the target, and returns a command to restore each one. Use it to clean up merged branches on GitHub; it refuses the remote's default branch, unproven branches and any branch that moved since the check.",
+      "Deletes the named branches on a remote whose remote tip is proven to be in the target, returns a command to restore each one and lists the branches it kept with the reason. Use it to clean up merged branches on GitHub; it keeps the remote's default branch, unproven branches and branches an open PR is based on, deletes nothing when none can go and deletes nothing if a branch moved since the check.",
     inputSchema: z.object({
       repo: repoInput,
       into: ref('Target branch, such as origin/main'),

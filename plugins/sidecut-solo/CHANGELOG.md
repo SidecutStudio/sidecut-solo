@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.53.0] - 2026-12-03
+
+### Added
+
+- A new proof, `in-merged-pr`: a PR merged into the target from a branch of the same name carried the tip's work, because its head descends from the tip or one of its commits has the tip's files. This covers a branch left behind when its PR got review fixes and was squash-merged. Solo checks locally when it has the PR head, and asks GitHub otherwise.
+
+### Changed
+
+- `solo delete-merged` and `solo delete-remote-merged` delete the named branches that are proven to be merged and keep the rest, listing each under `kept` with the reason. They still delete the proven ones together, in one ref transaction or one atomic push, and delete nothing when none can go. The `delete_merged_branches` and `delete_remote_branches` tools say the same.
+- `solo merged --into REF BRANCH...` checks only the named branches and names any that don't exist. `list_merged_branches` takes the same list.
+
 ## [0.52.0] - 2026-12-03
 
 ### Added

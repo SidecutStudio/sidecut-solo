@@ -228,6 +228,13 @@ test('a helper refusal comes back as one sentence', async () => {
   expect(out.content[0]?.text).not.toContain('Blocked:');
 });
 
+test('list_merged_branches checks only the named branches', async () => {
+  const out = await call('list_merged_branches', { repo, into: 'main', branches: ['main'] });
+  expect(out.isError).toBeFalsy();
+  const result = out.structuredContent?.result as { branches: { branch: string }[] };
+  expect(result.branches.map((row) => row.branch)).toEqual(['main']);
+});
+
 test('started in its own folder, as Codex does, it asks for the project instead of guessing', async () => {
   const lines = [
     {

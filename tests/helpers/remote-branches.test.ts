@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { deleteRemoteMerged, fetchRemote, githubRepo } from '../../src/helper/lib/delivery.ts';
 import { git, gitRun } from '../../src/helper/lib/git.ts';
-import { cli, commit, makeRepo } from './fixture.ts';
+import { cli, commit, fakeGh, makeRepo } from './fixture.ts';
 
 /** A repo whose main is pushed to a bare origin. */
 function withRemote() {
@@ -65,12 +65,27 @@ describe('delete-remote-merged', () => {
     expect(remoteTip(remote, 'done')).toBe(tip);
   });
 
-  test('deletes nothing when any named branch is unproven', () => {
+  test('deletes the proven branches and keeps the rest with a reason', () => {
     const { repo, remote } = withBranches();
-    expect(() => deleteRemoteMerged(repo, 'origin/main', ['done', 'unique'])).toThrow(
-      'Deleted nothing. unique: unproven, not proven to be in origin/main',
+    fakeGh([{ args: ['api'], replies: [{ code: 1, stderr: 'offline' }] }]);
+    const result = deleteRemoteMerged(repo, 'origin/main', ['done', 'unique', 'main', 'gone']);
+    expect(result.deleted.map((row) => row.branch)).toEqual(['done']);
+    expect(result.kept).toEqual([
+      { branch: 'main', reason: 'it is the default branch of origin' },
+      { branch: 'gone', reason: 'no such branch on origin' },
+      { branch: 'unique', reason: 'unproven, not proven to be in origin/main' },
+    ]);
+    expect(remoteTip(remote, 'done')).toBeNull();
+    expect(remoteTip(remote, 'unique')).not.toBeNull();
+    expect(remoteTip(remote, 'main')).not.toBeNull();
+  });
+
+  test('deletes nothing when no named branch is proven', () => {
+    const { repo, remote } = withBranches();
+    fakeGh([{ args: ['api'], replies: [{ code: 1, stderr: 'offline' }] }]);
+    expect(() => deleteRemoteMerged(repo, 'origin/main', ['unique', 'main'])).toThrow(
+      'Deleted nothing. main: it is the default branch of origin; unique: unproven, not proven to be in origin/main',
     );
-    expect(remoteTip(remote, 'done')).not.toBeNull();
     expect(remoteTip(remote, 'unique')).not.toBeNull();
   });
 

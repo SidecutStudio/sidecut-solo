@@ -315,6 +315,24 @@ describe('merged', () => {
     expect(calls()).toEqual([]);
   });
 
+  test('named branches narrow the list, and an unknown name is refused', () => {
+    const { repo } = makeRepo();
+    squashMergedAndUnique(repo);
+    const calls = fakeGh([]);
+    const listed = cli(['--repo', repo, 'merged', '--into', 'main', 'squashed', 'behind']);
+    expect(listed.stderr).toBe('');
+    const found = JSON.parse(listed.stdout).branches as { branch: string; status: string }[];
+    expect(found.map((row) => [row.branch, row.status])).toEqual([
+      ['squashed', 'squash-merged'],
+      ['behind', 'ancestor'],
+    ]);
+    // Only the named branches are checked, so a proven pair needs no GitHub lookup.
+    expect(calls()).toEqual([]);
+    const unknown = cli(['--repo', repo, 'merged', '--into', 'main', 'squashed', 'gone']);
+    expect(unknown.code).toBe(2);
+    expect(unknown.stderr).toContain('No local branch named gone');
+  });
+
   test('a PR merge commit must be reachable from the resolved target', () => {
     const { repo } = makeRepo();
     const tip = squashThenEdit(repo);
@@ -344,6 +362,155 @@ describe('merged', () => {
   });
 });
 
+/**
+ * A PR from `early` got one more commit after the local tip, then was squash-merged into main,
+ * and main edited the same file later, so Git alone can't prove the tip landed. Returns the
+ * local tip, the PR head and the squash commit.
+ */
+function squashedAfterTip(repo: string) {
+  git(repo, ['checkout', '-b', 'early']);
+  commit(repo, 'feature.txt', 'one\n', 'feature');
+  const tip = git(repo, ['rev-parse', 'HEAD']);
+  commit(repo, 'feature.txt', 'one\ntwo\n', 'review fix');
+  const head = git(repo, ['rev-parse', 'HEAD']);
+  git(repo, ['checkout', 'main']);
+  git(repo, ['merge', '--squash', 'early']);
+  git(repo, ['commit', '-m', 'feature (#7)']);
+  const squash = git(repo, ['rev-parse', 'HEAD']);
+  commit(repo, 'feature.txt', 'one, revised\n', 'later edit on main');
+  git(repo, ['branch', '--force', 'early', tip]);
+  return { tip, head, squash };
+}
+
+function mergedPr(number: number, head: string, ref: string, mergeCommit: string) {
+  return { ...restMerged(number, head, mergeCommit), head: { sha: head, ref } };
+}
+
+describe('in-merged-pr', () => {
+  test('a tip behind a merged PR head is proven locally', () => {
+    const { repo } = makeRepo();
+    const { head, squash } = squashedAfterTip(repo);
+    expect(rows(mergedBranches(repo, 'main').branches).early?.status).toBe('unproven');
+    const calls = fakeGh([
+      {
+        args: ['api', '--paginate', '--slurp'],
+        replies: [{ stdout: [[mergedPr(7, head, 'early', squash)]] }],
+      },
+    ]);
+    const found = rows(markPrMerged(repo, mergedBranches(repo, 'main')).branches);
+    expect(found.early).toMatchObject({ status: 'in-merged-pr', pr: 7 });
+    expect(calls()).toHaveLength(1);
+  });
+
+  test('a tip whose tree matches a PR commit is proven locally', () => {
+    const { repo } = makeRepo();
+    const { tip, squash } = squashedAfterTip(repo);
+    // The PR held a rewritten copy of the tip: same files, different commit.
+    git(repo, ['checkout', '-q', '--detach', tip]);
+    git(repo, ['commit', '--amend', '-m', 'feature, reworded']);
+    const rewritten = git(repo, ['rev-parse', 'HEAD']);
+    git(repo, ['checkout', '-q', 'main']);
+    fakeGh([
+      {
+        args: ['api', '--paginate', '--slurp'],
+        replies: [{ stdout: [[mergedPr(7, rewritten, 'early', squash)]] }],
+      },
+    ]);
+    const found = rows(markPrMerged(repo, mergedBranches(repo, 'main')).branches);
+    expect(found.early).toMatchObject({ status: 'in-merged-pr', pr: 7 });
+  });
+
+  test('asks GitHub when the PR head is not here', () => {
+    const { repo } = makeRepo();
+    const { tip, squash } = squashedAfterTip(repo);
+    const remoteHead = 'a'.repeat(40);
+    const calls = fakeGh([
+      {
+        args: ['api', '--paginate', '--slurp'],
+        replies: [{ stdout: [[mergedPr(7, remoteHead, 'early', squash)]] }],
+      },
+      {
+        args: ['api', `repos/{owner}/{repo}/compare/${remoteHead}...${tip}`],
+        replies: [{ stdout: { status: 'behind' } }],
+      },
+    ]);
+    const found = rows(markPrMerged(repo, mergedBranches(repo, 'main')).branches);
+    expect(found.early).toMatchObject({ status: 'in-merged-pr', pr: 7 });
+    expect(calls().some((call) => call[1]?.includes('/compare/'))).toBe(true);
+  });
+
+  test("matches a PR commit's tree through GitHub", () => {
+    const { repo } = makeRepo();
+    const { tip, squash } = squashedAfterTip(repo);
+    const remoteHead = 'a'.repeat(40);
+    fakeGh([
+      {
+        args: ['api', '--paginate', '--slurp', 'repos/{owner}/{repo}/pulls/7/commits?per_page=100'],
+        replies: [
+          { stdout: [[{ commit: { tree: { sha: git(repo, ['rev-parse', `${tip}^{tree}`]) } } }]] },
+        ],
+      },
+      {
+        args: ['api', '--paginate', '--slurp'],
+        replies: [{ stdout: [[mergedPr(7, remoteHead, 'early', squash)]] }],
+      },
+      {
+        args: ['api', 'repos/{owner}/{repo}/compare/'],
+        replies: [{ stdout: { status: 'diverged' } }],
+      },
+    ]);
+    const found = rows(markPrMerged(repo, mergedBranches(repo, 'main')).branches);
+    expect(found.early).toMatchObject({ status: 'in-merged-pr', pr: 7 });
+  });
+
+  test('stays unproven for a diverged tip, another branch name or a merge outside the target', () => {
+    const { repo } = makeRepo();
+    const { tip, squash } = squashedAfterTip(repo);
+    const remoteHead = 'a'.repeat(40);
+    fakeGh([
+      {
+        args: ['api', '--paginate', '--slurp', 'repos/{owner}/{repo}/pulls/7/commits?per_page=100'],
+        replies: [{ stdout: [[{ commit: { tree: { sha: '0'.repeat(40) } } }]] }],
+      },
+      {
+        args: ['api', '--paginate', '--slurp'],
+        replies: [
+          {
+            stdout: [
+              [
+                mergedPr(7, remoteHead, 'early', squash),
+                mergedPr(8, git(repo, ['rev-parse', 'main']), 'other-name', squash),
+                mergedPr(9, git(repo, ['rev-parse', 'main']), 'early', '1'.repeat(40)),
+              ],
+            ],
+          },
+        ],
+      },
+      {
+        args: ['api', 'repos/{owner}/{repo}/compare/'],
+        replies: [{ stdout: { status: 'diverged' } }],
+      },
+    ]);
+    const found = rows(markPrMerged(repo, mergedBranches(repo, 'main')).branches);
+    expect(found.early?.status).toBe('unproven');
+    expect(git(repo, ['rev-parse', 'early'])).toBe(tip);
+  });
+
+  test('delete-merged deletes a branch proven this way', () => {
+    const { repo } = makeRepo();
+    const { head, squash } = squashedAfterTip(repo);
+    fakeGh([
+      {
+        args: ['api', '--paginate', '--slurp'],
+        replies: [{ stdout: [[mergedPr(7, head, 'early', squash)]] }],
+      },
+    ]);
+    const result = deleteMerged(repo, 'main', ['early']);
+    expect(result.deleted[0]).toMatchObject({ branch: 'early', status: 'in-merged-pr' });
+    expect(localBranches(repo).has('early')).toBe(false);
+  });
+});
+
 describe('delete-merged', () => {
   test('removes proven branches and says how to restore them', () => {
     const { repo } = makeRepo();
@@ -356,12 +523,25 @@ describe('delete-merged', () => {
     expect(gitRun(repo, ['config', '--get', 'branch.squashed.remote']).code).not.toBe(0);
   });
 
-  test('deletes nothing if any branch is unproven', () => {
+  test('deletes the proven branches and keeps the rest with a reason', () => {
     const { repo } = makeRepo();
     squashMergedAndUnique(repo);
     fakeGh([{ args: ['api'], replies: [{ code: 1, stderr: 'offline' }] }]);
-    expect(() => deleteMerged(repo, 'main', ['squashed', 'unique'])).toThrow(
-      /Deleted nothing.*unique: unproven/,
+    const result = deleteMerged(repo, 'main', ['squashed', 'unique', 'missing']);
+    expect(result.deleted.map((row) => row.branch)).toEqual(['squashed']);
+    expect(result.kept).toEqual([
+      { branch: 'unique', reason: 'unproven, not proven to be in main' },
+      { branch: 'missing', reason: 'no such local branch' },
+    ]);
+    expect(localBranches(repo)).toEqual(new Set(['main', 'behind', 'unique']));
+  });
+
+  test('deletes nothing when no named branch is proven', () => {
+    const { repo } = makeRepo();
+    squashMergedAndUnique(repo);
+    fakeGh([{ args: ['api'], replies: [{ code: 1, stderr: 'offline' }] }]);
+    expect(() => deleteMerged(repo, 'main', ['unique', 'main'])).toThrow(
+      'Deleted nothing. unique: unproven, not proven to be in main; main: it is the target',
     );
     expect(localBranches(repo)).toEqual(new Set(['main', 'squashed', 'behind', 'unique']));
   });
