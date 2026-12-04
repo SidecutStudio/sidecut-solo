@@ -39,21 +39,20 @@ Find defects supported by evidence and report the limits of the review.
 | --- | --- | --- |
 | light | Only prose docs, lockfiles with their `package.json`, licences and images, or 10 changed lines or fewer in one source file; never instructions for agents, specifications or deep areas | A careful same-agent pass, recorded as same-agent. No worker. |
 | standard | Ordinary features and fixes, and changes to skills, references, agent instructions or specifications | One independent reviewer on the review model and effort below, then a same-agent check of its claims |
-| deep | Sign-in, accounts, secrets, tokens, encryption, payments, stored data, CI and release machinery, hooks, host settings, the merge policy, code owners, or over 40 files or 1,500 lines | One reviewer on the parent model. Use the refuter only on surprising blocker or major findings |
+| deep | Sign-in, accounts, secrets, tokens, encryption, payments, stored data, CI and release machinery, hooks, host settings, the merge policy, code owners, or over 40 files or 1,500 lines | One reviewer on the `deep_review` model below. Use the refuter only on surprising blocker or major findings |
 
 The `review` setting changes the default. `auto` uses the table. `deep` makes every change deep, as before levels existed. `light` makes every change below deep same-agent, agent instructions included; a deep area stays deep.
 
 Brief a worker with the repository, base and head SHAs, the intended behavior, what is already checked and the level. Ask for blocker and major findings with evidence, and minor ones only when they're cheap to fix. Don't ask for a general opinion.
 
-Read `review_model`, `codex_review_model` and `review_effort` from `solo config` (or `get_settings`), which merges `.solo/config.toml` with the personal override and fills defaults. Set them when starting the reviewer; leaving them out runs it on the parent's model and effort.
+Run `solo models` (with `--host claude`, `codex` or `agy` for your host). Its `review` entry is the standard reviewer's model and effort, from `review_tier`, `review_effort` and any pin; its `deep_review` entry is the deep reviewer's, from `deep_review_tier`. Pass exactly what it returns; leaving them out runs the reviewer on the parent's model. A `warning` (a stale pin, or a list it couldn't read) goes in the report.
 
-- **Standard in Claude Code:** pass `model: <review_model>` (default `sonnet`) and `effort: <review_effort>` to the Agent tool.
-- **Standard in Codex:** pass `reasoning_effort: <review_effort>` to `spawn_agent`, plus `model: <codex_review_model>` when it is set to a model the host lists. Unset, the reviewer keeps the parent's model.
-- **Standard in Gemini/Antigravity:** pass `Model: "flash"` (or the user's requested model) to `invoke_subagent`.
-- **Deep, all hosts:** pass no model and no effort (`inherit` in Gemini/Antigravity), so the reviewer runs on the parent's model and effort.
-- **Refuter:** on a standard review, the standard model and effort; on a deep review, no override.
+- **Claude Code:** pass `model` and `effort` to the Agent tool.
+- **Codex:** pass `model` and `reasoning_effort` to `spawn_agent`.
+- **Gemini/Antigravity:** pass the model id as `Model` to `invoke_subagent`; its effort is part of the id.
+- **Refuter:** the same model and effort as the review it checks.
 
-Say which model and effort ran in the review record.
+Record the model and effort that ran with `solo review --model "<host> <model> <effort>"`.
 
 After fixes, decide coverage with Review a changed head in [heads-and-records.md](references/heads-and-records.md), then pick the level:
 
@@ -96,7 +95,7 @@ Count open Critical design findings as blockers. Give code workers the code half
 
 ## Red flags
 
-- Starts a standard reviewer without `review_model` and `review_effort`, so it runs on the parent's model (0.34.0).
+- Starts a reviewer without the model and effort `solo models` gives, so it runs on the parent's model (0.34.0), or on a model name from memory that the host has retired (0.61.0).
 - Sends the fixes for minor findings on a deep-reviewed change back for another full deep round (0.41.1).
 - Reviews a standard change alone and only recommends the reviewer agent (0.21.0).
 - Raises `deep_review_rounds` to get past the cap (0.60.0).

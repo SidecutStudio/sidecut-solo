@@ -52,13 +52,13 @@ If the helper cannot run, report helper blocked. Read settings and Git directly 
 
 Read `.solo/config.toml` and optional `.solo/config.local.toml`; the local file overrides committed settings. Since Solo 0.50.0 the older `solo-workflow.toml` is never read: `solo config` reports it as `move_needed` until `solo-setup` moves it.
 
-Settings cover named `checks`, `base_branch`, `merge`, `merge_method`, `required_checks`, `worktrees`, `protected_paths`, `review`, `review_model`, `codex_review_model`, `review_effort`, `deep_review_rounds`, `voice_guide`, `plans_dir`, `detail`, `commit_style`, `[integrations]` and `[[packs]]`. The plugin's `assets/settings/config.template.toml` lists each with its default. Use `solo-setup` for changes.
+Settings cover named `checks`, `base_branch`, `merge`, `merge_method`, `required_checks`, `worktrees`, `protected_paths`, `review`, `review_tier`, `deep_review_tier`, `review_effort`, `review_model`, `codex_review_model`, `agy_review_model`, `deep_review_rounds`, `voice_guide`, `plans_dir`, `detail`, `commit_style`, `[integrations]` and `[[packs]]`. The plugin's `assets/settings/config.template.toml` lists each with its default. Use `solo-setup` for changes.
 
 Only the repository's generator changes protected paths. Invalid settings block delivery commands; fix them before continuing delivery.
 
 `worktrees` chooses always, when-overlapping or never. Under never, overlapping edits need a safe decision rather than a hidden alternate worktree.
 
-`review` chooses auto, deep or light. A standard review runs on `review_model` in Claude Code (default `sonnet`) or `codex_review_model` in Codex (default the parent's model), at `review_effort` on both (low, medium or high; default `medium`). solo-review explains the levels and how to pass them.
+`review` chooses auto, deep or light. The reviewer's model comes from a tier, not a name: `review_tier` for standard reviews and `deep_review_tier` for deep ones (fast, standard or deep). `solo models` maps the tier to each host, reading Codex's and Antigravity's live model lists, and a pin (`review_model`, `codex_review_model`, `agy_review_model`) wins only while its host lists it. solo-review explains how to pass them.
 
 ## Agents
 
@@ -77,9 +77,9 @@ Start the reviewer and refuter on the model and effort their review level names,
 
 Claude Code starts the Agent tool's `general-purpose` agent with the prompt file's text at the top of its prompt; the Agent tool takes `model` and `effort`.
 
-Codex spawns a general worker with `spawn_agent`, passing the prompt file's text as its instructions, and `model` and `reasoning_effort` as the role needs them; use only model names the host lists.
+Codex spawns a general worker with `spawn_agent`, passing the prompt file's text as its instructions, and `model` and `reasoning_effort` as the role needs them, from `solo models`.
 
-Gemini/Antigravity uses `invoke_subagent` with `TypeName: "self"` and the prompt file's text at the top of the task, using `Model` (`inherit`, `flash_lite`, `flash`, or `pro`).
+Gemini/Antigravity uses `invoke_subagent` with `TypeName: "self"` and the prompt file's text at the top of the task, with `Model` set to the id `solo models` gives, or `inherit` for the parent's model.
 
 Read-only roles receive no publication or destructive permission. Read-only instructions and tool restrictions are not a sandbox guarantee; shell tools can have effects.
 

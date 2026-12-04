@@ -142,6 +142,12 @@ describe('deep review workflow', () => {
     expect(calls.find((c) => c.label === 'review runtime')?.opts.model).toBe('opus');
   });
 
+  test('the strong model comes from the deep tier when the skill passes it', async () => {
+    const files = ['src/a.ts', 'app/ui/B.tsx'];
+    const { calls } = run(standard({}), { ...ARGS, files, strong_model: 'claude-opus-9' });
+    expect(calls.find((c) => c.label === 'review interactions')?.opts.model).toBe('claude-opus-9');
+  });
+
   test('a failed interactions reviewer blocks ready', async () => {
     const base = standard({});
     const { out } = run((prompt, opts) =>

@@ -3,12 +3,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname, join } from 'node:path';
 import { parse } from 'smol-toml';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { KEYS, load } from '../../src/helper/lib/config.ts';
-import {
-  renameInComment,
-  TEMPLATE_VERSION,
-  templatePath,
-} from '../../src/helper/lib/settings-file.ts';
+import { KEYS, load, TEMPLATE_VERSION } from '../../src/helper/lib/config.ts';
+import { renameInComment, templatePath } from '../../src/helper/lib/settings-file.ts';
 import { cli, makeRepo, scratch } from './fixture.ts';
 
 const FLEET = join(import.meta.dirname, '..', 'fixtures', 'settings');
@@ -287,7 +283,8 @@ describe('.solo/config.toml', () => {
     expect(shown.changes.map((c: { path: string }) => c.path)).toContain('.solo/config.toml');
     config(repo, '--refresh', '--write');
     const text = readFileSync(join(repo, '.solo/config.toml'), 'utf8');
-    expect(text.split('\n')[0]).toBe(`# solo-template-version: ${TEMPLATE_VERSION}`);
+    // No version line counts as 1, and a rebuild leaves it there until the new keys are answered.
+    expect(text.split('\n')[0]).toBe('# solo-template-version: 1');
     expect(parse(text)).toEqual(parse(source));
     expect(text).toContain('# Our merge rule.\nmerge = "when-green"  # agreed');
     expect(config(repo, '--refresh').notes.join(' ')).toContain('is current');

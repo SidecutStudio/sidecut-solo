@@ -1,4 +1,4 @@
-# solo-template-version: 1
+# solo-template-version: 2
 # Sidecut Solo settings for this repository, read by every Solo skill. Every key is optional:
 # a commented key keeps the default shown. One person's overrides go in .solo/config.local.toml
 # (gitignored), and personal defaults for every project in ~/.config/solo/preferences.toml.
@@ -20,15 +20,20 @@ required_checks = ["gate", "check"]
 # --- Review ---
 
 # review = "auto"                  # auto | deep | light: how hard a review looks
-# review_model = "sonnet"          # Claude Code model for standard reviews
-# codex_review_model = ""          # Codex model for standard reviews, one the host lists; unset keeps the parent's
-# review_effort = "medium"         # low | medium | high, both hosts
+review_tier = "standard"           # fast | standard | deep: the reviewer model for standard reviews; `solo models` names it on each host
+deep_review_tier = "deep"          # fast | standard | deep: the reviewer model for deep reviews
+# review_effort = "medium"         # low | medium | high: reasoning effort for standard reviews on every host
+# review_model = ""                # pin a Claude Code model in place of review_tier; "" lets the tier pick
+# codex_review_model = ""          # pin a Codex model in place of review_tier, used only while `codex debug models` lists it
+agy_review_model = ""              # pin an Antigravity model in place of review_tier, used only while `agy models` lists it
 # deep_review_rounds = 3           # deep reviews of one change before solo review refuses another
 
 # --- Writing ---
 
 voice_guide = "VOICE.md"
-# plans_dir = ""                   # where solo-plan saves plans (outside the repo only in a local or personal file); "" uses the repo's plans folder, else docs/plans/
+plans_dir = "docs/plans"           # where solo-plan saves plans (outside the repo only in a local or personal file); "" uses the repo's plans folder, else docs/plans/
+# detail = "short"                 # short | full: reports open with the outcome; short folds the details, full shows them open
+commit_style = "conventional"      # match | conventional: follow the repo's recent commit subjects, or type(scope): summary
 
 # --- Checks to run (name = command) ---
 

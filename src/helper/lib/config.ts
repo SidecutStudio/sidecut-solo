@@ -5,6 +5,7 @@ import { homedir } from 'node:os';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { parse } from 'smol-toml';
 import { git } from './git.ts';
+import { PIN_KEYS, TIERS } from './models.ts';
 import { REVIEW_POLICIES } from './review.ts';
 
 const LAYERS = ['.solo/config.toml', '.solo/config.local.toml'] as const;
@@ -19,11 +20,14 @@ const REVIEW_EFFORTS = ['low', 'medium', 'high'] as const;
 const DETAIL_LEVELS = ['short', 'full'] as const;
 const COMMIT_STYLES = ['match', 'conventional'] as const;
 const INTEGRATIONS = ['issue_tracker', 'task_board', 'ci'];
-const PERSONAL_KEYS = new Set([
+export const PERSONAL_KEYS = new Set([
   'worktrees',
   'review',
+  'review_tier',
+  'deep_review_tier',
   'review_model',
   'codex_review_model',
+  'agy_review_model',
   'review_effort',
   'deep_review_rounds',
   'voice_guide',
@@ -43,8 +47,11 @@ export const KEYS: Record<string, Kind> = {
   worktrees: 'string',
   protected_paths: 'list',
   review: 'string',
+  review_tier: 'string',
+  deep_review_tier: 'string',
   review_model: 'string',
   codex_review_model: 'string',
+  agy_review_model: 'string',
   review_effort: 'string',
   deep_review_rounds: 'number',
   voice_guide: 'string',
@@ -56,14 +63,57 @@ export const KEYS: Record<string, Kind> = {
 };
 /** Fields a [[packs]] entry may hold. */
 const PACK_FIELDS = ['source', 'ref', 'path', 'pack'];
+/**
+ * The settings template version and the Solo release each key arrived in. A key added to the
+ * template raises TEMPLATE_VERSION, and `solo config` lists it under new_settings for any file built
+ * on an older version until someone answers it. Keys that predate the template are recorded at
+ * 0.49.0, the release that introduced it.
+ */
+export const KEY_ARRIVALS: Record<string, { template: number; release: string }> = {
+  base_branch: { template: 1, release: '0.49.0' },
+  checks: { template: 1, release: '0.49.0' },
+  merge: { template: 1, release: '0.49.0' },
+  merge_method: { template: 1, release: '0.49.0' },
+  required_checks: { template: 1, release: '0.49.0' },
+  worktrees: { template: 1, release: '0.49.0' },
+  protected_paths: { template: 1, release: '0.49.0' },
+  review: { template: 1, release: '0.49.0' },
+  review_model: { template: 1, release: '0.49.0' },
+  codex_review_model: { template: 1, release: '0.49.0' },
+  review_effort: { template: 1, release: '0.49.0' },
+  deep_review_rounds: { template: 1, release: '0.49.0' },
+  voice_guide: { template: 1, release: '0.49.0' },
+  integrations: { template: 1, release: '0.49.0' },
+  packs: { template: 1, release: '0.49.0' },
+  plans_dir: { template: 1, release: '0.50.0' },
+  detail: { template: 1, release: '0.52.0' },
+  commit_style: { template: 1, release: '0.52.0' },
+  review_tier: { template: 2, release: '0.61.0' },
+  deep_review_tier: { template: 2, release: '0.61.0' },
+  agy_review_model: { template: 2, release: '0.61.0' },
+};
+/** The current settings template version: the newest key's. */
+export const TEMPLATE_VERSION = Math.max(...Object.values(KEY_ARRIVALS).map((a) => a.template));
+const VERSION_LINE = /^#\s*solo-template-version:\s*(\d+)\s*$/;
+
+/** The template version a settings file names in its version line, or undefined when it names none. */
+export function templateVersionOf(text: string): number | undefined {
+  for (const line of text.split('\n')) {
+    const match = VERSION_LINE.exec(line);
+    if (match) return Number(match[1]);
+  }
+  return undefined;
+}
+
 // What the skills do for a key nobody set. base_branch has no default: read it from the repo.
-// review_model is the Claude Code model; codex_review_model has none, so Codex keeps the parent's.
+// The pins (review_model, codex_review_model, agy_review_model) have none: the tiers pick the model.
 export const DEFAULTS = {
   merge: 'ask',
   merge_method: 'squash',
   worktrees: 'when-overlapping',
   review: 'auto',
-  review_model: 'sonnet',
+  review_tier: 'standard',
+  deep_review_tier: 'deep',
   review_effort: 'medium',
   deep_review_rounds: 3,
   detail: 'short',
@@ -74,6 +124,8 @@ const CHOICES: Record<string, readonly string[]> = {
   merge_method: MERGE_METHODS,
   worktrees: WORKTREE_POLICIES,
   review: REVIEW_POLICIES,
+  review_tier: TIERS,
+  deep_review_tier: TIERS,
   review_effort: REVIEW_EFFORTS,
   detail: DETAIL_LEVELS,
   commit_style: COMMIT_STYLES,
@@ -88,8 +140,11 @@ type Settings = {
   worktrees?: string;
   protected_paths?: string[];
   review?: string;
+  review_tier?: string;
+  deep_review_tier?: string;
   review_model?: string;
   codex_review_model?: string;
+  agy_review_model?: string;
   review_effort?: string;
   deep_review_rounds?: number;
   voice_guide?: string;
@@ -160,7 +215,7 @@ function kindOf(value: unknown): Kind | 'other' {
 }
 
 /** [key, message] for every key that is unknown or holds a value the skills can't use. */
-function problems(
+export function settingProblems(
   data: Record<string, unknown>,
   name: string,
   personal: boolean,
@@ -277,6 +332,51 @@ function pinsOldAgentskills(root: string): boolean {
   return old(/#(v\d+\.\d+\.\d+)$/.exec(spec)?.[1] ?? spec) ?? false;
 }
 
+type NewSetting = {
+  key: string;
+  /** The file to save the answer in: .solo/config.toml, or the personal preferences file. */
+  file: string;
+  since: string;
+  default: unknown;
+  choices?: readonly string[];
+};
+
+/**
+ * Keys newer than a file's template version that it doesn't set: the team's .solo/config.toml
+ * (a key its local override sets counts as answered) and the personal preferences file (personal
+ * keys only). Each is asked once; answering raises the file's version line.
+ */
+function newSettings(
+  read: Map<string, { version: number; keys: Set<string> }>,
+  preferences: string,
+): NewSetting[] {
+  const entry = (key: string, file: string): NewSetting => ({
+    key,
+    file,
+    since: KEY_ARRIVALS[key]?.release as string,
+    default: (DEFAULTS as Record<string, unknown>)[key] ?? '',
+    ...(CHOICES[key] ? { choices: CHOICES[key] } : {}),
+  });
+  const out: NewSetting[] = [];
+  const team = read.get(LAYERS[0]);
+  if (team) {
+    const local = read.get(LAYERS[1])?.keys ?? new Set();
+    for (const [key, { template }] of Object.entries(KEY_ARRIVALS))
+      if (template > team.version && !team.keys.has(key) && !local.has(key))
+        out.push(entry(key, LAYERS[0]));
+  }
+  const personal = read.get(preferences);
+  if (personal) {
+    for (const [key, { template }] of Object.entries(KEY_ARRIVALS))
+      if (PERSONAL_KEYS.has(key) && template > personal.version && !personal.keys.has(key))
+        out.push(entry(key, PERSONAL_FILE));
+  }
+  return out;
+}
+
+/** How settings name the personal preferences file. */
+export const PERSONAL_FILE = '~/.config/solo/preferences.toml';
+
 export type Loaded = {
   root: string;
   files: string[];
@@ -287,6 +387,8 @@ export type Loaded = {
   problems: string[];
   /** True when the old settings files are here and .solo/config.toml isn't: a move is due. */
   move_needed?: boolean;
+  /** Keys added to Solo since a settings file's template version that nobody has answered yet. */
+  new_settings?: NewSetting[];
   /** Old settings files (solo-workflow.toml, solo-workflow.local.toml), which Solo no longer reads. */
   stale_files?: string[];
   hint?: string;
@@ -313,26 +415,35 @@ export function load(repo: string): Loaded {
       `${stale.join(' and ')}: no longer read; settings now live in .solo/config.toml (move them with \`solo config --migrate\`)`,
     );
   }
+  /** Each file read: its template version (1 with no version line) and the keys it sets. */
+  const read = new Map<string, { version: number; keys: Set<string> }>();
   for (const name of [preferences, ...LAYERS]) {
     const personal = name === preferences;
     const path = personal ? name : join(root, name);
     if (!present(path)) continue;
     let data: Record<string, unknown>;
     try {
-      data = parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
+      const text = readFileSync(path, 'utf8');
+      data = parse(text) as Record<string, unknown>;
+      read.set(name, { version: templateVersionOf(text) ?? 1, keys: new Set(Object.keys(data)) });
     } catch (error) {
       found.push(`${name}: can't be read (${(error as Error).message})`);
       continue;
     }
     if (personal) userPreferences = name;
     else files.push(name);
-    const issues = problems(data, name, personal, root);
+    const issues = settingProblems(data, name, personal, root);
     found.push(...issues.map(([, message]) => message));
     const bad = new Set(issues.map(([key]) => key));
     for (const [key, value] of Object.entries(data)) {
       if (bad.has(key)) continue;
       // An empty plans_dir is the template's way of saying "the default": it never hides a lower layer's.
-      if (key === 'plans_dir' && !(value as string).trim()) continue;
+      // So does an empty pin: it says "no pin, the tier picks".
+      if (
+        (key === 'plans_dir' || Object.values(PIN_KEYS).includes(key)) &&
+        !(value as string).trim()
+      )
+        continue;
       const prior = merged[key];
       if (key === 'packs') {
         // Every layer adds packs; none removes another's. Each entry keeps where it was declared.
@@ -359,6 +470,8 @@ export function load(repo: string): Loaded {
     defaults,
     problems: found,
   };
+  const added = newSettings(read, preferences);
+  if (added.length) result.new_settings = added;
   if (userPreferences) result.user_preferences = userPreferences;
   if (moveNeeded) result.move_needed = true;
   if (stale.length) result.stale_files = stale;

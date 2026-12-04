@@ -21,6 +21,8 @@ export type Review = {
   notes?: string;
   level?: string;
   scope?: string;
+  /** The model and effort the review ran on, as `solo models` resolved them. */
+  model?: string;
   deep_round?: number;
   branch?: string;
   owner_approval?: { words: string; at: string; decision?: string };
@@ -265,6 +267,7 @@ export function saveReview(
     blocking_findings: review.blocking_findings,
     notes: review.notes,
     ...(review.level ? { level: review.level, scope } : {}),
+    ...(review.model?.trim() ? { model: review.model.trim() } : {}),
     ...(branch ? { branch } : {}),
     ...(judged?.round ? { deep_round: judged.round } : {}),
     ...(approval ? { owner_approval: approval } : {}),

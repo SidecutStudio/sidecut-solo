@@ -6,10 +6,16 @@ The terms Sidecut Solo uses across its skills, helper CLI, MCP server, and hooks
 
 | Term | Meaning | Lives in |
 | --- | --- | --- |
-| **Settings** | Layered repository and personal rules (`base_branch`, `merge`, `required_checks`, `worktrees`, `review`, `plans_dir`, `detail`, `commit_style`, `[[packs]]`) loaded from `.solo/config.toml`, `.solo/config.local.toml`, and `~/.config/solo/preferences.toml`. | `src/helper/lib/config.ts`, `src/helper/lib/settings-file.ts` |
+| **Settings** | Layered repository and personal rules (`base_branch`, `merge`, `required_checks`, `worktrees`, `review`, `review_tier`, `deep_review_tier`, `plans_dir`, `detail`, `commit_style`, `[[packs]]`) loaded from `.solo/config.toml`, `.solo/config.local.toml`, and `~/.config/solo/preferences.toml`. | `src/helper/lib/config.ts`, `src/helper/lib/settings-file.ts` |
+| **Settings template version** | The `# solo-template-version: N` first line of a settings file: the template it was answered up to (none counts as 1). Each key records the version and release it arrived in, and adding a key raises the version. | `src/helper/lib/config.ts` (`KEY_ARRIVALS`), `plugins/sidecut-solo/assets/settings/config.template.toml` |
+| **New setting** | A key newer than a file's template version that the file doesn't set, listed by `solo config` as `new_settings`. The next skill that would use it asks once; `solo config --answer` saves the answer, a kept default included, and raises the version line once every newer key is answered: a once-only question. | `src/helper/lib/config.ts`, `src/helper/lib/settings-file.ts` |
+| **Model tier** | `fast`, `standard` or `deep`: the role a reviewer model plays. Settings name a tier (`review_tier`, `deep_review_tier`), never a model. | `src/helper/lib/models.ts` |
+| **Tier table** | The one map from each tier to each host: a Claude Code alias, and for Codex and Antigravity a model family and effort that `solo models` matches against the host's live list, with a last known name for when the list can't be read. | `src/helper/lib/models.ts` (`TIER_TABLE`) |
+| **Pin** | A model named in settings (`review_model`, `codex_review_model`, `agy_review_model`) in place of the review tier's. `""` means no pin. | `src/helper/lib/models.ts` |
+| **Stale pin** | A pin its host no longer lists. The tier is used instead, with a warning, and `solo config` lists it under `stale_settings` with a one-line fix. | `src/helper/lib/models.ts` (`stalePins`) |
 | **Task** | A named unit of work recorded under `.git/solo-tasks/<id>.json` with its goal, phase, snapshot fingerprint, owned worktrees, and reconciliation history. | `src/helper/lib/state.ts` |
 | **Worktree** | A Git working tree belonging to the repository, tracked with its branch, dirty file counts, and `missing` or `broken` status so cleanup never drops unpreserved work. | `src/helper/lib/git.ts` |
-| **Review** | A saved record under `.git/solo-reviews/<sha>.json` naming the reviewed commit SHA, reviewer (`same-agent`, `independent`, `user`), `level` (`light`, `standard`, `deep`), `scope` (`whole`, `fix-diff`), and `blocking_findings`, plus `owner_approval` (the owner's words and time) when the owner chose a review the helper would refuse. | `src/helper/lib/reviews.ts`, `src/helper/lib/review.ts` |
+| **Review** | A saved record under `.git/solo-reviews/<sha>.json` naming the reviewed commit SHA, reviewer (`same-agent`, `independent`, `user`), `level` (`light`, `standard`, `deep`), `scope` (`whole`, `fix-diff`), `model` (what it ran on), and `blocking_findings`, plus `owner_approval` (the owner's words and time) when the owner chose a review the helper would refuse. | `src/helper/lib/reviews.ts`, `src/helper/lib/review.ts` |
 | **Delivery** | Pushing a branch (`solo push`), verifying required GitHub checks (`solo checks`), and merging (`solo merge`) or handing off to GitHub automerge (`solo automerge`) at the exact reviewed head. | `src/helper/lib/delivery.ts`, `src/helper/lib/handoff.ts` |
 | **Authorization** | Explicit permission flags separating merge approval (`--authorized`), publication approval (`--publication-authorized`), and host scope (`--host-scope`) before any remote write. | `src/helper/lib/authorization.ts` |
 | **Context pack** | A folder of Markdown rules with YAML frontmatter (`title`, `applies_when`, `tags`) under `docs/context-packs/` or a pinned Git source under `[[packs]]`, matched against touched paths by `solo packs`. | `src/helper/lib/packs.ts` |
@@ -19,6 +25,7 @@ The terms Sidecut Solo uses across its skills, helper CLI, MCP server, and hooks
 ## Lifecycles
 
 - **Task end state:** `in_progress | needs_reconciliation | completed | blocked`
+- **Model tier:** `fast | standard | deep`
 - **Review level:** `light | standard | deep` (capped at `deep_review_rounds`, default `3`, for `scope = "whole"`)
 - **Merge policy:** `ask | when-green | never`
 - **Branch merge proof:** `ancestor | squash-merged | content-in-target | pr-merged | in-merged-pr | unproven`. All but `in-merged-pr` and `unproven` mean the branch is in the target; `in-merged-pr` means the tip, or a commit with the same files, is kept in a merged PR's history on GitHub (`refs/pull/N/head`), its changes possibly revised before the merge.
