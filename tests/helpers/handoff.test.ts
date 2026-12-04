@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { failedCheckSteps } from '../../src/helper/lib/handoff.ts';
+import { failedCheckSteps, missingRunsStep } from '../../src/helper/lib/handoff.ts';
 
 describe('steps after a failed check', () => {
   test('a PR named by URL reruns in its own repo, once per workflow run', () => {
@@ -42,5 +42,38 @@ describe('steps after a failed check', () => {
       rerun_failed: ['gh run rerun 11 --failed -R git.example/o/r'],
       hand_back: "solo automerge https://git.example/o/r/pull/7 --label 'auto merge'",
     });
+  });
+});
+
+describe('a head GitHub started no workflow run for', () => {
+  const now = 1_000_000_000;
+  const dueMs = 180_000;
+  const long = now - 10 * dueMs;
+
+  test('the runs are overdue only after the latest of the push, the PR opening and the first look', () => {
+    expect(
+      missingRunsStep({ now, dueMs, firstSeen: now - dueMs, pushedAt: long, createdAt: long }),
+    ).toBe('reopen');
+    // A branch pushed long before its PR was opened: its runs started with the PR.
+    expect(
+      missingRunsStep({
+        now,
+        dueMs,
+        firstSeen: now - dueMs,
+        pushedAt: long,
+        createdAt: now - 1000,
+      }),
+    ).toBe('wait');
+    // A rerun after a reopen by hand gets the full time again from its own first look.
+    expect(missingRunsStep({ now, dueMs, firstSeen: now, pushedAt: long, createdAt: long })).toBe(
+      'wait',
+    );
+    expect(missingRunsStep({ now, dueMs, firstSeen: now - 1000 })).toBe('wait');
+  });
+
+  test('after its reopen a wait waits as long again, then gives up', () => {
+    const state = { now, dueMs, firstSeen: long, pushedAt: long, createdAt: long };
+    expect(missingRunsStep({ ...state, reopenedAt: now - 1000 })).toBe('wait');
+    expect(missingRunsStep({ ...state, reopenedAt: now - dueMs })).toBe('give-up');
   });
 });

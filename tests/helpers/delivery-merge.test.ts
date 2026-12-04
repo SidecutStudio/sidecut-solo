@@ -227,10 +227,15 @@ describe('merge', () => {
     const again = cli([
       ...['--repo', repo, '--task', 'all-at-once', 'merge', '1', '--reviewed-head', head],
       ...['--reviewer', 'user', '--review-notes', 'x', '--authorized'],
-      ...['--publication-effect', 'none', '--host-scope', 'allowed'],
+      ...['--publication-effect', 'none', '--host-scope', 'allowed', '--require-check', 'lint'],
     ]);
     expect(again.stderr).toContain('blocking findings as a whole number');
     expect(again.stderr).toContain('Delivery worktree must be clean');
+    // No workflow run on the head means lint never reports: reopening the PR starts the runs.
+    expect(again.stderr).toContain('GitHub lists no workflow run for head');
+    expect(again.stderr).toContain(
+      'gh api --method PATCH repos/{owner}/{repo}/pulls/1 -f state=closed && gh api --method PATCH repos/{owner}/{repo}/pulls/1 -f state=open',
+    );
     expect(calls().some((args) => args[1] === '--method')).toBe(false);
   }, 30_000);
 

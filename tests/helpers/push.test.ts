@@ -57,6 +57,34 @@ describe('push', () => {
     expect(git(repo, ['config', 'branch.feature.remote'])).toBe('origin');
   });
 
+  test('a branch made from origin/main pushes to its own name and tracks it, through the CLI', () => {
+    const { repo, remote } = withRemote();
+    // What `git worktree add -b fix/x ../wt origin/main` and `git switch -c` leave behind.
+    git(repo, ['switch', '-c', 'fix/x', 'origin/main']);
+    expect(git(repo, ['config', 'branch.fix/x.merge'])).toBe('refs/heads/main');
+    commit(repo, 'fix.txt', 'fix\n', 'fix');
+    const mainTip = remoteTip(remote, 'main');
+    const result = cli(['--repo', repo, 'push']);
+    expect(result.stderr).toBe('');
+    const output = JSON.parse(result.stdout);
+    expect(output).toMatchObject({ branch: 'fix/x', status: 'pushed', upstream_set: true });
+    expect(output.note).toContain('origin/main, the base branch');
+    expect(remoteTip(remote, 'fix/x')).toBe(git(repo, ['rev-parse', 'HEAD']));
+    expect(remoteTip(remote, 'main')).toBe(mainTip);
+    expect(git(repo, ['config', 'branch.fix/x.merge'])).toBe('refs/heads/fix/x');
+    expect(push(repo, 'main')).toMatchObject({ branch: 'fix/x', status: 'up-to-date' });
+  });
+
+  test('the base branch itself is still refused, and so is --to the base branch', () => {
+    const { repo, remote } = withRemote();
+    commit(repo, 'calc.py', 'x = 1\n', 'on main');
+    expect(() => push(repo, 'main')).toThrow('base branch');
+    git(repo, ['switch', '-c', 'fix/y', 'origin/main']);
+    commit(repo, 'fix.txt', 'fix\n', 'fix');
+    expect(() => push(repo, 'main', { to: 'main' })).toThrow('base branch');
+    expect(remoteTip(remote, 'fix/y')).toBeNull();
+  });
+
   test('refuses a detached HEAD without --to, bad names, unknown remotes and the base branch', () => {
     const { repo, remote } = withRemote();
     commit(repo, 'calc.py', 'def add(a, b):\n    return a + b\n', 'fix add');
