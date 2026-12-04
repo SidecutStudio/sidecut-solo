@@ -8,7 +8,7 @@ export const meta = {
 
 // Started by the review skill (see skills/solo-review/references/deep-review.md) with args
 // { repo, base, head, files: [...], requirements, high_risk?, behavior_docs?, max_agents?,
-// first_pass_model? }. The skill
+// first_pass_model?, strong_model? }, the models `solo models --host claude` gives. The skill
 // lists the changed files itself (git diff --name-only base...head), so no agent is spent on that.
 // high_risk and behavior_docs name files whose path hides what they do: risky code, and docs an
 // agent or the product reads at runtime.
@@ -31,10 +31,12 @@ const MAX_AGENTS = input.max_agents ?? 9
 const MAX_REVIEWERS = MAX_AGENTS - 3
 const SPLIT_OVER = 8
 
-// First pass on a Sonnet-class model; the strongest model for high-risk areas, the interactions
-// reviewer and serious refutations.
-const FAST = typeof input.first_pass_model === 'string' && input.first_pass_model ? input.first_pass_model : 'sonnet'
-const STRONG = 'opus'
+// First pass on the review tier's model; the deep tier's for high-risk areas, the interactions
+// reviewer and serious refutations. Without them, Claude Code's aliases for those tiers, which
+// always resolve to the newest model.
+const named = v => (typeof v === 'string' && v ? v : undefined)
+const FAST = named(input.first_pass_model) ?? 'sonnet'
+const STRONG = named(input.strong_model) ?? 'opus'
 const REVIEWER = 'reviewer'
 const REFUTER = 'refuter'
 // Each role's prompt: the text of skills/solo-review/references/reviewer-agent.md and

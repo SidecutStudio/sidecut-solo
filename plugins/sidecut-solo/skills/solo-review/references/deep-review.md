@@ -28,7 +28,7 @@ Pass repo, base, head, files, requirements, high_risk and behavior_docs.
 
 The bundled workflow defaults to nine agents. Pass max_agents for the current host limit; the workflow requires at least four agents.
 
-Use first_pass_model for ordinary areas and their shared refuter.
+Pass first_pass_model (the `review` Claude model from `solo models --host claude`) for ordinary areas and their shared refuter, and strong_model (its `deep_review` model) for high-risk areas, interactions and serious refuters.
 
 Inspect ready_allowed, confirmed, unverified, refuted, unreviewed, skipped, areas and cost in its result.
 
@@ -38,9 +38,9 @@ In Codex, spawn a general worker for each area and interactions with the text of
 
 Spawn general workers with the text of [refuter-agent.md](refuter-agent.md) for serious findings and shared minor findings.
 
-Pass `model` and `reasoning_effort` on `spawn_agent` for each worker: a listed cheaper model such as `codex_review_model` for ordinary areas when the allowance permits it, and the parent's model and effort for high-risk areas, interactions and serious refuters.
+Pass `model` and `reasoning_effort` on `spawn_agent` for each worker, from `solo models --host codex`: the `review` model for ordinary areas when the allowance permits it, and the `deep_review` model for high-risk areas, interactions and serious refuters.
 
-In Gemini/Antigravity, launch `invoke_subagent` with `TypeName: "self"` and the text of reviewer-agent.md at the top of the task for each area and interactions, and refuter-agent.md for findings (`Model: "flash"` for ordinary areas when the allowance permits it, and `"inherit"` for high-risk areas, interactions and serious refuters).
+In Gemini/Antigravity, launch `invoke_subagent` with `TypeName: "self"` and the text of reviewer-agent.md at the top of the task for each area and interactions, and refuter-agent.md for findings, with `Model` from `solo models --host agy`: the `review` model for ordinary areas when the allowance permits it, and the `deep_review` model for high-risk areas, interactions and serious refuters.
 
 Without subagents, report deep review unavailable and perform a normal review.
 

@@ -2,7 +2,7 @@ import { createRequire } from 'node:module'; const require = createRequire(impor
 
 // src/helper/solo.ts
 import { readFileSync as readFileSync12 } from "node:fs";
-import { join as join14, resolve as resolve6 } from "node:path";
+import { join as join14, resolve as resolve7 } from "node:path";
 import { cwd } from "node:process";
 
 // src/helper/lib/config.ts
@@ -967,9 +967,9 @@ var WorkflowError = class extends Error {
 };
 function spawn(argv, cwd2, input, timeoutMs = 3e4) {
   try {
-    const [command, ...args] = argv;
-    if (!command) throw new WorkflowError("Missing command");
-    const result = spawnSync(command, args, {
+    const [command2, ...args] = argv;
+    if (!command2) throw new WorkflowError("Missing command");
+    const result = spawnSync(command2, args, {
       cwd: cwd2,
       env: process.env,
       input,
@@ -979,7 +979,7 @@ function spawn(argv, cwd2, input, timeoutMs = 3e4) {
       maxBuffer: 32 * 1024 * 1024
     });
     if (result.error?.code === "ETIMEDOUT")
-      throw new WorkflowError(command + " timed out");
+      throw new WorkflowError(command2 + " timed out");
     if (result.error) throw result.error;
     return { code: result.status ?? -1, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
   } catch (error) {
@@ -1348,6 +1348,253 @@ function mergeTreeFailure(stderr) {
   return `Branch classification needs Git with merge-tree --write-tree support (Git 2.38 or newer): ${detail}`;
 }
 
+// src/helper/lib/models.ts
+var HOSTS = ["claude", "codex", "agy"];
+var TIERS = ["fast", "standard", "deep"];
+var EFFORTS = ["low", "medium", "high", "xhigh"];
+var TIER_TABLE = {
+  fast: {
+    effort: "medium",
+    claude: "haiku",
+    codex: { family: "luna", known: "gpt-6-luna" },
+    agy: { family: "hydrogen", known: "gemini-4-hydrogen-medium" }
+  },
+  standard: {
+    effort: "medium",
+    claude: "sonnet",
+    codex: { family: "sol", known: "gpt-6.2-sol" },
+    agy: { family: "neon", known: "gemini-4-neon-medium" }
+  },
+  deep: {
+    effort: "high",
+    claude: "opus",
+    codex: { family: "astra", known: "gpt-6.2-astra" },
+    agy: { family: "carbon", known: "gemini-4-carbon-high" }
+  }
+};
+var PIN_KEYS = {
+  claude: "review_model",
+  codex: "codex_review_model",
+  agy: "agy_review_model"
+};
+var CLAUDE_ALIASES = /* @__PURE__ */ new Set(["haiku", "sonnet", "opus", "best", "fable"]);
+var LIST_COMMANDS = {
+  codex: ["codex", "debug", "models"],
+  agy: ["agy", "models"]
+};
+function parseCodexModels(text) {
+  const data = JSON.parse(text);
+  if (!Array.isArray(data.models)) throw new Error("no models array");
+  return data.models.flatMap((entry) => {
+    const model = entry;
+    if (typeof model.slug !== "string") return [];
+    const levels = Array.isArray(model.supported_reasoning_levels) ? model.supported_reasoning_levels.map((level) => level.effort).filter((effort) => typeof effort === "string") : void 0;
+    return [
+      {
+        id: model.slug,
+        ...levels ? { efforts: levels } : {},
+        ...model.visibility === "hide" ? { hidden: true } : {}
+      }
+    ];
+  });
+}
+function parseAgyModels(text) {
+  return text.split("\n").map((line) => line.split("	")[0]?.trim() ?? "").filter((id, i, lines) => /^[a-z0-9][a-z0-9.-]*$/.test(id) && lines.indexOf(id) === i).map((id) => ({ id }));
+}
+function readHostList(host) {
+  const argv = LIST_COMMANDS[host];
+  let run3;
+  try {
+    run3 = spawn(
+      process.platform === "win32" ? ["cmd.exe", "/d", "/s", "/c", argv.join(" ")] : argv,
+      void 0,
+      void 0,
+      6e4
+    );
+  } catch (error) {
+    return { error: error.message };
+  }
+  const command2 = argv.join(" ");
+  if (run3.code)
+    return { error: `\`${command2}\` exited ${run3.code}: ${run3.stderr.trim().split("\n")[0]}` };
+  try {
+    const models2 = host === "codex" ? parseCodexModels(run3.stdout) : parseAgyModels(run3.stdout);
+    return models2.length ? { models: models2 } : { error: `\`${command2}\` listed no models` };
+  } catch (error) {
+    return { error: `can't read \`${command2}\`: ${error.message}` };
+  }
+}
+function newer2(a, b) {
+  const x = a.split(".").map(Number);
+  const y = b.split(".").map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const d = (x[i] ?? 0) - (y[i] ?? 0);
+    if (d) return d;
+  }
+  return 0;
+}
+function closestEffort(wanted, offered) {
+  if (offered.includes(wanted)) return wanted;
+  const at = EFFORTS.indexOf(wanted);
+  const ranked = EFFORTS.map((effort, i) => ({ effort, d: i <= at ? at - i : 10 + i - at })).filter(({ effort }) => offered.includes(effort)).sort((p, q) => p.d - q.d);
+  return ranked[0]?.effort;
+}
+var command = (host) => `\`${LIST_COMMANDS[host].join(" ")}\``;
+function fromFamily(host, tier, effort, list) {
+  const { family, known } = TIER_TABLE[tier][host];
+  if (!list.models) {
+    return {
+      model: known,
+      effort,
+      from: "last-known",
+      check: "unverified",
+      warning: `couldn't read ${command(host)} (${list.error}); using the last known ${tier} model, unverified`
+    };
+  }
+  const pattern = host === "codex" ? new RegExp(`^gpt-(\\d+(?:\\.\\d+)*)-${family}$`) : new RegExp(`^gemini-(\\d+(?:\\.\\d+)*)-${family}-(${EFFORTS.join("|")})$`);
+  const matches = list.models.flatMap((m) => {
+    const hit = m.hidden ? null : pattern.exec(m.id);
+    return hit ? [{ ...m, version: hit[1], effort: hit[2] }] : [];
+  });
+  if (!matches.length) {
+    return {
+      model: known,
+      effort,
+      from: "last-known",
+      check: "unverified",
+      warning: `${command(host)} lists no ${family} model; using the last known ${tier} model, unverified`
+    };
+  }
+  const version = matches.map((m) => m.version).sort((a, b) => newer2(b, a))[0];
+  const newest = matches.filter((m) => m.version === version);
+  if (host === "codex") {
+    const model2 = newest[0];
+    const chosen2 = model2.efforts ? closestEffort(effort, model2.efforts) : effort;
+    return {
+      model: model2.id,
+      effort: chosen2 ?? effort,
+      from: "tier",
+      check: "listed",
+      ...chosen2 && chosen2 !== effort ? { warning: `${model2.id} doesn't offer ${effort} effort; using ${chosen2}` } : {}
+    };
+  }
+  const chosen = closestEffort(
+    effort,
+    newest.map((m) => m.effort)
+  );
+  const model = newest.find((m) => m.effort === chosen);
+  return {
+    model: model.id,
+    effort: chosen,
+    from: "tier",
+    check: "listed",
+    ...chosen !== effort ? { warning: `${family} doesn't offer ${effort} effort; using ${chosen}` } : {}
+  };
+}
+function resolveTier(host, tier, effort, lister) {
+  if (host === "claude")
+    return { model: TIER_TABLE[tier].claude, effort, from: "tier", check: "alias" };
+  return fromFamily(host, tier, effort, lister(host));
+}
+function resolvePin(host, pin, effort, lister) {
+  if (host === "claude") {
+    return CLAUDE_ALIASES.has(pin) ? { resolved: { model: pin, effort, from: "pin", check: "alias" } } : {
+      resolved: {
+        model: pin,
+        effort,
+        from: "pin",
+        check: "unverified",
+        warning: "Claude Code has no model list, so this pin can't be checked"
+      }
+    };
+  }
+  const list = lister(host);
+  const own = host === "agy" ? new RegExp(`-(${EFFORTS.join("|")})$`).exec(pin)?.[1] : void 0;
+  if (!list.models) {
+    return {
+      resolved: {
+        model: pin,
+        effort: own ?? effort,
+        from: "pin",
+        check: "unverified",
+        warning: `couldn't read ${command(host)} (${list.error}); using the pin unverified`
+      }
+    };
+  }
+  if (!list.models.some((m) => m.id === pin))
+    return { stale: `${command(host)} no longer lists ${pin}` };
+  return { resolved: { model: pin, effort: own ?? effort, from: "pin", check: "listed" } };
+}
+var pinOf = (settings, host) => (settings[PIN_KEYS[host]] ?? "").trim();
+function cachedLister(read2 = readHostList) {
+  const seen = /* @__PURE__ */ new Map();
+  return (host) => {
+    if (!seen.has(host)) seen.set(host, read2(host));
+    return seen.get(host);
+  };
+}
+function dropPin(key, file = ".solo/config.toml") {
+  if (file === ".solo/config.toml") return `solo config --answer '${key}=""' --write`;
+  if (file.endsWith("preferences.toml"))
+    return `solo config --personal --answer '${key}=""' --write`;
+  return `remove ${key} from ${file}`;
+}
+function stalePins(settings, lister, sources = {}) {
+  const tier = settings.review_tier ?? "standard";
+  const effort = settings.review_effort ?? TIER_TABLE[tier].effort;
+  return HOSTS.flatMap((host) => {
+    const pin = pinOf(settings, host);
+    if (!pin) return [];
+    const { stale } = resolvePin(host, pin, effort, lister);
+    if (!stale) return [];
+    const key = PIN_KEYS[host];
+    const use = resolveTier(host, tier, effort, lister).model;
+    return [
+      {
+        key,
+        value: pin,
+        host,
+        reason: stale,
+        file: sources[key] ?? ".solo/config.toml",
+        fix: `drop the pin so the ${tier} tier picks ${use}: ${dropPin(key, sources[key])}`
+      }
+    ];
+  });
+}
+function models(settings, options, lister) {
+  if (options.host && !HOSTS.includes(options.host))
+    throw new WorkflowError(`models: --host is one of ${HOSTS.join(", ")}`);
+  if (options.tier && !TIERS.includes(options.tier))
+    throw new WorkflowError(`models: --tier is one of ${TIERS.join(", ")}`);
+  const hosts = options.host ? [options.host] : [...HOSTS];
+  const role = (tier, effort, pins) => {
+    const out = { tier };
+    for (const host of hosts) {
+      const pin = pins ? pinOf(settings, host) : "";
+      const pinned = pin ? resolvePin(host, pin, effort, lister) : void 0;
+      const resolved = pinned?.resolved ?? resolveTier(host, tier, effort, lister);
+      out[host] = pinned?.stale ? {
+        ...resolved,
+        warning: [
+          `${PIN_KEYS[host]} is stale: ${pinned.stale}; using the ${tier} tier instead`,
+          resolved.warning
+        ].filter(Boolean).join("; ")
+      } : resolved;
+    }
+    return out;
+  };
+  if (options.tier) {
+    const tier = options.tier;
+    return { [tier]: role(tier, TIER_TABLE[tier].effort, false) };
+  }
+  const reviewTier = settings.review_tier ?? "standard";
+  const deepTier = settings.deep_review_tier ?? "deep";
+  return {
+    review: role(reviewTier, settings.review_effort ?? TIER_TABLE[reviewTier].effort, true),
+    deep_review: role(deepTier, TIER_TABLE[deepTier].effort, false)
+  };
+}
+
 // src/helper/lib/review.ts
 var REVIEW_POLICIES = ["auto", "deep", "light"];
 var DEEP = [
@@ -1438,8 +1685,11 @@ var INTEGRATIONS = ["issue_tracker", "task_board", "ci"];
 var PERSONAL_KEYS = /* @__PURE__ */ new Set([
   "worktrees",
   "review",
+  "review_tier",
+  "deep_review_tier",
   "review_model",
   "codex_review_model",
+  "agy_review_model",
   "review_effort",
   "deep_review_rounds",
   "voice_guide",
@@ -1457,8 +1707,11 @@ var KEYS = {
   worktrees: "string",
   protected_paths: "list",
   review: "string",
+  review_tier: "string",
+  deep_review_tier: "string",
   review_model: "string",
   codex_review_model: "string",
+  agy_review_model: "string",
   review_effort: "string",
   deep_review_rounds: "number",
   voice_guide: "string",
@@ -1469,12 +1722,45 @@ var KEYS = {
   packs: "packs"
 };
 var PACK_FIELDS = ["source", "ref", "path", "pack"];
+var KEY_ARRIVALS = {
+  base_branch: { template: 1, release: "0.49.0" },
+  checks: { template: 1, release: "0.49.0" },
+  merge: { template: 1, release: "0.49.0" },
+  merge_method: { template: 1, release: "0.49.0" },
+  required_checks: { template: 1, release: "0.49.0" },
+  worktrees: { template: 1, release: "0.49.0" },
+  protected_paths: { template: 1, release: "0.49.0" },
+  review: { template: 1, release: "0.49.0" },
+  review_model: { template: 1, release: "0.49.0" },
+  codex_review_model: { template: 1, release: "0.49.0" },
+  review_effort: { template: 1, release: "0.49.0" },
+  deep_review_rounds: { template: 1, release: "0.49.0" },
+  voice_guide: { template: 1, release: "0.49.0" },
+  integrations: { template: 1, release: "0.49.0" },
+  packs: { template: 1, release: "0.49.0" },
+  plans_dir: { template: 1, release: "0.50.0" },
+  detail: { template: 1, release: "0.52.0" },
+  commit_style: { template: 1, release: "0.52.0" },
+  review_tier: { template: 2, release: "0.61.0" },
+  deep_review_tier: { template: 2, release: "0.61.0" },
+  agy_review_model: { template: 2, release: "0.61.0" }
+};
+var TEMPLATE_VERSION = Math.max(...Object.values(KEY_ARRIVALS).map((a) => a.template));
+var VERSION_LINE = /^#\s*solo-template-version:\s*(\d+)\s*$/;
+function templateVersionOf(text) {
+  for (const line of text.split("\n")) {
+    const match = VERSION_LINE.exec(line);
+    if (match) return Number(match[1]);
+  }
+  return void 0;
+}
 var DEFAULTS = {
   merge: "ask",
   merge_method: "squash",
   worktrees: "when-overlapping",
   review: "auto",
-  review_model: "sonnet",
+  review_tier: "standard",
+  deep_review_tier: "deep",
   review_effort: "medium",
   deep_review_rounds: 3,
   detail: "short",
@@ -1485,6 +1771,8 @@ var CHOICES = {
   merge_method: MERGE_METHODS,
   worktrees: WORKTREE_POLICIES,
   review: REVIEW_POLICIES,
+  review_tier: TIERS,
+  deep_review_tier: TIERS,
   review_effort: REVIEW_EFFORTS,
   detail: DETAIL_LEVELS,
   commit_style: COMMIT_STYLES
@@ -1522,7 +1810,7 @@ function kindOf(value) {
   }
   return "other";
 }
-function problems(data, name, personal, root) {
+function settingProblems(data, name, personal, root) {
   const found = [];
   for (const [key, value] of Object.entries(data)) {
     const kind = Object.hasOwn(KEYS, key) ? KEYS[key] : void 0;
@@ -1607,6 +1895,29 @@ function pinsOldAgentskills(root) {
   );
   return old(/#(v\d+\.\d+\.\d+)$/.exec(spec)?.[1] ?? spec) ?? false;
 }
+function newSettings(read2, preferences) {
+  const entry = (key, file) => ({
+    key,
+    file,
+    since: KEY_ARRIVALS[key]?.release,
+    default: DEFAULTS[key] ?? "",
+    ...CHOICES[key] ? { choices: CHOICES[key] } : {}
+  });
+  const out = [];
+  const team = read2.get(LAYERS[0]);
+  if (team) {
+    for (const [key, { template: template2 }] of Object.entries(KEY_ARRIVALS))
+      if (template2 > team.version && !team.keys.has(key)) out.push(entry(key, LAYERS[0]));
+  }
+  const personal = read2.get(preferences);
+  if (personal) {
+    for (const [key, { template: template2 }] of Object.entries(KEY_ARRIVALS))
+      if (PERSONAL_KEYS.has(key) && template2 > personal.version && !personal.keys.has(key))
+        out.push(entry(key, PERSONAL_FILE));
+  }
+  return out;
+}
+var PERSONAL_FILE = "~/.config/solo/preferences.toml";
 function load(repo) {
   const gitRepo = gitRoot(repo);
   const root = gitRepo ?? resolve2(repo);
@@ -1623,31 +1934,37 @@ function load(repo) {
       `${stale.join(" and ")}: no longer read; settings now live in .solo/config.toml (move them with \`solo config --migrate\`)`
     );
   }
+  const read2 = /* @__PURE__ */ new Map();
+  const sources = /* @__PURE__ */ Object.create(null);
   for (const name of [preferences, ...LAYERS]) {
     const personal = name === preferences;
     const path = personal ? name : join2(root, name);
     if (!present(path)) continue;
     let data;
     try {
-      data = parse(readFileSync2(path, "utf8"));
+      const text = readFileSync2(path, "utf8");
+      data = parse(text);
+      read2.set(name, { version: templateVersionOf(text) ?? 1, keys: new Set(Object.keys(data)) });
     } catch (error) {
       found.push(`${name}: can't be read (${error.message})`);
       continue;
     }
     if (personal) userPreferences = name;
     else files.push(name);
-    const issues = problems(data, name, personal, root);
+    const issues = settingProblems(data, name, personal, root);
     found.push(...issues.map(([, message]) => message));
     const bad = new Set(issues.map(([key]) => key));
     for (const [key, value] of Object.entries(data)) {
       if (bad.has(key)) continue;
-      if (key === "plans_dir" && !value.trim()) continue;
+      if ((key === "plans_dir" || Object.values(PIN_KEYS).includes(key)) && !value.trim())
+        continue;
       const prior = merged[key];
       if (key === "packs") {
-        const added = value.map((entry, i) => ({ entry, i })).filter(({ i }) => !bad.has(`packs#${i}`)).map(({ entry, i }) => ({ ...entry, declared_in: `${name} packs[${i}]` }));
-        merged[key] = [...prior ?? [], ...added];
+        const added2 = value.map((entry, i) => ({ entry, i })).filter(({ i }) => !bad.has(`packs#${i}`)).map(({ entry, i }) => ({ ...entry, declared_in: `${name} packs[${i}]` }));
+        merged[key] = [...prior ?? [], ...added2];
         continue;
       }
+      sources[key] = personal ? PERSONAL_FILE : name;
       merged[key] = kindOf(value) === "table" && kindOf(prior) === "table" ? { ...prior, ...value } : value;
     }
   }
@@ -1661,6 +1978,9 @@ function load(repo) {
     defaults,
     problems: found
   };
+  if (Object.keys(sources).length) result.sources = { ...sources };
+  const added = newSettings(read2, preferences);
+  if (added.length) result.new_settings = added;
   if (userPreferences) result.user_preferences = userPreferences;
   if (moveNeeded) result.move_needed = true;
   if (stale.length) result.stale_files = stale;
@@ -1904,7 +2224,7 @@ var Store = class {
   lock;
   /** The helper command using this record, named in refusals. */
   command;
-  constructor(repo, task, command) {
+  constructor(repo, task, command2) {
     if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(task)) {
       throw new WorkflowError("Task ID must be a bounded filename, not a path");
     }
@@ -1921,7 +2241,7 @@ var Store = class {
     this.others = candidates2.filter((path) => path !== this.directory);
     this.path = join4(this.directory, "task.json");
     this.lock = join4(this.directory, "writer.lock");
-    this.command = command;
+    this.command = command2;
   }
   /** The task ID, as given to --task. */
   get name() {
@@ -2327,16 +2647,16 @@ function saveReview(repo, review, cap = 3, base, asked = true, approved) {
     throw new WorkflowError("review: --reviewed-head must be the full commit SHA you reviewed");
   if (gitRun(repo, ["cat-file", "-e", `${head}^{commit}`]).code)
     throw new WorkflowError(`review: ${head} is not a commit in this repository; fetch it first`);
-  const problems2 = reviewProblems(review).filter((reason) => !/unresolved blocking/.test(reason));
+  const problems = reviewProblems(review).filter((reason) => !/unresolved blocking/.test(reason));
   if (asked && !REVIEW_LEVELS.includes(review.level ?? ""))
-    problems2.push("review must state its level (--level light, standard or deep)");
+    problems.push("review must state its level (--level light, standard or deep)");
   const scope = review.scope ?? "whole";
   if (!REVIEW_SCOPES.includes(scope))
-    problems2.push("--scope must be whole or fix-diff");
+    problems.push("--scope must be whole or fix-diff");
   const words2 = approved?.trim();
   if (approved !== void 0 && !words2)
-    problems2.push("--owner-approved needs the owner's words, as they gave them");
-  if (problems2.length) throw new WorkflowError(`review: ${problems2.join("; ")}`);
+    problems.push("--owner-approved needs the owner's words, as they gave them");
+  if (problems.length) throw new WorkflowError(`review: ${problems.join("; ")}`);
   const path = join5(reviewDir(repo), `${head}.json`);
   if (!asked) {
     const kept = loadReview(repo, head);
@@ -2371,6 +2691,7 @@ function saveReview(repo, review, cap = 3, base, asked = true, approved) {
     blocking_findings: review.blocking_findings,
     notes: review.notes,
     ...review.level ? { level: review.level, scope } : {},
+    ...review.model?.trim() ? { model: review.model.trim() } : {},
     ...branch ? { branch } : {},
     ...judged?.round ? { deep_round: judged.round } : {},
     ...approval ? { owner_approval: approval } : {},
@@ -2402,7 +2723,7 @@ function commitsAfter(repo, reviewed, head) {
   const count = gitRun(repo, ["rev-list", "--count", `${reviewed}..${head}`]);
   return count.code ? void 0 : Number(count.stdout.trim());
 }
-var isAncestor = (repo, older, newer2) => !gitRun(repo, ["merge-base", "--is-ancestor", older, newer2]).code;
+var isAncestor = (repo, older, newer3) => !gitRun(repo, ["merge-base", "--is-ancestor", older, newer3]).code;
 function landing(repo, base) {
   const remoteDefault = gitRun(repo, [
     "symbolic-ref",
@@ -3116,7 +3437,7 @@ function headElsewhere(repo, pr, head, prHead) {
   const there = worktrees(repo).find((tree) => tree.head === prHead && !tree.current);
   return there ? `${mismatch}; it is checked out in ${there.path}: run the merge from there (--repo ${JSON.stringify(there.path)})` : `${mismatch}; check out the PR head, or run from the worktree that has it (--repo <worktree>)`;
 }
-function merge(store, pr, authorized, review, method = "squash", require2 = [], problems2 = [], baseBranch) {
+function merge(store, pr, authorized, review, method = "squash", require2 = [], problems = [], baseBranch) {
   if (!MERGE_METHODS.includes(method)) {
     throw new WorkflowError("Merge method must be squash, merge or rebase");
   }
@@ -3140,7 +3461,7 @@ function merge(store, pr, authorized, review, method = "squash", require2 = [], 
     if (data.snapshot.fingerprint !== actual.fingerprint) {
       throw new WorkflowError("Working state changed; resume and reconcile before delivery");
     }
-    const reasons = [...problems2];
+    const reasons = [...problems];
     if (actual.status.length) {
       const shown = actual.status.slice(0, 3).join(", ");
       const more = actual.status.length > 3 ? ` and ${actual.status.length - 3} more` : "";
@@ -3148,7 +3469,7 @@ function merge(store, pr, authorized, review, method = "squash", require2 = [], 
         `Delivery worktree must be clean (${shown}${more}); preserve user work separately`
       );
     }
-    if (problems2.length) {
+    if (problems.length) {
       reasons.push(
         ...reviewProblems(review),
         "the PR's checks and head are read once these are fixed"
@@ -3955,7 +4276,7 @@ function docsCheck(repo, options = {}) {
     return files.some((file) => pattern.test(file));
   };
   const scripts = manifestScripts(root, files);
-  const problems2 = [];
+  const problems = [];
   const missing = [];
   const texts = /* @__PURE__ */ new Map();
   const read2 = (file) => {
@@ -4020,7 +4341,7 @@ function docsCheck(repo, options = {}) {
         const resolved = linked ? relative2(".", linked.startsWith("/") ? `.${linked}` : join8(here, linked)) : file;
         if (resolved.startsWith("..")) continue;
         if (linked && !exists(resolved) && !existsSync8(join8(root, resolved))) {
-          problems2.push({
+          problems.push({
             file,
             line,
             kind: "link",
@@ -4032,7 +4353,7 @@ function docsCheck(repo, options = {}) {
         if (fragment && resolved.endsWith(".md") && !/^L\d+/.test(fragment)) {
           const ids = resolved === file ? own : anchors(read2(resolved));
           if (!ids.has(fragment.toLowerCase()) && !ids.has(fragment)) {
-            problems2.push({
+            problems.push({
               file,
               line,
               kind: "anchor",
@@ -4046,7 +4367,7 @@ function docsCheck(repo, options = {}) {
         const script = name.replace(/[.,;:]$/, "");
         if (!scripts || /[/]|\.\w+$/.test(script)) continue;
         if (!scripts.has(script)) {
-          problems2.push({
+          problems.push({
             file,
             line,
             kind: "script",
@@ -4056,7 +4377,7 @@ function docsCheck(repo, options = {}) {
         }
       }
       if (options.oneSentencePerLine && extraSentences(raw)) {
-        problems2.push({
+        problems.push({
           file,
           line,
           kind: "sentences",
@@ -4070,9 +4391,9 @@ function docsCheck(repo, options = {}) {
     root,
     missing.map((item) => item.path)
   );
-  for (const { problem, path } of missing) if (!skip.has(path)) problems2.push(problem);
+  for (const { problem, path } of missing) if (!skip.has(path)) problems.push(problem);
   for (const hit of retiredNames(root).findings) {
-    problems2.push({
+    problems.push({
       file: hit.file,
       line: hit.line,
       kind: "retired-name",
@@ -4080,10 +4401,10 @@ function docsCheck(repo, options = {}) {
       detail: `use ${hit.use}`
     });
   }
-  problems2.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
+  problems.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
   const counts = {};
-  for (const problem of problems2) counts[problem.kind] = (counts[problem.kind] ?? 0) + 1;
-  return { ok: problems2.length === 0, checked: docs, counts, problems: problems2 };
+  for (const problem of problems) counts[problem.kind] = (counts[problem.kind] ?? 0) + 1;
+  return { ok: problems.length === 0, checked: docs, counts, problems };
 }
 
 // src/helper/lib/execution.ts
@@ -5459,10 +5780,10 @@ function comparePair(withRun, withoutRun) {
   );
   return lines;
 }
-function qaCommand(command, paths) {
+function qaCommand(command2, paths) {
   const [scenario, ...runs] = paths.map((path) => JSON.parse(readFileSync9(path, "utf8")));
   const [first, second] = runs;
-  const compare = command === "qa-compare";
+  const compare = command2 === "qa-compare";
   const found = compare ? pairProblems(scenario, first, second) : runProblems(scenario, first);
   for (const error of found) console.error(error);
   if (found.length) return 1;
@@ -5486,18 +5807,22 @@ import {
   rmSync as rmSync4,
   writeFileSync as writeFileSync3
 } from "node:fs";
-import { tmpdir as tmpdir2 } from "node:os";
-import { dirname as dirname5, join as join12 } from "node:path";
+import { homedir as homedir3, tmpdir as tmpdir2 } from "node:os";
+import { dirname as dirname5, join as join12, resolve as resolve6 } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 var SETTINGS_FILE = ".solo/config.toml";
 var LOCAL_SETTINGS_FILE = ".solo/config.local.toml";
 var OLD_SETTINGS_FILE = "solo-workflow.toml";
 var OLD_LOCAL_SETTINGS_FILE = "solo-workflow.local.toml";
 var LOCAL_IGNORE = ".solo/*.local.toml";
-var TEMPLATE_VERSION = 1;
 var TABLES = ["checks", "integrations"];
-var VERSION_LINE = /^#\s*solo-template-version:\s*(\d+)\s*$/;
-var PREVIOUS_TEMPLATE_LINES = [];
+var VERSION_LINE2 = /^#\s*solo-template-version:\s*(\d+)\s*$/;
+var PREVIOUS_TEMPLATE_LINES = [
+  // Version 1.
+  '# review_model = "sonnet"          # Claude Code model for standard reviews',
+  `# codex_review_model = ""          # Codex model for standard reviews, one the host lists; unset keeps the parent's`,
+  '# review_effort = "medium"         # low | medium | high, both hosts'
+];
 var UNREAD_NOTE = "# Solo doesn't read the keys below; they are kept as written. Fix their names or remove them.";
 var AGENTS_START = "<!-- solo-workflow:start -->";
 var AGENTS_END = "<!-- solo-workflow:end -->";
@@ -5510,12 +5835,13 @@ function templatePath() {
 function template() {
   return readFileSync10(templatePath(), "utf8");
 }
-function versionOf(text) {
-  for (const line of text.split("\n")) {
-    const match = VERSION_LINE.exec(line);
-    if (match) return Number(match[1]);
-  }
-  return void 0;
+var versionOf = templateVersionOf;
+function settledVersion(own, keys, personal = false) {
+  const from = own ?? 1;
+  const open = Object.entries(KEY_ARRIVALS).filter(
+    ([key, { template: template2 }]) => template2 > from && !keys.has(key) && (!personal || PERSONAL_KEYS.has(key))
+  );
+  return open.length ? from : TEMPLATE_VERSION;
 }
 function renameInComment(text) {
   return text.replaceAll(OLD_LOCAL_SETTINGS_FILE, LOCAL_SETTINGS_FILE).replaceAll(OLD_SETTINGS_FILE, SETTINGS_FILE);
@@ -5602,7 +5928,7 @@ function split(text) {
         const trimmed = line.trim();
         const opened = /^#\s*\[(\[?)([a-z_]+)\]?\]\s*$/.exec(trimmed);
         if (opened) commentedTable = opened[1] ? "packs" : opened[2];
-        if (shown.lines.has(trimmed) || VERSION_LINE.test(trimmed)) continue;
+        if (shown.lines.has(trimmed) || VERSION_LINE2.test(trimmed)) continue;
         const key = /^#\s*([a-z_]+)\s*=/.exec(trimmed)?.[1];
         const scoped = key && (commentedTable ? `${commentedTable}.${key}` : table ? void 0 : key);
         if (scoped && shown.keys.has(scoped)) {
@@ -5698,7 +6024,7 @@ function blockForm(parts, data) {
     parts.tables.set(key, { key, above: [...entry.above, ...notes], lines });
   }
 }
-function rebuild(source, known) {
+function rebuild(source, known, fresh = false, kept = /* @__PURE__ */ new Set()) {
   let data;
   try {
     data = parse(source);
@@ -5787,7 +6113,8 @@ function rebuild(source, known) {
   const leftover = [...parts.commented].filter(([key]) => !usedCommented.has(key)).flatMap(([, own]) => own);
   if (parts.tail.length || leftover.length) out.push("", ...rename([...leftover, ...parts.tail]));
   const unread = [...unreadKeys, ...unreadTables];
-  const text = `${out.join("\n").replace(/\n{3,}/g, "\n\n")}
+  const settled = fresh ? TEMPLATE_VERSION : settledVersion(version, /* @__PURE__ */ new Set([...Object.keys(data), ...kept]));
+  const text = `${out.map((line) => VERSION_LINE2.test(line) ? `# solo-template-version: ${settled}` : line).join("\n").replace(/\n{3,}/g, "\n\n")}
 `;
   const expected = data;
   let got;
@@ -5848,7 +6175,7 @@ function initial(answers, known) {
     ...[...tables].flatMap(([name, entries]) => [`[${name}]`, ...entries])
   ].join("\n");
   return rebuild(`${source}
-`, known);
+`, known, true);
 }
 function diffOf(root, changes) {
   const scratch = mkdtempSync2(join12(tmpdir2(), "solo-settings-"));
@@ -5860,7 +6187,7 @@ function diffOf(root, changes) {
       const old = change.from ?? change.path;
       writeFileSync3(
         before,
-        existsSync11(join12(root, old)) ? readFileSync10(join12(root, old), "utf8") : ""
+        existsSync11(resolve6(root, old)) ? readFileSync10(resolve6(root, old), "utf8") : ""
       );
       writeFileSync3(after, change.text);
       const run3 = spawnSync2("git", ["diff", "--no-index", "--no-color", "--", before, after], {
@@ -5954,8 +6281,124 @@ function planRefresh(root, known) {
   if (ignore) changes.push(ignore);
   const notes = rebuilt.unread.length ? [`keys this Solo doesn't read, kept as written: ${rebuilt.unread.join(", ")}`] : [];
   if (!changes.length)
-    notes.push(`${SETTINGS_FILE} is current (template version ${TEMPLATE_VERSION})`);
+    notes.push(
+      `${SETTINGS_FILE} is current (template version ${versionOf(rebuilt.text) ?? TEMPLATE_VERSION})`
+    );
   return { changes, unread: rebuilt.unread, notes };
+}
+function answerLines(answers, known, root, personal) {
+  const lines = /* @__PURE__ */ new Map();
+  for (const answer of answers) {
+    const match = /^([a-z_]+)=(.*)$/s.exec(answer);
+    if (!match) throw new WorkflowError(`--answer takes key=<TOML value>, not ${answer}`);
+    const [, key = "", value = ""] = match;
+    if (!known.has(key) || TABLES.includes(key) || key === "packs")
+      throw new WorkflowError(`--answer ${answer}: '${key}' isn't a setting --answer can save`);
+    const line = `${key} = ${value.trim()}`;
+    let data;
+    try {
+      data = parse(line);
+    } catch {
+      throw new WorkflowError(
+        `--answer ${answer}: the value isn't TOML (quote strings: key="value")`
+      );
+    }
+    const name = personal ? PERSONAL_FILE : SETTINGS_FILE;
+    const problem = settingProblems(data, name, personal, root)[0];
+    if (problem) throw new WorkflowError(`--answer: ${problem[1]}`);
+    lines.set(key, personal ? line : withTemplateNote(key, line));
+  }
+  if (!lines.size) throw new WorkflowError("--answer needs key=<TOML value>");
+  return lines;
+}
+function withTemplateNote(key, line) {
+  for (const row of template().split("\n")) {
+    const match = new RegExp(`^# (${key} = .*?)(\\s+)(# .*)$`).exec(row);
+    if (match) {
+      const column = 2 + match[1].length + match[2].length;
+      return `${line.padEnd(Math.max(column, line.length + 1))}${match[3]}`;
+    }
+  }
+  return line;
+}
+function keptDefaults(lines, current) {
+  const kept = /* @__PURE__ */ new Set();
+  for (const [key, line] of lines) {
+    const value = parse(line)[key];
+    if (key in current) continue;
+    if (isDeepStrictEqual(value, DEFAULTS[key] ?? "")) kept.add(key);
+  }
+  for (const key of kept) lines.delete(key);
+  return kept;
+}
+function setTopLevel(text, lines) {
+  const rows = text.replace(/\n+$/, "").split("\n");
+  const firstTable = rows.findIndex((row) => /^\s*\[/.test(row));
+  const end = firstTable < 0 ? rows.length : firstTable;
+  const added = [];
+  for (const [key, line] of lines) {
+    const at = rows.findIndex((row, i) => i < end && new RegExp(`^\\s*${key}\\s*=`).test(row));
+    if (at < 0) added.push(line);
+    else if (depthChange(rows[at]) > 0)
+      throw new WorkflowError(`'${key}' spans several lines; change it by hand`);
+    else {
+      const row = rows[at];
+      const note = commentAt(row);
+      const bare = (commentAt(line) < 0 ? line : line.slice(0, commentAt(line))).trimEnd();
+      rows[at] = note < 0 ? line : bare + row.slice(row.slice(0, note).trimEnd().length);
+    }
+  }
+  rows.splice(end, 0, ...added, ...added.length && firstTable >= 0 ? [""] : []);
+  return `${rows.join("\n").replace(/^\n+/, "")}
+`;
+}
+function planAnswer(root, answers, known, personal = false) {
+  const lines = answerLines(answers, known, root, personal);
+  if (!personal) {
+    const path2 = join12(root, SETTINGS_FILE);
+    if (!existsSync11(path2)) throw new WorkflowError(`no ${SETTINGS_FILE}; run --init first`);
+    const text2 = readFileSync10(path2, "utf8");
+    const kept2 = keptDefaults(lines, parse(text2));
+    const rebuilt = rebuild(setTopLevel(text2, lines), known, false, kept2);
+    const changes = rebuilt.text === text2 ? [] : [{ path: SETTINGS_FILE, action: "edit", text: rebuilt.text }];
+    return { changes, unread: rebuilt.unread, notes: [] };
+  }
+  const path = join12(homedir3(), ".config", "solo", "preferences.toml");
+  const text = existsSync11(path) ? readFileSync10(path, "utf8") : "";
+  let before;
+  try {
+    before = parse(text);
+  } catch (error) {
+    throw new WorkflowError(`can't read ${PERSONAL_FILE}: ${error.message}`);
+  }
+  const kept = keptDefaults(lines, before);
+  const body = setTopLevel(
+    text.split("\n").filter((line) => !VERSION_LINE2.test(line)).join("\n"),
+    lines
+  );
+  const own = versionOf(text);
+  if (own !== void 0 && own > TEMPLATE_VERSION)
+    throw new WorkflowError(
+      `${PERSONAL_FILE} was written on template version ${own}, newer than this Solo's ${TEMPLATE_VERSION}; update Solo first`
+    );
+  const after = parse(body);
+  const version = settledVersion(own, /* @__PURE__ */ new Set([...Object.keys(after), ...kept]), true);
+  const next = `# solo-template-version: ${version}
+${body}`;
+  const expected = { ...before };
+  for (const line of lines.values()) Object.assign(expected, parse(line));
+  if (!isDeepStrictEqual(
+    JSON.parse(JSON.stringify(parse(next))),
+    JSON.parse(JSON.stringify(expected))
+  ))
+    throw new WorkflowError(
+      `the answers would change another value in ${PERSONAL_FILE}; nothing was written`
+    );
+  return {
+    changes: next === text ? [] : [{ path, action: existsSync11(path) ? "edit" : "write", text: next }],
+    unread: [],
+    notes: []
+  };
 }
 function planInit(root, answers, known) {
   for (const name of [SETTINGS_FILE, OLD_SETTINGS_FILE]) {
@@ -5974,7 +6417,7 @@ function planInit(root, answers, known) {
 }
 function apply(root, plan) {
   for (const change of plan.changes) {
-    const target = join12(root, change.path);
+    const target = resolve6(root, change.path);
     mkdirSync3(dirname5(target), { recursive: true });
     if (change.action === "move" && change.from) {
       const tracked = gitRun(root, ["ls-files", "--error-unmatch", "--", change.from]).code === 0;
@@ -6115,9 +6558,17 @@ var AUTHORIZATION = {
 var REQUIRE = { "require-check": { kind: "list" } };
 var COMMANDS = {
   config: {
-    help: "Show merged settings, defaults for unset keys and any problems; --init, --migrate or --refresh show the .solo/config.toml change they would make",
+    help: "Show merged settings, defaults for unset keys, any problems, new_settings nobody has answered and stale_settings (a pinned model its host no longer lists); --init, --migrate, --refresh or --answer show the change they would make",
     options: {
       init: { kind: "flag", about: "write .solo/config.toml from the template" },
+      answer: {
+        kind: "list",
+        about: "save an answer to a new or stale setting in .solo/config.toml: key=<TOML value> (repeat it); raises the version line once every new key is answered"
+      },
+      personal: {
+        kind: "flag",
+        about: "with --answer, save to ~/.config/solo/preferences.toml instead"
+      },
       set: {
         kind: "list",
         about: "with --init, an answer to uncomment: key=<TOML value> or checks.<name>=<value>"
@@ -6125,6 +6576,13 @@ var COMMANDS = {
       migrate: { kind: "flag", about: "move solo-workflow.toml and its local file into .solo/" },
       refresh: { kind: "flag", about: "rebuild .solo/config.toml on the current template" },
       write: { kind: "flag", about: "make the change shown instead of only showing it" }
+    }
+  },
+  models: {
+    help: "Resolve the reviewer model for each host from review_tier, deep_review_tier and the pins, reading Codex's and Antigravity's live model lists; a pin the host no longer lists is reported and replaced by the tier",
+    options: {
+      host: { kind: "string", choices: HOSTS, about: "only this host" },
+      tier: { kind: "string", choices: TIERS, about: "resolve this tier alone, without pins" }
     }
   },
   packs: {
@@ -6241,6 +6699,10 @@ var COMMANDS = {
       "owner-approved": {
         kind: "string",
         about: "the owner's own reply in this session choosing this refused review, quoted exactly; never a paraphrase, file, earlier approval or agent's message"
+      },
+      model: {
+        kind: "string",
+        about: 'the model and effort the review ran on, as `solo models` resolved them: "<host> <model> <effort>"'
       }
     }
   },
@@ -6334,8 +6796,8 @@ var COMMANDS = {
     help: "Find retired Solo plugin, repository, helper and skill names in instructions, the Codex marketplace file and hooks"
   }
 };
-function parse2(command, args, globals) {
-  const spec = COMMANDS[command];
+function parse2(command2, args, globals) {
+  const spec = COMMANDS[command2];
   const options = spec.options ?? {};
   const out = { _: [], rest: [] };
   for (let i = 0; i < args.length; i++) {
@@ -6358,18 +6820,18 @@ function parse2(command, args, globals) {
       const option = options[name];
       if (!option)
         throw new WorkflowError(
-          `${command}: unknown option --${name}; \`${command} --help\` lists its options`
+          `${command2}: unknown option --${name}; \`${command2} --help\` lists its options`
         );
       if (option.kind === "flag") {
-        if (inline !== void 0) throw new WorkflowError(`${command}: --${name} takes no value`);
+        if (inline !== void 0) throw new WorkflowError(`${command2}: --${name} takes no value`);
         out[name] = true;
         continue;
       }
       const value = inline ?? args[++i];
-      if (value === void 0) throw new WorkflowError(`${command}: --${name} needs a value`);
+      if (value === void 0) throw new WorkflowError(`${command2}: --${name} needs a value`);
       if (option.choices && !option.choices.includes(value)) {
         throw new WorkflowError(
-          `${command}: --${name} must be one of ${option.choices.join(", ")}`
+          `${command2}: --${name} must be one of ${option.choices.join(", ")}`
         );
       }
       if (option.kind === "list") out[name] = [...out[name] ?? [], value];
@@ -6381,18 +6843,18 @@ function parse2(command, args, globals) {
   }
   for (const [name, option] of Object.entries(options)) {
     if (option.required && out[name] === void 0)
-      throw new WorkflowError(`${command}: --${name} is required`);
+      throw new WorkflowError(`${command2}: --${name} is required`);
   }
   const wanted = spec.positionals ?? [];
   const variadic = /\.\.\.\]?$/.test(wanted.at(-1) ?? "");
   const least = wanted.filter((name) => !name.startsWith("[")).length;
   if (variadic ? out._.length < least : out._.length !== wanted.length) {
-    throw new WorkflowError(`${command}: expects ${wanted.join(" ") || "no arguments"}`);
+    throw new WorkflowError(`${command2}: expects ${wanted.join(" ") || "no arguments"}`);
   }
   return out;
 }
-function wantsHelp(command, args) {
-  const spec = COMMANDS[command];
+function wantsHelp(command2, args) {
+  const spec = COMMANDS[command2];
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === "--help" || arg === "-h") return true;
@@ -6405,11 +6867,11 @@ function wantsHelp(command, args) {
   }
   return false;
 }
-function commandHelp(command) {
-  const spec = COMMANDS[command];
+function commandHelp(command2) {
+  const spec = COMMANDS[command2];
   const positionals = (spec.positionals ?? []).map((name) => name.startsWith("[") ? name : `<${name}>`).join(" ");
   const lines = [
-    `usage: sh scripts/solo ${command}${positionals ? ` ${positionals}` : ""} [--repo <path>] [--task <id>]${spec.options ? " [options]" : ""}${spec.rest ? " -- <argv...>" : ""}`,
+    `usage: sh scripts/solo ${command2}${positionals ? ` ${positionals}` : ""} [--repo <path>] [--task <id>]${spec.options ? " [options]" : ""}${spec.rest ? " -- <argv...>" : ""}`,
     "",
     spec.help
   ];
@@ -6465,8 +6927,8 @@ function inlineReview(args) {
 }
 function reviewFrom(args, repo, base, cap) {
   const unsaved = (review) => {
-    const problems2 = unsavedReviewProblems(repo, review, cap, base);
-    if (problems2.length) throw new WorkflowError(`merge: ${problems2.join("; ")}`);
+    const problems = unsavedReviewProblems(repo, review, cap, base);
+    if (problems.length) throw new WorkflowError(`merge: ${problems.join("; ")}`);
     return review;
   };
   const inline = ["reviewed-head", "reviewer", "review-notes", "blocking-findings"].filter(
@@ -6500,7 +6962,7 @@ function brief(repo, settings) {
   const policy = settings.merge ?? DEFAULTS.merge;
   return [
     `Deliver through the Sidecut Solo helper, \`${solo}\` (add \`--repo <worktree>\` when running elsewhere), never a raw gh merge, auto-merge or merge label: in this repo the merge guard refuses gh merges and the turn guard catches a handoff made outside it.`,
-    `Push with \`solo push\`, then record the review of that head with \`solo review --reviewed-head <full sha> --reviewer same-agent|independent|user --level light|standard|deep --review-notes <text> --blocking-findings <n>\` (\`--scope fix-diff\` for a review of only the fix, after a light or standard review of the whole change or any review with no blocker or major findings; never after a fix-diff review that left them, when the next whole review is at least the change's strongest level, and never while a deep review that left them isn't cleared by a later deep one: until then every review is a deep review of the whole change). Any commit after it, a fix included, needs its own review first. After ${settings.deep_review_rounds ?? DEFAULTS.deep_review_rounds} deep rounds the helper refuses another: stop and report to your parent, who asks the owner. Never pass \`--owner-approved\` yourself: its words must be the owner's own reply to that decision, quoted exactly. Never raise deep_review_rounds to get past it.`,
+    `Push with \`solo push\`, then record the review of that head with \`solo review --reviewed-head <full sha> --reviewer same-agent|independent|user --level light|standard|deep --review-notes <text> --blocking-findings <n> --model <the model and effort it ran on>\` (start a reviewer on the model \`solo models\` resolves for your host, never a name from memory; \`--scope fix-diff\` for a review of only the fix, after a light or standard review of the whole change or any review with no blocker or major findings; never after a fix-diff review that left them, when the next whole review is at least the change's strongest level, and never while a deep review that left them isn't cleared by a later deep one: until then every review is a deep review of the whole change). Any commit after it, a fix included, needs its own review first. After ${settings.deep_review_rounds ?? DEFAULTS.deep_review_rounds} deep rounds the helper refuses another: stop and report to your parent, who asks the owner. Never pass \`--owner-approved\` yourself: its words must be the owner's own reply to that decision, quoted exactly. Never raise deep_review_rounds to get past it.`,
     `Run \`solo checks <pr> --reviewed-head <full sha>\`: every required check (${checks}) must pass on that exact head, and missing, queued, skipped, cancelled or failed are not passes.`,
     `Merge with \`solo merge <pr>\`, or hand it to automerge with \`solo automerge <pr>\` (merge policy: ${policy}; merge refuses a stacked PR until the one below it merges). After a merge or release, wait until the provider confirms it before reporting or going idle.`,
     (settings.commit_style ?? DEFAULTS.commit_style) === "conventional" ? "Write every commit subject and pull request title as a Conventional Commit, `type(scope): summary`, with the version in parentheses on a release; a squash merge takes the title as the subject on main." : "Write commit subjects and pull request titles in the style of the repo's last 20 commit subjects.",
@@ -6515,21 +6977,21 @@ async function main(argv) {
     if (value === void 0) throw new WorkflowError(`${flag} needs a value`);
     leading[flag === "--repo" ? "repo" : "task"] = value;
   }
-  const [command, ...rest] = argv;
-  if (command === "help" && rest[0] && COMMANDS[rest[0]]) {
+  const [command2, ...rest] = argv;
+  if (command2 === "help" && rest[0] && COMMANDS[rest[0]]) {
     process.stdout.write(commandHelp(rest[0]));
     return 0;
   }
-  if (command && COMMANDS[command] && wantsHelp(command, rest)) {
-    process.stdout.write(commandHelp(command));
+  if (command2 && COMMANDS[command2] && wantsHelp(command2, rest)) {
+    process.stdout.write(commandHelp(command2));
     return 0;
   }
-  if (!command || command === "--help" || command === "-h" || command === "help" || !COMMANDS[command]) {
+  if (!command2 || command2 === "--help" || command2 === "-h" || command2 === "help" || !COMMANDS[command2]) {
     console.log(usage());
-    return command && !["--help", "-h", "help"].includes(command) ? 2 : 0;
+    return command2 && !["--help", "-h", "help"].includes(command2) ? 2 : 0;
   }
   const later = {};
-  const args = parse2(command, rest, later);
+  const args = parse2(command2, rest, later);
   for (const name of ["repo", "task"]) {
     const first = leading[name];
     if (first !== void 0 && later[name] !== void 0 && first !== later[name]) {
@@ -6541,7 +7003,7 @@ async function main(argv) {
   const explicitTask = leading.task ?? later.task;
   const loaded = load(repo);
   const settings = loaded.config;
-  if (loaded.problems.length && ["checks", "merge", "automerge", "gate", "authorization", "review", "brief"].includes(command)) {
+  if (loaded.problems.length && ["checks", "merge", "automerge", "gate", "authorization", "review", "brief"].includes(command2)) {
     throw new WorkflowError(`fix Sidecut Solo settings first: ${loaded.problems.join("; ")}`);
   }
   const required = [
@@ -6559,23 +7021,23 @@ async function main(argv) {
   const mergeProblems = (resolved) => {
     if (resolved.merge_vetoed)
       throw new WorkflowError('repo settings set merge = "never"; configuration veto');
-    const problems2 = [];
+    const problems = [];
     if (resolved.missing_user_authorizations.includes("merge"))
-      problems2.push("the user has not allowed this merge (--authorized)");
+      problems.push("the user has not allowed this merge (--authorized)");
     if (resolved.missing_user_authorizations.includes("publication"))
-      problems2.push(
+      problems.push(
         "merging publishes a release the user has not allowed (--publication-authorized)"
       );
     if (resolved.publication_effect === "unknown")
-      problems2.push("inspect what merging triggers first (--publication-effect none or automatic)");
+      problems.push("inspect what merging triggers first (--publication-effect none or automatic)");
     if (resolved.host_scope !== "allowed")
-      problems2.push(
+      problems.push(
         `host permission scope is ${resolved.host_scope.replace("_", " ")}; use the native tool approval flow (--host-scope)`
       );
-    return problems2;
+    return problems;
   };
   const positional = (index) => args._[index];
-  if (["start", "worktree", "delete-merged", "cleanup"].includes(command)) {
+  if (["start", "worktree", "delete-merged", "cleanup"].includes(command2)) {
     let warnings = [];
     try {
       warnings = worktreeWarnings(worktrees(repo));
@@ -6584,23 +7046,28 @@ async function main(argv) {
     for (const warning of warnings) console.error(`Warning: ${warning}`);
   }
   let result;
-  switch (command) {
+  switch (command2) {
     case "config": {
-      const modes = ["init", "migrate", "refresh"].filter((mode2) => args[mode2]);
+      const modes = ["init", "migrate", "refresh", "answer"].filter((mode2) => args[mode2]);
       if (modes.length > 1)
-        throw new WorkflowError("config: pick one of --init, --migrate, --refresh");
+        throw new WorkflowError("config: pick one of --init, --migrate, --refresh, --answer");
       const mode = modes[0];
+      if (args.personal && mode !== "answer")
+        throw new WorkflowError("config: --personal goes with --answer");
       if (!mode) {
         if (args.write || args.set)
           throw new WorkflowError(
-            "config: --write and --set go with --init, --migrate or --refresh"
+            "config: --write and --set go with --init, --migrate, --refresh or --answer"
           );
-        result = loaded;
+        result = {
+          ...loaded,
+          stale_settings: stalePins(settings, cachedLister(), loaded.sources)
+        };
         break;
       }
       if (args.set && mode !== "init") throw new WorkflowError("config: --set goes with --init");
       const known = new Set(Object.keys(KEYS));
-      const plan = mode === "init" ? planInit(loaded.root, args.set ?? [], known) : mode === "migrate" ? planMigrate(loaded.root, known) : planRefresh(loaded.root, known);
+      const plan = mode === "init" ? planInit(loaded.root, args.set ?? [], known) : mode === "migrate" ? planMigrate(loaded.root, known) : mode === "answer" ? planAnswer(loaded.root, args.answer, known, Boolean(args.personal)) : planRefresh(loaded.root, known);
       const written = Boolean(args.write) && plan.changes.length > 0;
       const diff = plan.changes.length ? diffOf(loaded.root, plan.changes) : "";
       if (written) apply(loaded.root, plan);
@@ -6619,6 +7086,13 @@ async function main(argv) {
       };
       break;
     }
+    case "models":
+      result = models(
+        settings,
+        { host: args.host, tier: args.tier },
+        cachedLister()
+      );
+      break;
     case "packs":
       if (args.files && args.diff) throw new WorkflowError("packs: pick one of --files and --diff");
       result = packsCommand(
@@ -6682,9 +7156,9 @@ async function main(argv) {
       process.stdout.write(textReport(json(positional(0))));
       return 0;
     case "qa-check":
-      return qaCommand(command, [positional(0), positional(1)]);
+      return qaCommand(command2, [positional(0), positional(1)]);
     case "qa-compare":
-      return qaCommand(command, [positional(0), positional(1), positional(2)]);
+      return qaCommand(command2, [positional(0), positional(1), positional(2)]);
     case "docs-check":
       result = docsCheck(repo, { oneSentencePerLine: Boolean(args["one-sentence-per-line"]) });
       break;
@@ -6697,7 +7171,8 @@ async function main(argv) {
         {
           ...inlineReview(args),
           level: args.level,
-          scope: args.scope
+          scope: args.scope,
+          model: args.model
         },
         settings.deep_review_rounds ?? DEFAULTS.deep_review_rounds,
         settings.base_branch,
@@ -6757,7 +7232,7 @@ async function main(argv) {
     }
     default: {
       const task = explicitTask ?? defaultTask(repo);
-      const store = new Store(repo, task, command);
+      const store = new Store(repo, task, command2);
       const ensureRecord = (goal, before, purpose) => {
         if (store.exists()) return;
         const open = store.openElsewhere();
@@ -6768,20 +7243,20 @@ async function main(argv) {
         store.start(goal, [], void 0, true);
         console.error(`Started task record '${task}' for ${purpose}.`);
       };
-      if (command === "start") {
+      if (command2 === "start") {
         const budget = args.budget === void 0 ? void 0 : Number(args.budget);
         if (budget !== void 0 && !Number.isInteger(budget))
           throw new WorkflowError("--budget must be a whole number");
         result = summary(store.start(positional(0), args.constraint ?? [], budget));
-      } else if (command === "resume") result = store.resume();
-      else if (command === "reconcile") result = summary(store.reconcile(args.found));
-      else if (command === "checkpoint") {
+      } else if (command2 === "resume") result = store.resume();
+      else if (command2 === "reconcile") result = summary(store.reconcile(args.found));
+      else if (command2 === "checkpoint") {
         result = summary(
           store.checkpoint(positional(0), args.next, args.acceptance)
         );
-      } else if (command === "run") {
+      } else if (command2 === "run") {
         result = await run(store, args.key, args.rest, Number(args.timeout ?? 120));
-      } else if (command === "merge") {
+      } else if (command2 === "merge") {
         const review = reviewFrom(
           args,
           repo,
@@ -6789,7 +7264,7 @@ async function main(argv) {
           settings.deep_review_rounds ?? DEFAULTS.deep_review_rounds
         );
         const resolved = permission();
-        const problems2 = mergeProblems(resolved);
+        const problems = mergeProblems(resolved);
         ensureRecord(`Merge PR ${positional(0)}`, "merging", "this merge");
         result = merge(
           store,
@@ -6798,13 +7273,13 @@ async function main(argv) {
           review,
           args.method ?? settings.merge_method ?? DEFAULTS.merge_method,
           required,
-          problems2,
+          problems,
           settings.base_branch
         );
-      } else if (command === "worktree") {
+      } else if (command2 === "worktree") {
         if (args.adopt && args.ref !== void 0)
           throw new WorkflowError("worktree: --adopt records an existing worktree; drop --ref");
-        ensureRecord(`Work in ${resolve6(positional(0))}`, "adding a worktree", "this worktree");
+        ensureRecord(`Work in ${resolve7(positional(0))}`, "adding a worktree", "this worktree");
         result = args.adopt ? adoptWorktree(store, positional(0)) : createWorktree(store, positional(0), args.ref ?? "HEAD");
       } else
         result = cleanupWorktree(
@@ -6817,7 +7292,7 @@ async function main(argv) {
   }
   console.log(JSON.stringify(result, null, 2));
   const status = result ?? {};
-  if (command === "gate" && !status.allowed || command === "docs-check" && !result.ok || command === "packs" && result.errors.length > 0 || command === "run" && !["passed", "reconciled"].includes(status.status ?? "") || command === "wait-merge" && status.status !== "merged" || command === "automerge" && !["merged", "handed-off"].includes(status.status ?? "")) {
+  if (command2 === "gate" && !status.allowed || command2 === "docs-check" && !result.ok || command2 === "packs" && result.errors.length > 0 || command2 === "run" && !["passed", "reconciled"].includes(status.status ?? "") || command2 === "wait-merge" && status.status !== "merged" || command2 === "automerge" && !["merged", "handed-off"].includes(status.status ?? "")) {
     return 1;
   }
   return 0;

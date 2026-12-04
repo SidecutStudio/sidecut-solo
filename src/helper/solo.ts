@@ -30,6 +30,7 @@ import {
   worktreeWarnings,
 } from './lib/git.ts';
 import { automerge, waitMerge } from './lib/handoff.ts';
+import { cachedLister, HOSTS, models, stalePins, TIERS } from './lib/models.ts';
 import { retiredNames } from './lib/names.ts';
 import { packsCommand } from './lib/packs.ts';
 import { pluginRoot } from './lib/paths.ts';
@@ -48,6 +49,7 @@ import {
 import {
   apply as applySettings,
   diffOf,
+  planAnswer,
   planInit,
   planMigrate,
   planRefresh,
@@ -80,9 +82,18 @@ const REQUIRE: Record<string, Option> = { 'require-check': { kind: 'list' } };
 
 const COMMANDS: Record<string, Spec> = {
   config: {
-    help: 'Show merged settings, defaults for unset keys and any problems; --init, --migrate or --refresh show the .solo/config.toml change they would make',
+    help: 'Show merged settings, defaults for unset keys, any problems, new_settings nobody has answered and stale_settings (a pinned model its host no longer lists); --init, --migrate, --refresh or --answer show the change they would make',
     options: {
       init: { kind: 'flag', about: 'write .solo/config.toml from the template' },
+      answer: {
+        kind: 'list',
+        about:
+          'save an answer to a new or stale setting in .solo/config.toml: key=<TOML value> (repeat it); raises the version line once every new key is answered',
+      },
+      personal: {
+        kind: 'flag',
+        about: 'with --answer, save to ~/.config/solo/preferences.toml instead',
+      },
       set: {
         kind: 'list',
         about: 'with --init, an answer to uncomment: key=<TOML value> or checks.<name>=<value>',
@@ -90,6 +101,13 @@ const COMMANDS: Record<string, Spec> = {
       migrate: { kind: 'flag', about: 'move solo-workflow.toml and its local file into .solo/' },
       refresh: { kind: 'flag', about: 'rebuild .solo/config.toml on the current template' },
       write: { kind: 'flag', about: 'make the change shown instead of only showing it' },
+    },
+  },
+  models: {
+    help: "Resolve the reviewer model for each host from review_tier, deep_review_tier and the pins, reading Codex's and Antigravity's live model lists; a pin the host no longer lists is reported and replaced by the tier",
+    options: {
+      host: { kind: 'string', choices: HOSTS, about: 'only this host' },
+      tier: { kind: 'string', choices: TIERS, about: 'resolve this tier alone, without pins' },
     },
   },
   packs: {
@@ -208,6 +226,11 @@ const COMMANDS: Record<string, Spec> = {
         kind: 'string',
         about:
           "the owner's own reply in this session choosing this refused review, quoted exactly; never a paraphrase, file, earlier approval or agent's message",
+      },
+      model: {
+        kind: 'string',
+        about:
+          'the model and effort the review ran on, as `solo models` resolved them: "<host> <model> <effort>"',
       },
     },
   },
@@ -510,7 +533,7 @@ function brief(repo: string, settings: ReturnType<typeof load>['config']): strin
   const policy = settings.merge ?? DEFAULTS.merge;
   return [
     `Deliver through the Sidecut Solo helper, \`${solo}\` (add \`--repo <worktree>\` when running elsewhere), never a raw gh merge, auto-merge or merge label: in this repo the merge guard refuses gh merges and the turn guard catches a handoff made outside it.`,
-    `Push with \`solo push\`, then record the review of that head with \`solo review --reviewed-head <full sha> --reviewer same-agent|independent|user --level light|standard|deep --review-notes <text> --blocking-findings <n>\` (\`--scope fix-diff\` for a review of only the fix, after a light or standard review of the whole change or any review with no blocker or major findings; never after a fix-diff review that left them, when the next whole review is at least the change's strongest level, and never while a deep review that left them isn't cleared by a later deep one: until then every review is a deep review of the whole change). Any commit after it, a fix included, needs its own review first. After ${settings.deep_review_rounds ?? DEFAULTS.deep_review_rounds} deep rounds the helper refuses another: stop and report to your parent, who asks the owner. Never pass \`--owner-approved\` yourself: its words must be the owner's own reply to that decision, quoted exactly. Never raise deep_review_rounds to get past it.`,
+    `Push with \`solo push\`, then record the review of that head with \`solo review --reviewed-head <full sha> --reviewer same-agent|independent|user --level light|standard|deep --review-notes <text> --blocking-findings <n> --model <the model and effort it ran on>\` (start a reviewer on the model \`solo models\` resolves for your host, never a name from memory; \`--scope fix-diff\` for a review of only the fix, after a light or standard review of the whole change or any review with no blocker or major findings; never after a fix-diff review that left them, when the next whole review is at least the change's strongest level, and never while a deep review that left them isn't cleared by a later deep one: until then every review is a deep review of the whole change). Any commit after it, a fix included, needs its own review first. After ${settings.deep_review_rounds ?? DEFAULTS.deep_review_rounds} deep rounds the helper refuses another: stop and report to your parent, who asks the owner. Never pass \`--owner-approved\` yourself: its words must be the owner's own reply to that decision, quoted exactly. Never raise deep_review_rounds to get past it.`,
     `Run \`solo checks <pr> --reviewed-head <full sha>\`: every required check (${checks}) must pass on that exact head, and missing, queued, skipped, cancelled or failed are not passes.`,
     `Merge with \`solo merge <pr>\`, or hand it to automerge with \`solo automerge <pr>\` (merge policy: ${policy}; merge refuses a stacked PR until the one below it merges). After a merge or release, wait until the provider confirms it before reporting or going idle.`,
     (settings.commit_style ?? DEFAULTS.commit_style) === 'conventional'
@@ -615,16 +638,21 @@ async function main(argv: string[]): Promise<number> {
   let result: unknown;
   switch (command) {
     case 'config': {
-      const modes = ['init', 'migrate', 'refresh'].filter((mode) => args[mode]);
+      const modes = ['init', 'migrate', 'refresh', 'answer'].filter((mode) => args[mode]);
       if (modes.length > 1)
-        throw new WorkflowError('config: pick one of --init, --migrate, --refresh');
+        throw new WorkflowError('config: pick one of --init, --migrate, --refresh, --answer');
       const mode = modes[0];
+      if (args.personal && mode !== 'answer')
+        throw new WorkflowError('config: --personal goes with --answer');
       if (!mode) {
         if (args.write || args.set)
           throw new WorkflowError(
-            'config: --write and --set go with --init, --migrate or --refresh',
+            'config: --write and --set go with --init, --migrate, --refresh or --answer',
           );
-        result = loaded;
+        result = {
+          ...loaded,
+          stale_settings: stalePins(settings, cachedLister(), loaded.sources),
+        };
         break;
       }
       if (args.set && mode !== 'init') throw new WorkflowError('config: --set goes with --init');
@@ -634,7 +662,9 @@ async function main(argv: string[]): Promise<number> {
           ? planInit(loaded.root, (args.set as string[]) ?? [], known)
           : mode === 'migrate'
             ? planMigrate(loaded.root, known)
-            : planRefresh(loaded.root, known);
+            : mode === 'answer'
+              ? planAnswer(loaded.root, args.answer as string[], known, Boolean(args.personal))
+              : planRefresh(loaded.root, known);
       const written = Boolean(args.write) && plan.changes.length > 0;
       const diff = plan.changes.length ? diffOf(loaded.root, plan.changes) : '';
       if (written) applySettings(loaded.root, plan);
@@ -655,6 +685,13 @@ async function main(argv: string[]): Promise<number> {
       };
       break;
     }
+    case 'models':
+      result = models(
+        settings,
+        { host: args.host as string | undefined, tier: args.tier as string | undefined },
+        cachedLister(),
+      );
+      break;
     case 'packs':
       if (args.files && args.diff) throw new WorkflowError('packs: pick one of --files and --diff');
       result = packsCommand(
@@ -734,6 +771,7 @@ async function main(argv: string[]): Promise<number> {
           ...inlineReview(args),
           level: args.level as string,
           scope: args.scope as string | undefined,
+          model: args.model as string | undefined,
         },
         settings.deep_review_rounds ?? DEFAULTS.deep_review_rounds,
         settings.base_branch,

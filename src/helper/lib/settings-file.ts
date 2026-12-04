@@ -1,5 +1,6 @@
 // Writes .solo/config.toml from the plugin's commented template: a first write (--init), a move from
-// the old solo-workflow.toml (--migrate) and a rebuild on a newer template (--refresh). Each keeps
+// the old solo-workflow.toml (--migrate), a rebuild on a newer template (--refresh) and answers to
+// new settings (--answer), which also go to the personal preferences file. Each keeps
 // every value, every comment and every key Solo doesn't read, proves it before writing, and only
 // reports what it would change unless asked to write.
 import { spawnSync } from 'node:child_process';
@@ -12,10 +13,19 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { homedir, tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { parse, stringify } from 'smol-toml';
+import {
+  DEFAULTS,
+  KEY_ARRIVALS,
+  PERSONAL_FILE,
+  PERSONAL_KEYS,
+  settingProblems,
+  TEMPLATE_VERSION,
+  templateVersionOf,
+} from './config.ts';
 import { gitRun, WorkflowError } from './git.ts';
 import { pluginRoot } from './paths.ts';
 
@@ -24,11 +34,15 @@ const LOCAL_SETTINGS_FILE = '.solo/config.local.toml';
 const OLD_SETTINGS_FILE = 'solo-workflow.toml';
 const OLD_LOCAL_SETTINGS_FILE = 'solo-workflow.local.toml';
 const LOCAL_IGNORE = '.solo/*.local.toml';
-export const TEMPLATE_VERSION = 1;
 const TABLES = ['checks', 'integrations'];
 const VERSION_LINE = /^#\s*solo-template-version:\s*(\d+)\s*$/;
-/** Commented lines of earlier template versions, which a rebuild may replace. None before 1. */
-const PREVIOUS_TEMPLATE_LINES: string[] = [];
+/** Commented lines of earlier template versions, which a rebuild may replace. */
+const PREVIOUS_TEMPLATE_LINES: string[] = [
+  // Version 1.
+  '# review_model = "sonnet"          # Claude Code model for standard reviews',
+  '# codex_review_model = ""          # Codex model for standard reviews, one the host lists; unset keeps the parent\'s',
+  '# review_effort = "medium"         # low | medium | high, both hosts',
+];
 const UNREAD_NOTE =
   "# Solo doesn't read the keys below; they are kept as written. Fix their names or remove them.";
 const AGENTS_START = '<!-- solo-workflow:start -->';
@@ -47,13 +61,19 @@ function template(): string {
   return readFileSync(templatePath(), 'utf8');
 }
 
-/** The template version a settings file was built on, or undefined when it names none. */
-function versionOf(text: string): number | undefined {
-  for (const line of text.split('\n')) {
-    const match = VERSION_LINE.exec(line);
-    if (match) return Number(match[1]);
-  }
-  return undefined;
+const versionOf = templateVersionOf;
+
+/**
+ * The version a file moves to: the current one once it sets every key that arrived after its
+ * own version (1 with no version line), else its own, so an unanswered key stays new.
+ */
+function settledVersion(own: number | undefined, keys: Set<string>, personal = false): number {
+  const from = own ?? 1;
+  const open = Object.entries(KEY_ARRIVALS).filter(
+    ([key, { template }]) =>
+      template > from && !keys.has(key) && (!personal || PERSONAL_KEYS.has(key)),
+  );
+  return open.length ? from : TEMPLATE_VERSION;
 }
 
 /** Old settings names in a comment become the new ones. */
@@ -289,7 +309,12 @@ function blockForm(parts: Parts, data: Record<string, unknown>) {
  * The template with each key and table the source sets written in place of its commented line,
  * the comments above it kept, and keys Solo doesn't read kept as written and reported.
  */
-function rebuild(source: string, known: Set<string>): Rebuilt {
+function rebuild(
+  source: string,
+  known: Set<string>,
+  fresh = false,
+  kept: Set<string> = new Set(),
+): Rebuilt {
   let data: Record<string, unknown>;
   try {
     data = parse(source) as Record<string, unknown>;
@@ -389,7 +414,14 @@ function rebuild(source: string, known: Set<string>): Rebuilt {
     .flatMap(([, own]) => own);
   if (parts.tail.length || leftover.length) out.push('', ...rename([...leftover, ...parts.tail]));
   const unread = [...unreadKeys, ...unreadTables];
-  const text = `${out.join('\n').replace(/\n{3,}/g, '\n\n')}\n`;
+  // A first write starts current; a rebuild keeps the file's version until its new keys are answered.
+  const settled = fresh
+    ? TEMPLATE_VERSION
+    : settledVersion(version, new Set([...Object.keys(data), ...kept]));
+  const text = `${out
+    .map((line) => (VERSION_LINE.test(line) ? `# solo-template-version: ${settled}` : line))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')}\n`;
   // Prove nothing was lost before anyone writes it.
   const expected = data;
   let got: unknown;
@@ -451,7 +483,7 @@ function initial(answers: string[], known: Set<string>): Rebuilt {
     ...top,
     ...[...tables].flatMap(([name, entries]) => [`[${name}]`, ...entries]),
   ].join('\n');
-  return rebuild(`${source}\n`, known);
+  return rebuild(`${source}\n`, known, true);
 }
 
 export type Change = {
@@ -472,7 +504,7 @@ export function diffOf(root: string, changes: Change[]): string {
       const old = change.from ?? change.path;
       writeFileSync(
         before,
-        existsSync(join(root, old)) ? readFileSync(join(root, old), 'utf8') : '',
+        existsSync(resolve(root, old)) ? readFileSync(resolve(root, old), 'utf8') : '',
       );
       writeFileSync(after, change.text);
       const run = spawnSync('git', ['diff', '--no-index', '--no-color', '--', before, after], {
@@ -583,8 +615,157 @@ export function planRefresh(root: string, known: Set<string>): Plan {
     ? [`keys this Solo doesn't read, kept as written: ${rebuilt.unread.join(', ')}`]
     : [];
   if (!changes.length)
-    notes.push(`${SETTINGS_FILE} is current (template version ${TEMPLATE_VERSION})`);
+    notes.push(
+      `${SETTINGS_FILE} is current (template version ${versionOf(rebuilt.text) ?? TEMPLATE_VERSION})`,
+    );
   return { changes, unread: rebuilt.unread, notes };
+}
+
+/** Answers as `key = value` lines, each a key the file may hold and a value the skills can use. */
+function answerLines(
+  answers: string[],
+  known: Set<string>,
+  root: string,
+  personal: boolean,
+): Map<string, string> {
+  const lines = new Map<string, string>();
+  for (const answer of answers) {
+    const match = /^([a-z_]+)=(.*)$/s.exec(answer);
+    if (!match) throw new WorkflowError(`--answer takes key=<TOML value>, not ${answer}`);
+    const [, key = '', value = ''] = match;
+    if (!known.has(key) || TABLES.includes(key) || key === 'packs')
+      throw new WorkflowError(`--answer ${answer}: '${key}' isn't a setting --answer can save`);
+    const line = `${key} = ${value.trim()}`;
+    let data: Record<string, unknown>;
+    try {
+      data = parse(line) as Record<string, unknown>;
+    } catch {
+      throw new WorkflowError(
+        `--answer ${answer}: the value isn't TOML (quote strings: key="value")`,
+      );
+    }
+    const name = personal ? PERSONAL_FILE : SETTINGS_FILE;
+    const problem = settingProblems(data, name, personal, root)[0];
+    if (problem) throw new WorkflowError(`--answer: ${problem[1]}`);
+    lines.set(key, personal ? line : withTemplateNote(key, line));
+  }
+  if (!lines.size) throw new WorkflowError('--answer needs key=<TOML value>');
+  return lines;
+}
+
+/** A team setting's line with the note the template gives its key, in the template's column. */
+function withTemplateNote(key: string, line: string): string {
+  for (const row of template().split('\n')) {
+    const match = new RegExp(`^# (${key} = .*?)(\\s+)(# .*)$`).exec(row);
+    if (match) {
+      const column = 2 + (match[1] as string).length + (match[2] as string).length;
+      return `${line.padEnd(Math.max(column, line.length + 1))}${match[3]}`;
+    }
+  }
+  return line;
+}
+
+/**
+ * Answers that keep the default for a key the file doesn't set. They are left out of the file, so
+ * a lower layer such as the personal preferences still shows through, and count as answered.
+ */
+function keptDefaults(lines: Map<string, string>, current: Record<string, unknown>): Set<string> {
+  const kept = new Set<string>();
+  for (const [key, line] of lines) {
+    const value = (parse(line) as Record<string, unknown>)[key];
+    if (key in current) continue;
+    if (isDeepStrictEqual(value, (DEFAULTS as Record<string, unknown>)[key] ?? '')) kept.add(key);
+  }
+  for (const key of kept) lines.delete(key);
+  return kept;
+}
+
+/** The text with each top-level key set: its value replaced in place, or a new line before the first table. */
+function setTopLevel(text: string, lines: Map<string, string>): string {
+  const rows = text.replace(/\n+$/, '').split('\n');
+  const firstTable = rows.findIndex((row) => /^\s*\[/.test(row));
+  const end = firstTable < 0 ? rows.length : firstTable;
+  const added: string[] = [];
+  for (const [key, line] of lines) {
+    const at = rows.findIndex((row, i) => i < end && new RegExp(`^\\s*${key}\\s*=`).test(row));
+    if (at < 0) added.push(line);
+    else if (depthChange(rows[at] as string) > 0)
+      throw new WorkflowError(`'${key}' spans several lines; change it by hand`);
+    else {
+      // The person's own note on the line stays; only the value changes.
+      const row = rows[at] as string;
+      const note = commentAt(row);
+      const bare = (commentAt(line) < 0 ? line : line.slice(0, commentAt(line))).trimEnd();
+      rows[at] = note < 0 ? line : bare + row.slice(row.slice(0, note).trimEnd().length);
+    }
+  }
+  rows.splice(end, 0, ...added, ...(added.length && firstTable >= 0 ? [''] : []));
+  return `${rows.join('\n').replace(/^\n+/, '')}\n`;
+}
+
+/**
+ * What --answer would do: save answers to new settings in .solo/config.toml, rebuilt on the
+ * template, or with `personal` in the personal preferences file. The file's version line moves to
+ * the current template version once it sets every key newer than its own version.
+ */
+export function planAnswer(
+  root: string,
+  answers: string[],
+  known: Set<string>,
+  personal = false,
+): Plan {
+  const lines = answerLines(answers, known, root, personal);
+  if (!personal) {
+    const path = join(root, SETTINGS_FILE);
+    if (!existsSync(path)) throw new WorkflowError(`no ${SETTINGS_FILE}; run --init first`);
+    const text = readFileSync(path, 'utf8');
+    const kept = keptDefaults(lines, parse(text));
+    const rebuilt = rebuild(setTopLevel(text, lines), known, false, kept);
+    const changes: Change[] =
+      rebuilt.text === text ? [] : [{ path: SETTINGS_FILE, action: 'edit', text: rebuilt.text }];
+    return { changes, unread: rebuilt.unread, notes: [] };
+  }
+  const path = join(homedir(), '.config', 'solo', 'preferences.toml');
+  const text = existsSync(path) ? readFileSync(path, 'utf8') : '';
+  let before: Record<string, unknown>;
+  try {
+    before = parse(text) as Record<string, unknown>;
+  } catch (error) {
+    throw new WorkflowError(`can't read ${PERSONAL_FILE}: ${(error as Error).message}`);
+  }
+  const kept = keptDefaults(lines, before);
+  const body = setTopLevel(
+    text
+      .split('\n')
+      .filter((line) => !VERSION_LINE.test(line))
+      .join('\n'),
+    lines,
+  );
+  const own = versionOf(text);
+  if (own !== undefined && own > TEMPLATE_VERSION)
+    throw new WorkflowError(
+      `${PERSONAL_FILE} was written on template version ${own}, newer than this Solo's ${TEMPLATE_VERSION}; update Solo first`,
+    );
+  const after = parse(body) as Record<string, unknown>;
+  const version = settledVersion(own, new Set([...Object.keys(after), ...kept]), true);
+  const next = `# solo-template-version: ${version}\n${body}`;
+  const expected = { ...before };
+  for (const line of lines.values()) Object.assign(expected, parse(line));
+  if (
+    !isDeepStrictEqual(
+      JSON.parse(JSON.stringify(parse(next))),
+      JSON.parse(JSON.stringify(expected)),
+    )
+  )
+    throw new WorkflowError(
+      `the answers would change another value in ${PERSONAL_FILE}; nothing was written`,
+    );
+  return {
+    changes:
+      next === text ? [] : [{ path, action: existsSync(path) ? 'edit' : 'write', text: next }],
+    unread: [],
+    notes: [],
+  };
 }
 
 /** What --init would do: write .solo/config.toml from the template with the answers set. */
@@ -609,7 +790,7 @@ export function planInit(root: string, answers: string[], known: Set<string>): P
 /** Applies a plan: a move goes through git mv when Git tracks the old file, so history follows. */
 export function apply(root: string, plan: Plan) {
   for (const change of plan.changes) {
-    const target = join(root, change.path);
+    const target = resolve(root, change.path);
     mkdirSync(dirname(target), { recursive: true });
     if (change.action === 'move' && change.from) {
       const tracked = gitRun(root, ['ls-files', '--error-unmatch', '--', change.from]).code === 0;

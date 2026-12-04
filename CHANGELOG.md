@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.61.0] - 2026-12-04
+
+### Added
+
+- Settings name a reviewer model tier instead of a model: `review_tier` (default `standard`) for standard reviews and `deep_review_tier` (default `deep`) for deep ones, each `fast`, `standard` or `deep`. One tier table in the helper maps each tier to each host: Claude Code's `haiku`, `sonnet` and `opus` aliases, and for Codex and Antigravity a model family that the helper matches against the host's live list (`codex debug models`, `agy models`), taking the newest listed model. If a list can't be read, it uses the table's last known name, marked unverified.
+- `solo models [--host claude|codex|agy] [--tier fast|standard|deep]` prints the reviewer model and effort for each host. solo-review, the deep review and every host's subagent call now pass what it returns, and no skill names a model any more. The Claude deep-review workflow takes `strong_model` beside `first_pass_model`.
+- `agy_review_model` pins an Antigravity reviewer model, beside `review_model` and `codex_review_model`. A pin is used only while its host lists it; otherwise `solo models` warns and uses the tier, and `solo config` lists it under `stale_settings` with a one-line fix. `""` means no pin.
+- `solo review --model "<host> <model> <effort>"` records the model a review ran on.
+- Every settings key records the template version and release it arrived in, and the template is now version 2. `solo config` lists `new_settings`: keys newer than a file's version line (none counts as 1) that nobody answered, for `.solo/config.toml` and `~/.config/solo/preferences.toml`, each with its default and choices. The next skill that would use one asks once, and `solo config --answer key=<value> [--personal] --write` saves the answer, a kept default included, and raises the version line once every new key is answered.
+
+### Changed
+
+- Deep reviews run on the `deep_review_tier` model instead of the parent's. With no pin, `review_tier` picks the standard reviewer; `review_model` no longer defaults to `sonnet`.
+- A settings rebuild (`--refresh`, `--migrate`) keeps the file's template version until its new keys are answered, so a refresh never skips the questions. An answered key keeps the template's note beside it.
+- Solo's own settings set `plans_dir = "docs/plans"` and `commit_style = "conventional"`, and answer the new review keys.
+
 ## [0.60.0] - 2026-12-04
 
 ### Added

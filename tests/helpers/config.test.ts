@@ -26,7 +26,8 @@ describe('settings', () => {
       merge_method: 'squash',
       worktrees: 'when-overlapping',
       review: 'auto',
-      review_model: 'sonnet',
+      review_tier: 'standard',
+      deep_review_tier: 'deep',
       review_effort: 'medium',
       deep_review_rounds: 3,
       detail: 'short',
@@ -104,7 +105,8 @@ describe('settings', () => {
       merge_method: 'squash',
       worktrees: 'when-overlapping',
       review: 'auto',
-      review_model: 'sonnet',
+      review_tier: 'standard',
+      deep_review_tier: 'deep',
       review_effort: 'medium',
       deep_review_rounds: 3,
       detail: 'short',
@@ -263,7 +265,8 @@ describe('settings', () => {
     const ok = load(repo);
     expect(ok.problems).toEqual([]);
     expect(ok.config).toEqual({ codex_review_model: 'gpt-6-luna', review_effort: 'low' });
-    expect(ok.defaults.review_model).toBe('sonnet');
+    expect(ok.defaults.review_tier).toBe('standard');
+    expect(ok.defaults).not.toHaveProperty('review_model');
     expect(ok.defaults).not.toHaveProperty('codex_review_model');
 
     write(repo, { '.solo/config.toml': 'review_effort = "max"\n' });
