@@ -41,6 +41,55 @@ describe('saved reviews and stacked PRs', () => {
     ).toBe('user');
   }, 30_000);
 
+  test('an inline or file review passes the solo review rules before merge relies on it', () => {
+    const { repo } = makeRepo();
+    expect(review(repo, inventory(repo).head).code).toBe(0);
+    const deep = cli([
+      ...['--repo', repo, 'review', '--reviewed-head', inventory(repo).head],
+      ...['--reviewer', 'independent', '--level', 'deep', '--review-notes', 'Read it'],
+      ...['--blocking-findings', '2'],
+    ]);
+    expect(deep.code).toBe(0);
+    commit(repo, 'fix.ts', 'fixed\n', 'fix the blockers');
+    const head = inventory(repo).head;
+    const calls = fakeGh(provider(head));
+    const inline = cli([
+      ...['--repo', repo, 'merge', '1', '--reviewed-head', head, '--reviewer', 'user'],
+      ...['--review-notes', 'x', '--blocking-findings', '0', ...flags],
+    ]);
+    expect(inline.code).toBe(2);
+    expect(inline.stderr).toContain('must be a deep review of the whole change');
+    expect(inline.stderr).toContain('Record the review with `solo review`');
+    const file = join(repo, '..', 'review.json');
+    writeFileSync(
+      file,
+      JSON.stringify({ head, reviewer: 'user', notes: 'x', blocking_findings: 0, level: 'light' }),
+    );
+    expect(cli(['--repo', repo, 'merge', '1', '--review', file, ...flags]).stderr).toContain(
+      'must be a deep review of the whole change',
+    );
+    expect(calls()).toEqual([]);
+  }, 30_000);
+
+  test('a merge keeps the record already saved for its head', () => {
+    const { repo } = makeRepo();
+    const head = inventory(repo).head;
+    const saved = cli([
+      ...['--repo', repo, 'review', '--reviewed-head', head, '--reviewer', 'independent'],
+      ...['--level', 'deep', '--review-notes', 'Read the whole change', '--blocking-findings', '0'],
+    ]);
+    expect(saved.code).toBe(0);
+    fakeGh(provider(head));
+    const merged = cli([
+      ...['--repo', repo, 'merge', '1', '--reviewed-head', head, '--reviewer', 'user'],
+      ...['--review-notes', 'x', '--blocking-findings', '0', ...flags],
+    ]);
+    expect(merged.code).toBe(0);
+    const dir = join(repo, git(repo, ['rev-parse', '--git-common-dir']), 'solo-reviews');
+    const record = JSON.parse(readFileSync(join(dir, `${head}.json`), 'utf8'));
+    expect(record).toMatchObject({ level: 'deep', notes: 'Read the whole change' });
+  }, 30_000);
+
   test("merge accepts a record saved with the owner's approval, and keeps the approval", () => {
     const { repo } = makeRepo();
     const deep = (count: string, extra: string[] = []) =>
@@ -197,6 +246,7 @@ describe('saved reviews and stacked PRs', () => {
     expect(out.stdout).toContain('solo automerge <pr>');
     expect(out.stdout).toContain('After 3 deep rounds');
     expect(out.stdout).toContain('--owner-approved');
+    expect(out.stdout).toContain('never after a fix-diff review that left them');
     expect(out.stdout).toContain("style of the repo's last 20 commit subjects");
   });
 
@@ -320,6 +370,20 @@ describe('deep review rounds', () => {
     ]);
     expect(approved.code).toBe(0);
     expect(JSON.parse(approved.stdout).owner_approval.overrode).toContain('replacing the deep');
+    // The owner's approval never lowers a head's findings: fixed findings need a new commit.
+    const lowered = cli([
+      ...['--repo', repo, 'review', '--reviewed-head', inventory(repo).head],
+      ...['--reviewer', 'independent', '--level', 'deep', '--review-notes', 'Read it'],
+      ...['--blocking-findings', '0', '--owner-approved', 'Those are fixed, go ahead'],
+    ]);
+    expect(lowered.code).toBe(2);
+    expect(lowered.stderr).toContain('fixed findings need a new commit');
+    // A stronger re-save keeps the approvals given on this head before.
+    const stronger = save(repo, 'deep', '2');
+    expect(stronger.code).toBe(0);
+    expect(JSON.parse(stronger.stdout).review.earlier_approvals).toEqual([
+      expect.objectContaining({ words: 'Record the standard review instead' }),
+    ]);
   }, 30_000);
 
   test('after a deep fix-diff review with blocker or major findings, the next review is a deep whole one', () => {
@@ -447,12 +511,10 @@ describe('deep review rounds', () => {
     expect(JSON.parse(fourth.stdout).owner_approval.overrode).toContain('past deep_review_rounds');
     fix(repo);
     expect(save(repo, 'deep', '0').stderr).toContain('4 deep review rounds');
-    // Words that already approved an earlier record of this change don't approve another,
-    // however they're cased, spaced or punctuated.
-    expect(approved('deep', '0', ' one more FULL round! ').stderr).toContain(
-      'Each extra round needs its own approval',
-    );
-    expect(JSON.parse(approved('deep', '0', 'And one more').stdout).deep_rounds.used).toBe(5);
+    // A new decision may get the same reply: each round still needs its own approval.
+    expect(
+      JSON.parse(approved('deep', '0', ' one more FULL round! ').stdout).deep_rounds.used,
+    ).toBe(5);
   }, 60_000);
 
   test('after a deep review with blocker or major findings, the next whole review stays deep', () => {
@@ -479,5 +541,101 @@ describe('deep review rounds', () => {
     expect(save(repo, 'deep', '0').code).toBe(0);
     fix(repo);
     expect(save(repo, 'standard', '0').code).toBe(0);
+  }, 30_000);
+
+  test("an amend or a soft reset keeps the change's records through the branch they were saved on", () => {
+    const { repo } = makeRepo();
+    git(repo, ['checkout', '-q', '-b', 'feature']);
+    fix(repo);
+    expect(save(repo, 'deep', '2').code).toBe(0);
+    git(repo, ['commit', '-q', '--amend', '-m', 'fix 1, amended']);
+    expect(save(repo, 'light', '0').stderr).toContain('must be a deep review of the whole change');
+    expect(save(repo, 'deep', '0').code).toBe(0);
+    fix(repo);
+    expect(save(repo, 'deep', '0').code).toBe(0);
+    git(repo, ['reset', '-q', '--soft', 'main']);
+    git(repo, ['commit', '-q', '-m', 'squashed']);
+    expect(save(repo, 'deep', '0').stderr).toContain('3 deep review rounds');
+  }, 30_000);
+
+  test('landed work is judged by the remote-tracking base, not a moved local branch', () => {
+    const { repo } = makeRepo();
+    writeFileSync(settingsPath(repo, 'config.local.toml'), 'base_branch = "main"\n');
+    git(repo, ['update-ref', 'refs/remotes/origin/main', 'main']);
+    git(repo, ['checkout', '-q', '-b', 'feature']);
+    for (let i = 0; i < 3; i++) {
+      fix(repo);
+      expect(save(repo, 'deep', '0').code).toBe(0);
+    }
+    fix(repo);
+    git(repo, ['branch', '-f', 'main', 'feature']);
+    expect(save(repo, 'deep', '0').stderr).toContain('3 deep review rounds');
+  }, 30_000);
+
+  test("a squash-merged lower branch's reviews stop counting for the branch above it", () => {
+    const { repo } = makeRepo();
+    writeFileSync(settingsPath(repo, 'config.local.toml'), 'base_branch = "main"\n');
+    git(repo, ['checkout', '-q', '-b', 'lower']);
+    for (let i = 0; i < 2; i++) {
+      fix(repo);
+      expect(save(repo, 'deep', '0').code).toBe(0);
+    }
+    git(repo, ['checkout', '-q', '-b', 'upper']);
+    fix(repo);
+    git(repo, ['checkout', '-q', 'main']);
+    git(repo, ['merge', '-q', '--squash', 'lower']);
+    git(repo, ['commit', '-q', '-m', 'lower, squashed']);
+    git(repo, ['checkout', '-q', 'upper']);
+    git(repo, ['merge', '-q', '--no-edit', 'main']);
+    expect(JSON.parse(save(repo, 'deep', '0').stdout).deep_rounds.used).toBe(1);
+  }, 30_000);
+
+  test('a side branch merged in with its own light review leaves the deep rule in force', () => {
+    const { repo } = makeRepo();
+    git(repo, ['checkout', '-q', '-b', 'feature']);
+    fix(repo);
+    expect(save(repo, 'deep', '1').code).toBe(0);
+    fix(repo);
+    git(repo, ['checkout', '-q', '-b', 'side', 'main']);
+    // Enough side commits that its review sits nearest the merge.
+    for (let i = 0; i < 3; i++) fix(repo);
+    expect(save(repo, 'light', '0').code).toBe(0);
+    git(repo, ['checkout', '-q', 'feature']);
+    git(repo, ['merge', '-q', '--no-edit', 'side']);
+    expect(save(repo, 'light', '0').stderr).toContain('must be a deep review of the whole change');
+  }, 30_000);
+
+  test('after a fix-diff review with blocker or major findings, the whole change is reviewed at its own level', () => {
+    const { repo } = makeRepo();
+    git(repo, ['checkout', '-q', '-b', 'feature']);
+    fix(repo);
+    expect(save(repo, 'standard', '0').code).toBe(0);
+    fix(repo);
+    expect(save(repo, 'standard', '1', 'fix-diff').code).toBe(0);
+    fix(repo);
+    expect(save(repo, 'light', '0').stderr).toContain('at its own level (--level standard)');
+    expect(save(repo, 'standard', '0').code).toBe(0);
+  }, 30_000);
+
+  test('the same words for the same decision on another head are a copy', () => {
+    const { repo } = makeRepo();
+    git(repo, ['checkout', '-q', '-b', 'feature']);
+    const resave = (words: string) =>
+      cli([
+        ...['--repo', repo, 'review', '--reviewed-head', inventory(repo).head],
+        ...['--reviewer', 'independent', '--level', 'standard', '--review-notes', 'Read it'],
+        ...['--blocking-findings', '1', '--owner-approved', words],
+      ]);
+    fix(repo);
+    expect(save(repo, 'deep', '1').code).toBe(0);
+    expect(resave('Keep the standard one').code).toBe(0);
+    fix(repo);
+    expect(save(repo, 'deep', '1').code).toBe(0);
+    expect(resave('keep the STANDARD one.').stderr).toContain('the same decision on another head');
+    // Replies with no letters compare as typed.
+    expect(resave('👍').code).toBe(0);
+    fix(repo);
+    expect(save(repo, 'deep', '1').code).toBe(0);
+    expect(resave('👌').code).toBe(0);
   }, 30_000);
 });

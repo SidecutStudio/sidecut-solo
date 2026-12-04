@@ -22,7 +22,9 @@ export type Review = {
   level?: string;
   scope?: string;
   deep_round?: number;
-  owner_approval?: { words: string; at: string };
+  branch?: string;
+  owner_approval?: { words: string; at: string; decision?: string };
+  earlier_approvals?: { words: string; at: string; decision?: string }[];
   at?: string;
 };
 
@@ -49,9 +51,14 @@ function reviewDir(repo: string): string {
 const APPROVE = 'If the owner chose it anyway, record it with --owner-approved "<their words>"';
 const RANK: Record<string, number> = { light: 1, standard: 2, deep: 3 };
 
+type Approval = { words: string; at: string; decision?: string };
 type Saved = { head: string; review: Review };
+type Refusal = { reason: string; overrode: string };
 
-/** Approval words compared without case, punctuation or spacing, so a retyped copy still matches. */
+/**
+ * Approval words compared without case, punctuation or spacing, so a retyped copy still matches.
+ * Words that are only punctuation or emoji compare as typed.
+ */
 function sameWords(a: string, b: string): boolean {
   const plain = (text: string) =>
     text
@@ -59,61 +66,131 @@ function sameWords(a: string, b: string): boolean {
       .replace(/[\p{P}\p{S}]/gu, ' ')
       .replace(/\s+/g, ' ')
       .trim();
-  return plain(a) === plain(b);
+  const [x, y] = [plain(a), plain(b)];
+  return x || y ? x === y : a.trim() === b.trim();
+}
+
+function approvals(review: Review): Approval[] {
+  return [
+    ...(review.earlier_approvals ?? []),
+    ...(review.owner_approval ? [review.owner_approval] : []),
+  ];
+}
+
+const findings = (review: Review) => review.blocking_findings;
+const leftFindings = (review: Review) => findings(review) !== 0;
+const left = (item: Saved) => `left ${String(findings(item.review))} blocker or major findings`;
+const short = (sha: string) => sha.slice(0, 12);
+
+/**
+ * What stops `review` of `head`, judged against the saved records of the same change. `fatal`
+ * reasons stand whatever the owner says; `refusals` lift with the owner's approval. `round` is
+ * the deep round a deep review of the whole change would be.
+ */
+function judge(repo: string, head: string, review: Review, cap: number, base?: string) {
+  const scope = review.scope ?? 'whole';
+  const level = review.level;
+  const linked = changeReviews(repo, head, base);
+  const saved = loadReview(repo, head);
+  const fatal: string[] = [];
+  const refusals: Refusal[] = [];
+  const latest = linked.at(-1);
+  // After any deep review that left blockers or majors and that no later deep review cleared,
+  // the next review is a deep review of the whole change, so relabelling it can't open the
+  // fix-diff path.
+  const deep = linked.filter((item) => item.review.level === 'deep').at(-1);
+  if (deep && leftFindings(deep.review) && !(level === 'deep' && scope === 'whole'))
+    refusals.push({
+      reason: `the deep review of ${short(deep.head)} ${left(deep)}, so the next review must be a deep review of the whole change: review the full change again at deep (--level deep --scope whole). ${APPROVE}`,
+      overrode: `a ${level ?? 'unlevelled'} review ${scope === 'fix-diff' ? 'of only the fix diff' : 'of the whole change'}, after the deep review of ${short(deep.head)} ${left(deep)}`,
+    });
+  if (scope === 'fix-diff') {
+    if (!latest)
+      fatal.push(
+        'no earlier review of this change is saved, so this head needs a review of the whole change (--scope whole)',
+      );
+    else if (leftFindings(latest.review) && !latest.review.level)
+      fatal.push(
+        `the review of ${short(latest.head)} states no level and ${left(latest)}, so this head needs a review of the whole change (--scope whole)`,
+      );
+    else if (
+      leftFindings(latest.review) &&
+      latest.review.level !== 'deep' &&
+      (latest.review.scope ?? 'whole') === 'fix-diff'
+    )
+      refusals.push({
+        reason: `the review of ${short(latest.head)} was a review of only a fix diff and ${left(latest)}: review the full change again at its own level (--scope whole). ${APPROVE}`,
+        overrode: `a review of only the fix diff, after the fix-diff review of ${short(latest.head)} ${left(latest)}`,
+      });
+  } else if (
+    latest &&
+    leftFindings(latest.review) &&
+    (latest.review.scope ?? 'whole') === 'fix-diff'
+  ) {
+    // The full change again at its own level: the strongest level used on it.
+    const own = linked.reduce((top, item) => Math.max(top, RANK[item.review.level ?? ''] ?? 0), 0);
+    const name = Object.keys(RANK).find((key) => RANK[key] === own);
+    if (name && (RANK[level ?? ''] ?? 0) < own)
+      refusals.push({
+        reason: `the fix-diff review of ${short(latest.head)} ${left(latest)}, so review the full change again at its own level (--level ${name}). ${APPROVE}`,
+        overrode: `a ${level ?? 'unlevelled'} review of the whole change, after the fix-diff review of ${short(latest.head)} ${left(latest)}`,
+      });
+  }
+  let round: number | undefined;
+  if (level === 'deep' && scope === 'whole') {
+    const done = linked.filter(
+      (item) => item.review.level === 'deep' && (item.review.scope ?? 'whole') === 'whole',
+    ).length;
+    if (done >= cap)
+      refusals.push({
+        reason: `this change has had ${done} deep review rounds, the most deep_review_rounds allows (${cap}). Stop and ask the owner to choose: rethink the design, accept the remaining minor findings, a review of just the fixes, or one more full round. Record a review or round the helper refuses with --owner-approved "<their words>"; never raise deep_review_rounds to get past this`,
+        overrode: `deep round ${done + 1}, past deep_review_rounds (${cap})`,
+      });
+    round = done + 1;
+  }
+  if (saved) {
+    // A head's record is replaced only by the same or a stronger one.
+    const old = `${saved.level ?? 'unlevelled'} ${saved.scope ?? 'whole'} review with ${String(findings(saved))} blocker or major findings`;
+    const [before, after] = [findings(saved), findings(review)];
+    if (typeof before === 'number' && typeof after === 'number' && after < before)
+      fatal.push(
+        `a ${old} is already saved for this head, and this one has fewer findings, so the stronger record stays: fixed findings need a new commit and its own review`,
+      );
+    const weaker: string[] = [];
+    if (level && (RANK[level] ?? 0) < (RANK[saved.level ?? ''] ?? 0)) weaker.push('a lower level');
+    if (scope === 'fix-diff' && (saved.scope ?? 'whole') === 'whole')
+      weaker.push('a narrower scope');
+    if (weaker.length)
+      refusals.push({
+        reason: `a ${old} is already saved for this head, and this one has ${weaker.join(' and ')}, so the stronger record stays. Review a new head, or save the same or a stronger review. ${APPROVE}`,
+        overrode: `replacing the ${old} saved for this head`,
+      });
+  }
+  return { linked, saved, fatal, refusals, round };
 }
 
 /**
- * Why a fix-diff review can't follow `last`, or nothing when it can. After a light or standard
- * review of the whole change, the fix diff alone is enough. `owner` says whether the owner's
- * approval can lift the refusal; an older record without a level keeps the strict rule.
+ * Why `solo merge` can't rely on a review given inline or in a file: the same rules `solo review`
+ * applies against the change's saved records. The owner's approval is recorded only by
+ * `solo review`, so here every refusal stands.
  */
-function fixDiffRefusal(last: Saved) {
-  const found = last.review.blocking_findings;
-  if (found === 0) return undefined;
-  const at = `the review of ${last.head.slice(0, 12)}`;
-  const left = `left ${String(found)} blocker or major findings`;
-  const level = last.review.level;
-  if (!level)
-    return {
-      reason: `${at} states no level and ${left}, so this head needs a review of the whole change (--scope whole)`,
-      owner: false,
-    };
-  if (level === 'deep')
-    return {
-      reason: `${at} was a deep review that ${left}: review the full change again at deep (--level deep --scope whole). ${APPROVE}`,
-      owner: true,
-    };
-  if ((last.review.scope ?? 'whole') === 'fix-diff')
-    return {
-      reason: `${at} was a review of only a fix diff and ${left}: review the full change again at its own level (--scope whole). ${APPROVE}`,
-      owner: true,
-    };
-  return undefined;
-}
-
-/** Why `review` can't replace the record already saved for its head: it would say less. */
-function weakerThanSaved(saved: Review, review: Review, scope: string) {
-  const old = `${saved.level ?? 'unlevelled'} ${saved.scope ?? 'whole'} review with ${String(saved.blocking_findings)} blocker or major findings`;
-  const weaker: string[] = [];
-  if ((RANK[review.level ?? ''] ?? 0) < (RANK[saved.level ?? ''] ?? 0))
-    weaker.push('a lower level');
-  if (scope === 'fix-diff' && (saved.scope ?? 'whole') === 'whole') weaker.push('a narrower scope');
-  const before = saved.blocking_findings;
-  const after = review.blocking_findings;
-  if (typeof before === 'number' && typeof after === 'number' && after < before)
-    weaker.push('fewer findings');
-  if (!weaker.length) return undefined;
-  return {
-    reason: `a ${old} is already saved for this head, and this one has ${weaker.join(', ')}, so the stronger record stays. Review a new head, or save the same or a stronger review. ${APPROVE}`,
-    overrode: `replacing the ${old} saved for this head`,
-  };
+export function unsavedReviewProblems(repo: string, review: Review, cap = 3, base?: string) {
+  const head = review.head ?? '';
+  if (!FULL_SHA.test(head) || gitRun(repo, ['cat-file', '-e', `${head}^{commit}`]).code) return [];
+  const judged = judge(repo, head, review, cap, base);
+  const reasons = [...judged.fatal, ...judged.refusals.map((item) => item.reason)];
+  return reasons.length
+    ? [
+        `${reasons.join('; ')}. Record the review with \`solo review\` (with --owner-approved if the owner chose it), then merge with the saved review`,
+      ]
+    : [];
 }
 
 /**
  * Saves a review of one commit. A review with blocking findings is kept too: it is the record.
- * `solo review` must state the level; a merge keeps the review it relied on as it was given.
- * `approved` is the owner's words letting this one record past the fix-diff rule, the deep rule,
- * the deep-round cap or a weaker re-save; it lifts nothing else, and the record keeps its findings.
+ * `solo review` must state the level. A merge keeps the review it relied on, unless a record of
+ * that head is already saved: the saved one stays. `approved` is the owner's words letting this one
+ * record past the refusals `judge` lists; it never lowers a record's findings.
  */
 export function saveReview(
   repo: string,
@@ -138,82 +215,57 @@ export function saveReview(
   if (approved !== undefined && !words)
     problems.push("--owner-approved needs the owner's words, as they gave them");
   if (problems.length) throw new WorkflowError(`review: ${problems.join('; ')}`);
-  // The change is the commits below the head that aren't on the base branch yet, whatever branch
-  // (or detached HEAD) is checked out.
-  const below = reviewsBelow(repo, head, base);
-  const saved = loadReview(repo, head);
-  // Each refusal the owner's approval would lift, and what it would override.
-  const refusals: { reason: string; overrode: string }[] = [];
-  const last = below[0];
-  const lastFound = last?.review.blocking_findings;
-  if (asked && scope === 'fix-diff') {
-    if (!last)
-      throw new WorkflowError(
-        'review: no earlier review of this change is saved, so this head needs a review of the whole change (--scope whole)',
-      );
-    const refused = fixDiffRefusal(last);
-    if (refused && !refused.owner) throw new WorkflowError(`review: ${refused.reason}`);
-    if (refused)
-      refusals.push({
-        reason: refused.reason,
-        overrode: `a review of only the fix diff, after the review of ${last.head.slice(0, 12)} left ${String(lastFound)} blocker or major findings`,
-      });
-  } else if (asked && review.level !== 'deep' && last?.review.level === 'deep' && lastFound !== 0) {
-    // After any deep review that left blockers or majors, the next review is a whole deep one, so
-    // relabelling it lighter can't open the fix-diff path.
-    refusals.push({
-      reason: `the deep review of ${last.head.slice(0, 12)} left ${String(lastFound)} blocker or major findings, so the next review must be a deep review of the whole change (--level deep). ${APPROVE}`,
-      overrode: `a ${String(review.level)} review of the whole change, after the deep review of ${last.head.slice(0, 12)} left ${String(lastFound)} blocker or major findings`,
-    });
+  const path = join(reviewDir(repo), `${head}.json`);
+  if (!asked) {
+    // A merge's own review never replaces a saved record of the same head.
+    const kept = loadReview(repo, head);
+    if (kept) return { path, review: kept };
   }
-  let round: number | undefined;
-  if (asked && review.level === 'deep' && scope === 'whole') {
-    const done = below.filter(
-      (item) => item.review.level === 'deep' && (item.review.scope ?? 'whole') === 'whole',
-    ).length;
-    if (done >= cap)
-      refusals.push({
-        reason: `this change has had ${done} deep review rounds, the most deep_review_rounds allows (${cap}). Stop and ask the owner to choose: rethink the design, accept the remaining minor findings, a review of just the fixes, or one more full round. Record a review or round the helper refuses with --owner-approved "<their words>"; never raise deep_review_rounds to get past this`,
-        overrode: `deep round ${done + 1}, past deep_review_rounds (${cap})`,
-      });
-    round = done + 1;
-  }
-  const weaker = asked && saved ? weakerThanSaved(saved, review, scope) : undefined;
-  if (weaker) refusals.push(weaker);
+  const judged = asked ? judge(repo, head, review, cap, base) : undefined;
+  if (judged?.fatal.length) throw new WorkflowError(`review: ${judged.fatal.join('; ')}`);
+  const refusals = judged?.refusals ?? [];
   if (refusals.length && !words)
     throw new WorkflowError(`review: ${refusals.map((item) => item.reason).join('; ')}`);
   if (words && !refusals.length)
     throw new WorkflowError(
       "review: --owner-approved: nothing here needs the owner's approval, so record the review without it",
     );
-  const earlier = [...below.map((item) => item.review), ...(saved ? [saved] : [])];
-  if (
-    words &&
-    earlier.some((item) => item.owner_approval && sameWords(item.owner_approval.words, words))
-  )
+  const decision = refusals.map((item) => item.overrode).join('; ');
+  // The same words for the same decision on another head of this change are a copy, not a reply.
+  const copied = judged?.linked.some((item) =>
+    approvals(item.review).some(
+      (given) => given.decision === decision && sameWords(given.words, words ?? ''),
+    ),
+  );
+  if (words && copied)
     throw new WorkflowError(
-      'review: --owner-approved: these words already approved an earlier review of this change. Each extra round needs its own approval: ask the owner and quote their reply to this decision exactly',
+      'review: --owner-approved: these words already approved the same decision on another head of this change. Ask the owner and quote their reply to this decision exactly',
     );
-  const approval = words ? { words, at: now() } : asked ? undefined : review.owner_approval;
+  const saved = judged?.saved;
+  const approval = words
+    ? { words, at: now(), decision }
+    : asked
+      ? undefined
+      : review.owner_approval;
+  const history = saved ? approvals(saved) : [];
   const record = {
     head,
     reviewer: review.reviewer,
     blocking_findings: review.blocking_findings,
     notes: review.notes,
     ...(review.level ? { level: review.level, scope } : {}),
-    ...(round ? { deep_round: round } : {}),
+    ...(branchFor(repo, head, base) ?? {}),
+    ...(judged?.round ? { deep_round: judged.round } : {}),
     ...(approval ? { owner_approval: approval } : {}),
+    ...(history.length ? { earlier_approvals: history } : {}),
     at: now(),
   };
-  const path = join(reviewDir(repo), `${head}.json`);
   atomicJson(path, record);
   return {
     path,
     review: record,
-    ...(round ? { deep_rounds: { used: round, cap } } : {}),
-    ...(words && refusals.length
-      ? { owner_approval: { words, overrode: refusals.map((item) => item.overrode).join('; ') } }
-      : {}),
+    ...(judged?.round ? { deep_rounds: { used: judged.round, cap } } : {}),
+    ...(words ? { owner_approval: { words, overrode: decision } } : {}),
   };
 }
 
@@ -236,32 +288,114 @@ export function commitsAfter(repo: string, reviewed: string, head: string): numb
   return count.code ? undefined : Number(count.stdout.trim());
 }
 
+const isAncestor = (repo: string, older: string, newer: string) =>
+  !gitRun(repo, ['merge-base', '--is-ancestor', older, newer]).code;
+
+/**
+ * Where landed work sits: the remote-tracking base branch where it exists, so moving the local
+ * branch can't hide a change's records. Without base_branch, the remote's default branch.
+ */
+function landing(repo: string, base?: string) {
+  const name =
+    base ||
+    gitRun(repo, ['symbolic-ref', '--short', '-q', 'refs/remotes/origin/HEAD'])
+      .stdout.trim()
+      .replace(/^origin\//, '');
+  if (!name) return undefined;
+  const ref = [`refs/remotes/origin/${name}`, `refs/heads/${name}`].find(
+    (candidate) => !gitRun(repo, ['rev-parse', '--verify', '--quiet', candidate]).code,
+  );
+  return { name, ref };
+}
+
+/** Local branches, other than the base, that hold `head`: the names its change was reviewed on. */
+function branchesHolding(repo: string, head: string, baseName?: string): string[] {
+  const listed = gitRun(repo, [
+    'for-each-ref',
+    '--format=%(refname:short)',
+    '--contains',
+    head,
+    'refs/heads/',
+  ]);
+  return listed.stdout
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((name) => name && name !== baseName);
+}
+
+/** The branch a record of `head` is saved under: the checked-out one when it holds the head. */
+function branchFor(repo: string, head: string, base?: string) {
+  const baseName = landing(repo, base)?.name;
+  const holding = branchesHolding(repo, head, baseName);
+  const current = gitRun(repo, ['symbolic-ref', '--short', '-q', 'HEAD']).stdout.trim();
+  const branch = holding.includes(current) ? current : holding[0];
+  return branch ? { branch } : undefined;
+}
+
+/** Saved reviews with the commit each covers, skipping `except`. */
+function savedReviews(repo: string, except?: string): Saved[] {
+  const dir = reviewDir(repo);
+  if (!existsSync(dir)) return [];
+  const out: Saved[] = [];
+  for (const name of readdirSync(dir)) {
+    const sha = name.replace(/\.json$/, '');
+    if (sha === except) continue;
+    const review = loadReview(repo, sha);
+    if (review) out.push({ head: sha, review });
+  }
+  return out;
+}
+
+/**
+ * The saved reviews of `head`'s change, oldest first: records of commits below it, or saved on a
+ * branch that holds it (an amend, squash or rebase leaves those behind), that haven't landed on
+ * the base branch. A record has landed when its commit, or a later record's commit, is on the base,
+ * or its tree is (a squash merge). Doubt counts a record in, so rounds are never undercounted.
+ */
+function changeReviews(repo: string, head: string, base?: string): Saved[] {
+  const target = landing(repo, base);
+  const names = new Set(branchesHolding(repo, head, target?.name));
+  const trees = new Set(
+    target?.ref
+      ? gitRun(repo, ['log', '--format=%T', '-n', '1000', target.ref]).stdout.split('\n')
+      : [],
+  );
+  const treeOf = (sha: string) =>
+    gitRun(repo, ['rev-parse', '--verify', '-q', `${sha}^{tree}`]).stdout.trim();
+  const mine = savedReviews(repo, head).filter(
+    (item) =>
+      isAncestor(repo, item.head, head) ||
+      (Boolean(item.review.branch) && names.has(item.review.branch as string)),
+  );
+  const landed = mine.filter(
+    (item) =>
+      target?.ref &&
+      (isAncestor(repo, item.head, target.ref) || trees.has(treeOf(item.head) || '-')),
+  );
+  const kept = mine.filter(
+    (item) =>
+      !landed.includes(item) &&
+      !landed.some((done) => done.head !== item.head && isAncestor(repo, item.head, done.head)),
+  );
+  // Saved time orders them; an older commit breaks a tie.
+  return kept.sort(
+    (a, b) =>
+      (a.review.at ?? '').localeCompare(b.review.at ?? '') ||
+      (isAncestor(repo, a.head, b.head) ? -1 : 1),
+  );
+}
+
 /**
  * Saved reviews of commits below `head` on its own line of work, nearest first. Reviews of
  * commits already on the base branch belong to earlier PRs, so they never count.
  */
 function reviewsBelow(repo: string, head: string, base?: string) {
-  const dir = reviewDir(repo);
-  if (!existsSync(dir)) return [];
-  // Without base_branch, the clone's own record of the remote default branch.
-  const target =
-    base ||
-    gitRun(repo, ['symbolic-ref', '--short', '-q', 'refs/remotes/origin/HEAD'])
-      .stdout.trim()
-      .replace(/^origin\//, '');
-  const baseRefs = target
-    ? [`refs/remotes/origin/${target}`, `refs/heads/${target}`].filter(
-        (ref) => !gitRun(repo, ['rev-parse', '--verify', '--quiet', ref]).code,
-      )
-    : [];
+  const ref = landing(repo, base)?.ref;
   const found: { head: string; after: number; review: Review }[] = [];
-  for (const name of readdirSync(dir)) {
-    const sha = name.replace(/\.json$/, '');
-    if (baseRefs.some((ref) => !gitRun(repo, ['merge-base', '--is-ancestor', sha, ref]).code))
-      continue;
-    const after = commitsAfter(repo, sha, head);
-    const review = after === undefined ? undefined : loadReview(repo, sha);
-    if (after !== undefined && review) found.push({ head: sha, after, review });
+  for (const item of savedReviews(repo, head)) {
+    if (ref && isAncestor(repo, item.head, ref)) continue;
+    const after = commitsAfter(repo, item.head, head);
+    if (after !== undefined) found.push({ ...item, after });
   }
   return found.sort((a, b) => a.after - b.after);
 }

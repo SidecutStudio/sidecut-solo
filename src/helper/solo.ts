@@ -35,6 +35,7 @@ import {
   REVIEW_SCOPES,
   saveReview,
   unreviewedCommits,
+  unsavedReviewProblems,
 } from './lib/reviews.ts';
 import {
   apply as applySettings,
@@ -436,16 +437,22 @@ function inlineReview(args: Parsed) {
 
 /**
  * The review a merge relies on: a JSON file, the same four fields given inline, or the review
- * `solo review` saved for `--reviewed-head` alone or, with no review flags, for HEAD.
+ * `solo review` saved for `--reviewed-head` alone or, with no review flags, for HEAD. A file or
+ * inline review must pass the rules `solo review` applies against the change's saved records.
  */
-function reviewFrom(args: Parsed, repo: string, base?: string): object {
+function reviewFrom(args: Parsed, repo: string, base?: string, cap?: number): object {
+  const unsaved = (review: object) => {
+    const problems = unsavedReviewProblems(repo, review, cap, base);
+    if (problems.length) throw new WorkflowError(`merge: ${problems.join('; ')}`);
+    return review;
+  };
   const inline = ['reviewed-head', 'reviewer', 'review-notes', 'blocking-findings'].filter(
     (name) => args[name] !== undefined,
   );
   if (args.review !== undefined) {
     if (inline.length)
       throw new WorkflowError('merge: give --review or the inline review, not both');
-    return json(args.review as string) as object;
+    return unsaved(json(args.review as string) as object);
   }
   // --reviewed-head alone names the commit whose saved review the merge relies on.
   if (inline.length === 1 && inline[0] === 'reviewed-head') {
@@ -456,7 +463,7 @@ function reviewFrom(args: Parsed, repo: string, base?: string): object {
       `merge: no review is saved for ${named}: save it with \`solo review --reviewed-head ${named} --reviewer <kind> --level <level> --review-notes <text> --blocking-findings <n>\`, or give those three on merge too`,
     );
   }
-  if (inline.length) return inlineReview(args);
+  if (inline.length) return unsaved(inlineReview(args));
   const head = inventory(repo).head;
   const saved = loadReview(repo, head);
   if (saved) return saved;
@@ -477,7 +484,7 @@ function brief(repo: string, settings: ReturnType<typeof load>['config']): strin
   const policy = settings.merge ?? DEFAULTS.merge;
   return [
     `Deliver through the Sidecut Solo helper, \`${solo}\` (add \`--repo <worktree>\` when running elsewhere), never a raw gh merge, auto-merge or merge label: in this repo the merge guard refuses gh merges and the turn guard catches a handoff made outside it.`,
-    `Push with \`solo push\`, then record the review of that head with \`solo review --reviewed-head <full sha> --reviewer same-agent|independent|user --level light|standard|deep --review-notes <text> --blocking-findings <n>\` (\`--scope fix-diff\` for a review of only the fix, after a light or standard review of the whole change or any review with no blocker or major findings; after a deep one with them, the next is a deep review of the whole change). Any commit after it, a fix included, needs its own review first. After ${settings.deep_review_rounds ?? DEFAULTS.deep_review_rounds} deep rounds the helper refuses another: stop and report to your parent, who asks the owner. Never pass \`--owner-approved\` yourself: its words must be the owner's own reply to that decision, quoted exactly. Never raise deep_review_rounds to get past it.`,
+    `Push with \`solo push\`, then record the review of that head with \`solo review --reviewed-head <full sha> --reviewer same-agent|independent|user --level light|standard|deep --review-notes <text> --blocking-findings <n>\` (\`--scope fix-diff\` for a review of only the fix, after a light or standard review of the whole change or any review with no blocker or major findings; never after a fix-diff review that left them, and after a deep one with them, the next is a deep review of the whole change). Any commit after it, a fix included, needs its own review first. After ${settings.deep_review_rounds ?? DEFAULTS.deep_review_rounds} deep rounds the helper refuses another: stop and report to your parent, who asks the owner. Never pass \`--owner-approved\` yourself: its words must be the owner's own reply to that decision, quoted exactly. Never raise deep_review_rounds to get past it.`,
     `Run \`solo checks <pr> --reviewed-head <full sha>\`: every required check (${checks}) must pass on that exact head, and missing, queued, skipped, cancelled or failed are not passes.`,
     `Merge with \`solo merge <pr>\`, or hand it to automerge with \`solo automerge <pr>\` (merge policy: ${policy}; merge refuses a stacked PR until the one below it merges). After a merge or release, wait until the provider confirms it before reporting or going idle.`,
     (settings.commit_style ?? DEFAULTS.commit_style) === 'conventional'
@@ -758,7 +765,12 @@ async function main(argv: string[]): Promise<number> {
       } else if (command === 'run') {
         result = await run(store, args.key as string, args.rest, Number(args.timeout ?? 120));
       } else if (command === 'merge') {
-        const review = reviewFrom(args, repo, settings.base_branch);
+        const review = reviewFrom(
+          args,
+          repo,
+          settings.base_branch,
+          settings.deep_review_rounds ?? DEFAULTS.deep_review_rounds,
+        );
         const resolved = permission();
         // Collected with every other unmet requirement, so one refusal names them all.
         const problems = mergeProblems(resolved);
