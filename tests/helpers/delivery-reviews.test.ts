@@ -667,6 +667,40 @@ describe('deep review rounds', () => {
     expect(save(repo, 'standard', '0').code).toBe(0);
   }, 30_000);
 
+  test('a new branch cut at the head keeps the deep rounds and the cap', () => {
+    const { repo } = makeRepo();
+    git(repo, ['checkout', '-q', '-b', 'feature']);
+    for (let i = 0; i < 3; i++) {
+      fix(repo);
+      expect(save(repo, 'deep', '1').code).toBe(0);
+    }
+    fix(repo);
+    git(repo, ['checkout', '-q', '-b', 'alt']);
+    expect(save(repo, 'deep', '0').stderr).toContain('3 deep review rounds');
+  }, 30_000);
+
+  test('renaming the branch keeps the deep rule', () => {
+    const { repo } = makeRepo();
+    git(repo, ['checkout', '-q', '-b', 'feature']);
+    fix(repo);
+    expect(save(repo, 'deep', '1').code).toBe(0);
+    fix(repo);
+    git(repo, ['branch', '-m', 'feature', 'feature-x']);
+    expect(save(repo, 'light', '0', 'fix-diff').stderr).toContain(
+      'review the full change again at deep',
+    );
+  }, 30_000);
+
+  test('a record saved from a detached HEAD counts once a branch holds the head', () => {
+    const { repo } = makeRepo();
+    git(repo, ['checkout', '-q', '--detach']);
+    fix(repo);
+    expect(save(repo, 'deep', '1').code).toBe(0);
+    git(repo, ['checkout', '-q', '-b', 'feature']);
+    fix(repo);
+    expect(save(repo, 'light', '0').stderr).toContain('must be a deep review of the whole change');
+  }, 30_000);
+
   test('a branch name reused after a squash merge starts a new change', () => {
     const { repo } = makeRepo();
     writeFileSync(settingsPath(repo, 'config.local.toml'), 'base_branch = "main"\n');

@@ -2240,7 +2240,7 @@ var short = (sha) => sha.slice(0, 12);
 function judge(repo, head, review, cap, base) {
   const scope = review.scope ?? "whole";
   const level = review.level;
-  const { target, branch, records: linked } = changeReviews(repo, head, base);
+  const { target, records: linked } = changeReviews(repo, head, base);
   const saved = loadReview(repo, head);
   const fatal = [];
   const refusals = [];
@@ -2303,7 +2303,7 @@ function judge(repo, head, review, cap, base) {
         overrode: `replacing the ${old} saved for this head`
       });
   }
-  return { linked, saved, fatal, refusals, round, target, branch };
+  return { linked, saved, fatal, refusals, round, target };
 }
 function unsavedReviewProblems(repo, review, cap = 3, base) {
   const head = review.head ?? "";
@@ -2362,7 +2362,7 @@ function saveReview(repo, review, cap = 3, base, asked = true, approved) {
       "review: --owner-approved: these words already approved the same decision on another head of this change. Ask the owner and quote their reply to this decision exactly"
     );
   const saved = judged?.saved;
-  const branch = judged ? judged.branch : branchFor(repo, head, landing(repo, base));
+  const branch = branchFor(repo, head, landing(repo, base));
   const approval = words2 ? { words: words2, at: now(), decision } : void 0;
   const history = saved ? approvals(saved) : [];
   const record = {
@@ -2428,9 +2428,14 @@ function branchFor(repo, head, target) {
     "refs/heads/"
   ]).stdout.split("\n").map((line) => line.trim().split(" ")).filter(([name]) => name && name !== skip);
   const current = gitRun(repo, ["symbolic-ref", "--short", "-q", "HEAD"]).stdout.trim();
-  const ending = holding.filter(([, sha]) => sha === head);
-  const pick = ending.find(([name]) => name === current) ?? ending[0] ?? holding.find(([name]) => name === current) ?? holding[0];
+  const pick = holding.find(([name]) => name === current) ?? holding.find(([, sha]) => sha === head);
   return pick?.[0] ?? "";
+}
+function otherChange(repo, head, branch) {
+  if (!branch) return false;
+  const ref = `refs/heads/${branch}`;
+  if (gitRun(repo, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).code) return false;
+  return !isAncestor(repo, head, ref);
 }
 function savedReviews(repo, wanted, except) {
   const dir = reviewDir(repo);
@@ -2446,8 +2451,7 @@ function savedReviews(repo, wanted, except) {
 }
 function changeReviews(repo, head, base) {
   const target = landing(repo, base);
-  const branch = branchFor(repo, head, target);
-  if (!target) return { target, branch, records: [] };
+  if (!target) return { target, records: [] };
   const listed2 = gitRun(repo, ["log", "--topo-order", "--format=%H %T", head, "--not", target]);
   const order = /* @__PURE__ */ new Map();
   const treeOf = /* @__PURE__ */ new Map();
@@ -2462,10 +2466,15 @@ function changeReviews(repo, head, base) {
     gitRun(repo, ["log", "--format=%T", "-n", "1000", target]).stdout.split("\n")
   );
   const landed = mine.filter((item) => trees.has(treeOf.get(item.head) ?? "-"));
+  const other = /* @__PURE__ */ new Map();
+  const elsewhere = (name) => {
+    if (!other.has(name ?? "")) other.set(name ?? "", otherChange(repo, head, name));
+    return other.get(name ?? "");
+  };
   const records = mine.filter(
-    (item) => (item.review.branch ?? "") === branch && !landed.includes(item) && !landed.some((done) => isAncestor(repo, item.head, done.head))
+    (item) => !elsewhere(item.review.branch) && !landed.includes(item) && !landed.some((done) => isAncestor(repo, item.head, done.head))
   ).sort((a, b) => (order.get(b.head) ?? 0) - (order.get(a.head) ?? 0));
-  return { target, branch, records };
+  return { target, records };
 }
 function reviewsBelow(repo, head, base) {
   const found = [];
