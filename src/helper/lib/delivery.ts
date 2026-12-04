@@ -391,6 +391,7 @@ function viewPr(repo: string, pr: string): Json {
     url: raw?.html_url,
     headRefOid: raw?.head?.sha,
     headRefName: raw?.head?.ref,
+    createdAt: raw?.created_at,
     headRepo: raw?.head?.repo?.full_name,
     baseRefName: raw?.base?.ref,
     baseRepo: raw?.base?.repo?.full_name,

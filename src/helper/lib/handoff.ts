@@ -4,8 +4,8 @@
 // directory for this worktree, and waits. A required check GitHub hasn't created yet, such as a job
 // waiting on the jobs it needs, is waited for before the handoff: GitHub counts a skipped job as
 // passed, so nothing is handed off until the check is there to be judged. When GitHub never started
-// a workflow run for the head, the wait closes and reopens the PR once to start them, noting the
-// head in solo-handoffs/reopened-pr-<n>.json. `solo wait-merge` waits on its own: it marks itself as the
+// a workflow run for the head, the wait closes and reopens the PR once to start them. `solo
+// wait-merge` waits on its own: it marks itself as the
 // record's waiter until the end of the wait it announces, polls the PR, and returns when it merges,
 // closes, stops being handed off, a required check fails or the wait runs out. A failed check takes
 // the PR off automerge and returns the commands to rerun it or hand it back. The Stop hook trusts
@@ -181,10 +181,7 @@ export async function waitMerge(
     ref: prNumber(pr),
     waiter: { pid: process.pid, at: now(), until: new Date(deadline + GRACE_MS).toISOString() },
   });
-  const done = () => {
-    rmSync(path, { force: true });
-    rmSync(reopenedPath(repo, pr), { force: true });
-  };
+  const done = () => rmSync(path, { force: true });
   let result: WaitResult | undefined;
   try {
     while (!result) {
@@ -317,24 +314,28 @@ function readChecks(repo: string, pr: string, require: string[]) {
   return { seen: collectChecks(repo, pr, require), awaited: [], noRuns: false };
 }
 
-/** How long after a push GitHub gets to start a head's workflow runs before Solo starts them. */
-export const RUNS_DUE_MS = 3 * 60_000;
-
 /**
- * The step while every required check is missing and GitHub lists no workflow run for the head:
- * wait until the runs are overdue (counted from the push, or else from when this wait first saw
- * none), then close and reopen the PR once per head, then wait as long again before giving up.
+ * The step while every required check is missing and GitHub lists no workflow run for the head.
+ * The runs are overdue `dueMs` after the latest of the push, the PR's opening and the first time
+ * this wait saw none: then close and reopen the PR, once per wait and head, and give up if
+ * nothing starts within `dueMs` of that.
  */
 export function missingRunsStep(state: {
   now: number;
+  dueMs: number;
   firstSeen: number;
   pushedAt?: number;
+  createdAt?: number;
   reopenedAt?: number;
 }): 'wait' | 'reopen' | 'give-up' {
   if (state.reopenedAt !== undefined)
-    return state.now - state.reopenedAt >= RUNS_DUE_MS ? 'give-up' : 'wait';
-  const since = state.pushedAt ?? state.firstSeen;
-  return state.now - since >= RUNS_DUE_MS ? 'reopen' : 'wait';
+    return state.now - state.reopenedAt >= state.dueMs ? 'give-up' : 'wait';
+  const since = Math.max(
+    state.firstSeen,
+    state.pushedAt ?? Number.NEGATIVE_INFINITY,
+    state.createdAt ?? Number.NEGATIVE_INFINITY,
+  );
+  return state.now - since >= state.dueMs ? 'reopen' : 'wait';
 }
 
 /** When GitHub recorded the push that made `head` the tip of the PR's branch, if it can say. */
@@ -357,12 +358,8 @@ function pushedAt(repo: string, pr: string, view: Record<string, unknown>, head:
   }
 }
 
-/** Where `solo automerge` notes the head it closed and reopened a PR for; the turn guard ignores it. */
-const reopenedPath = (repo: string, pr: string) =>
-  join(commonDir(repo), 'solo-handoffs', `reopened-pr-${prNumber(pr)}.json`);
-
-/** Closes and reopens the PR so GitHub starts its pull_request runs, and notes it for this head. */
-function reopen(repo: string, pr: string, head: string): string | undefined {
+/** Closes and reopens the PR so GitHub starts its pull_request runs; says why closing failed. */
+function reopen(repo: string, pr: string): string | undefined {
   const { close, reopen: open } = reopenCommands(pr);
   const closed = spawn(close, repo);
   if (closed.code) return (closed.stderr || closed.stdout).trim().slice(0, 200) || 'exit 1';
@@ -371,7 +368,6 @@ function reopen(repo: string, pr: string, head: string): string | undefined {
     throw new WorkflowError(
       `Closed PR ${prNumber(pr)} to start its workflow runs, but reopening it failed (${(opened.stderr || opened.stdout).trim().slice(0, 200)}): reopen it now with ${open.join(' ')}`,
     );
-  atomicJson(reopenedPath(repo, pr), { head, at: now() });
   return undefined;
 }
 
@@ -382,15 +378,16 @@ function reopen(repo: string, pr: string, head: string): string | undefined {
 async function createdChecks(repo: string, pr: string, options: AutomergeOptions, until: number) {
   const interval = options.intervalS * 1000;
   let failures = 0;
-  // The first time this wait saw no runs, and the push time GitHub gives, for each head.
+  // Per head: when this wait first saw no runs, the push time GitHub gives, and this wait's reopen.
   const firstSeen = new Map<string, number>();
   const pushed = new Map<string, number | undefined>();
+  const reopened = new Map<string, number>();
   const notes: string[] = [];
   for (;;) {
     try {
       const got = readChecks(repo, pr, options.require);
       failures = 0;
-      const view = got.seen.pr as { state?: string; mergeStateStatus?: string };
+      const view = got.seen.pr as { state?: string; mergeStateStatus?: string; createdAt?: string };
       const head = got.seen.head;
       const blocked =
         options.problems.length > 0 ||
@@ -400,31 +397,32 @@ async function createdChecks(repo: string, pr: string, options: AutomergeOptions
         got.seen.required_checks.some((check) =>
           ['fail', 'cancel', 'skipping'].includes(String(check.bucket)),
         );
-      const marker = read(reopenedPath(repo, pr));
-      const reopenedAt =
-        marker.head === head ? Date.parse(String(marker.at ?? '')) || 0 : undefined;
-      const done = (reopenFailed?: string) => ({
+      const done = (end: { gaveUp?: boolean; reopenFailed?: string } = {}) => ({
         ...got,
         notes,
-        reopened: reopenedAt !== undefined,
-        reopenFailed,
+        reopened: reopened.has(head),
+        gaveUp: Boolean(end.gaveUp),
+        reopenFailed: end.reopenFailed,
       });
       if (blocked || !options.wait || Date.now() + interval > until) return done();
       if (!got.awaited.length && !got.noRuns) return done();
       if (got.noRuns) {
         if (!firstSeen.has(head)) firstSeen.set(head, Date.now());
-        if (reopenedAt === undefined && !pushed.has(head))
-          pushed.set(head, pushedAt(repo, pr, got.seen.pr, head));
+        if (!pushed.has(head)) pushed.set(head, pushedAt(repo, pr, got.seen.pr, head));
+        const created = Date.parse(view.createdAt ?? '');
         const step = missingRunsStep({
           now: Date.now(),
+          dueMs: options.runsDueS * 1000,
           firstSeen: firstSeen.get(head) as number,
           pushedAt: pushed.get(head),
-          reopenedAt,
+          createdAt: Number.isNaN(created) ? undefined : created,
+          reopenedAt: reopened.get(head),
         });
-        if (step === 'give-up') return done();
+        if (step === 'give-up') return done({ gaveUp: true });
         if (step === 'reopen') {
-          const failed = reopen(repo, pr, head);
-          if (failed) return done(failed);
+          const failed = reopen(repo, pr);
+          if (failed) return done({ reopenFailed: failed });
+          reopened.set(head, Date.now());
           notes.push(
             `GitHub had started no workflow run for head ${head.slice(0, 12)}, so Solo closed and reopened PR ${prNumber(pr)} to start them.`,
           );
@@ -453,6 +451,8 @@ export type AutomergeOptions = {
   wait: boolean;
   timeoutS: number;
   intervalS: number;
+  /** Seconds GitHub gets to start workflow runs for the head before the PR is closed and reopened. */
+  runsDueS: number;
 };
 
 /**
@@ -462,15 +462,17 @@ export type AutomergeOptions = {
  */
 export async function automerge(repo: string, pr: string, options: AutomergeOptions) {
   validatePr(pr);
-  if (!(options.timeoutS > 0) || !(options.intervalS > 0))
-    throw new WorkflowError('--timeout and --interval must be positive numbers of seconds');
+  if (!(options.timeoutS > 0) || !(options.intervalS > 0) || !(options.runsDueS >= 0))
+    throw new WorkflowError(
+      '--timeout and --interval must be positive numbers of seconds, and --runs-due zero or more',
+    );
   if (options.label !== undefined && !MERGE_LABEL.test(options.label))
     throw new WorkflowError(
       `automerge: ${options.label} doesn't look like a merge label (automerge, auto-merge); the turn guard reads only those`,
     );
   const reasons = [...options.problems];
   const until = Date.now() + options.timeoutS * 1000;
-  const { seen, awaited, noRuns, notes, reopened, reopenFailed } = await createdChecks(
+  const { seen, awaited, noRuns, notes, reopened, gaveUp, reopenFailed } = await createdChecks(
     repo,
     pr,
     options,
@@ -502,9 +504,11 @@ export async function automerge(repo: string, pr: string, options: AutomergeOpti
     reasons.push(
       reopenFailed
         ? `GitHub lists no workflow run for head ${head}, and closing PR ${prNumber(pr)} to start them failed (${reopenFailed}): close and reopen it by hand (${by}), then run solo automerge again`
-        : reopened
-          ? `GitHub still lists no workflow run for head ${head} after Solo closed and reopened PR ${prNumber(pr)} once to start them, so ${missing.join(', ')} will never report: check that the workflow runs on pull_request and that GitHub Actions is up, then close and reopen it by hand (${by}) and run solo automerge again`
-          : noRunsText(pr, seen.head, missing),
+        : reopened && gaveUp
+          ? `GitHub still lists no workflow run for head ${head} ${options.runsDueS} seconds after Solo closed and reopened PR ${prNumber(pr)} to start them, so ${missing.join(', ')} will never report: check that the workflow runs on pull_request and that GitHub Actions is up, then close and reopen it by hand (${by}) and run solo automerge again`
+          : reopened
+            ? `Solo closed and reopened PR ${prNumber(pr)} to start the workflow runs for head ${head}, and the wait ran out before any started: run solo automerge again, with a --timeout of at least ${options.runsDueS} seconds, to keep waiting for them`
+            : noRunsText(pr, seen.head, missing),
     );
   }
   if (awaited.length)

@@ -2525,6 +2525,7 @@ function viewPr(repo, pr) {
     url: raw?.html_url,
     headRefOid: raw?.head?.sha,
     headRefName: raw?.head?.ref,
+    createdAt: raw?.created_at,
     headRepo: raw?.head?.repo?.full_name,
     baseRefName: raw?.base?.ref,
     baseRepo: raw?.base?.repo?.full_name,
@@ -3774,10 +3775,7 @@ async function waitMerge(repo, pr, require2, timeoutS, intervalS) {
     ref: prNumber(pr),
     waiter: { pid: process.pid, at: now(), until: new Date(deadline + GRACE_MS).toISOString() }
   });
-  const done = () => {
-    rmSync2(path, { force: true });
-    rmSync2(reopenedPath(repo, pr), { force: true });
-  };
+  const done = () => rmSync2(path, { force: true });
   let result;
   try {
     while (!result) {
@@ -3881,12 +3879,15 @@ function readChecks(repo, pr, require2) {
   if (noRuns) return { seen, awaited: [], noRuns };
   return { seen: collectChecks(repo, pr, require2), awaited: [], noRuns: false };
 }
-var RUNS_DUE_MS = 3 * 6e4;
 function missingRunsStep(state) {
   if (state.reopenedAt !== void 0)
-    return state.now - state.reopenedAt >= RUNS_DUE_MS ? "give-up" : "wait";
-  const since = state.pushedAt ?? state.firstSeen;
-  return state.now - since >= RUNS_DUE_MS ? "reopen" : "wait";
+    return state.now - state.reopenedAt >= state.dueMs ? "give-up" : "wait";
+  const since = Math.max(
+    state.firstSeen,
+    state.pushedAt ?? Number.NEGATIVE_INFINITY,
+    state.createdAt ?? Number.NEGATIVE_INFINITY
+  );
+  return state.now - since >= state.dueMs ? "reopen" : "wait";
 }
 function pushedAt(repo, pr, view, head) {
   if (!view.headRefName || view.headRepo !== view.baseRepo) return void 0;
@@ -3905,8 +3906,7 @@ function pushedAt(repo, pr, view, head) {
     return void 0;
   }
 }
-var reopenedPath = (repo, pr) => join9(commonDir(repo), "solo-handoffs", `reopened-pr-${prNumber(pr)}.json`);
-function reopen(repo, pr, head) {
+function reopen(repo, pr) {
   const { close, reopen: open } = reopenCommands(pr);
   const closed = spawn(close, repo);
   if (closed.code) return (closed.stderr || closed.stdout).trim().slice(0, 200) || "exit 1";
@@ -3915,7 +3915,6 @@ function reopen(repo, pr, head) {
     throw new WorkflowError(
       `Closed PR ${prNumber(pr)} to start its workflow runs, but reopening it failed (${(opened.stderr || opened.stdout).trim().slice(0, 200)}): reopen it now with ${open.join(" ")}`
     );
-  atomicJson(reopenedPath(repo, pr), { head, at: now() });
   return void 0;
 }
 async function createdChecks(repo, pr, options, until) {
@@ -3923,6 +3922,7 @@ async function createdChecks(repo, pr, options, until) {
   let failures = 0;
   const firstSeen = /* @__PURE__ */ new Map();
   const pushed = /* @__PURE__ */ new Map();
+  const reopened = /* @__PURE__ */ new Map();
   const notes = [];
   for (; ; ) {
     try {
@@ -3933,30 +3933,32 @@ async function createdChecks(repo, pr, options, until) {
       const blocked = options.problems.length > 0 || view.state !== "OPEN" || view.mergeStateStatus === "DIRTY" || !loadReview(repo, head) || got.seen.required_checks.some(
         (check) => ["fail", "cancel", "skipping"].includes(String(check.bucket))
       );
-      const marker = read(reopenedPath(repo, pr));
-      const reopenedAt = marker.head === head ? Date.parse(String(marker.at ?? "")) || 0 : void 0;
-      const done = (reopenFailed) => ({
+      const done = (end = {}) => ({
         ...got,
         notes,
-        reopened: reopenedAt !== void 0,
-        reopenFailed
+        reopened: reopened.has(head),
+        gaveUp: Boolean(end.gaveUp),
+        reopenFailed: end.reopenFailed
       });
       if (blocked || !options.wait || Date.now() + interval > until) return done();
       if (!got.awaited.length && !got.noRuns) return done();
       if (got.noRuns) {
         if (!firstSeen.has(head)) firstSeen.set(head, Date.now());
-        if (reopenedAt === void 0 && !pushed.has(head))
-          pushed.set(head, pushedAt(repo, pr, got.seen.pr, head));
+        if (!pushed.has(head)) pushed.set(head, pushedAt(repo, pr, got.seen.pr, head));
+        const created = Date.parse(view.createdAt ?? "");
         const step = missingRunsStep({
           now: Date.now(),
+          dueMs: options.runsDueS * 1e3,
           firstSeen: firstSeen.get(head),
           pushedAt: pushed.get(head),
-          reopenedAt
+          createdAt: Number.isNaN(created) ? void 0 : created,
+          reopenedAt: reopened.get(head)
         });
-        if (step === "give-up") return done();
+        if (step === "give-up") return done({ gaveUp: true });
         if (step === "reopen") {
-          const failed = reopen(repo, pr, head);
-          if (failed) return done(failed);
+          const failed = reopen(repo, pr);
+          if (failed) return done({ reopenFailed: failed });
+          reopened.set(head, Date.now());
           notes.push(
             `GitHub had started no workflow run for head ${head.slice(0, 12)}, so Solo closed and reopened PR ${prNumber(pr)} to start them.`
           );
@@ -3973,15 +3975,17 @@ async function createdChecks(repo, pr, options, until) {
 }
 async function automerge(repo, pr, options) {
   validatePr(pr);
-  if (!(options.timeoutS > 0) || !(options.intervalS > 0))
-    throw new WorkflowError("--timeout and --interval must be positive numbers of seconds");
+  if (!(options.timeoutS > 0) || !(options.intervalS > 0) || !(options.runsDueS >= 0))
+    throw new WorkflowError(
+      "--timeout and --interval must be positive numbers of seconds, and --runs-due zero or more"
+    );
   if (options.label !== void 0 && !MERGE_LABEL.test(options.label))
     throw new WorkflowError(
       `automerge: ${options.label} doesn't look like a merge label (automerge, auto-merge); the turn guard reads only those`
     );
   const reasons = [...options.problems];
   const until = Date.now() + options.timeoutS * 1e3;
-  const { seen, awaited, noRuns, notes, reopened, reopenFailed } = await createdChecks(
+  const { seen, awaited, noRuns, notes, reopened, gaveUp, reopenFailed } = await createdChecks(
     repo,
     pr,
     options,
@@ -4005,7 +4009,7 @@ async function automerge(repo, pr, options) {
     const by = `${close.join(" ")} && ${open.join(" ")}`;
     const head = seen.head.slice(0, 12);
     reasons.push(
-      reopenFailed ? `GitHub lists no workflow run for head ${head}, and closing PR ${prNumber(pr)} to start them failed (${reopenFailed}): close and reopen it by hand (${by}), then run solo automerge again` : reopened ? `GitHub still lists no workflow run for head ${head} after Solo closed and reopened PR ${prNumber(pr)} once to start them, so ${missing.join(", ")} will never report: check that the workflow runs on pull_request and that GitHub Actions is up, then close and reopen it by hand (${by}) and run solo automerge again` : noRunsText(pr, seen.head, missing)
+      reopenFailed ? `GitHub lists no workflow run for head ${head}, and closing PR ${prNumber(pr)} to start them failed (${reopenFailed}): close and reopen it by hand (${by}), then run solo automerge again` : reopened && gaveUp ? `GitHub still lists no workflow run for head ${head} ${options.runsDueS} seconds after Solo closed and reopened PR ${prNumber(pr)} to start them, so ${missing.join(", ")} will never report: check that the workflow runs on pull_request and that GitHub Actions is up, then close and reopen it by hand (${by}) and run solo automerge again` : reopened ? `Solo closed and reopened PR ${prNumber(pr)} to start the workflow runs for head ${head}, and the wait ran out before any started: run solo automerge again, with a --timeout of at least ${options.runsDueS} seconds, to keep waiting for them` : noRunsText(pr, seen.head, missing)
     );
   }
   if (awaited.length)
@@ -5627,6 +5631,10 @@ var COMMANDS = {
       "no-wait": { kind: "flag", about: "hand off and return; run wait-merge next" },
       timeout: { kind: "string", about: "seconds to wait before giving up (default 540)" },
       interval: { kind: "string", about: "seconds between reads (default 30)" },
+      "runs-due": {
+        kind: "string",
+        about: "seconds GitHub gets to start workflow runs for the head before the PR is closed and reopened once (default 180)"
+      },
       ...AUTHORIZATION,
       ...REQUIRE
     },
@@ -6046,7 +6054,8 @@ async function main(argv) {
         base: settings.base_branch,
         wait: !args["no-wait"],
         timeoutS: Number(args.timeout ?? 540),
-        intervalS: Number(args.interval ?? 30)
+        intervalS: Number(args.interval ?? 30),
+        runsDueS: Number(args["runs-due"] ?? 180)
       });
       break;
     case "wait-merge":
