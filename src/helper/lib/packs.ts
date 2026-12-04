@@ -249,6 +249,14 @@ function reach(url: string, attempt: (from: string, config: string[]) => void) {
   }
 }
 
+/** The longest one git command may run. */
+const GIT_TIMEOUT = 120_000;
+/**
+ * When a lock is old enough to be a crashed run's. One fetch can run four git commands to their
+ * timeout (clone or fetch, then a commit fetch, over SSH and again over HTTPS), so it outlasts that.
+ */
+const STALE_LOCK = 5 * GIT_TIMEOUT;
+
 function run(
   args: string[],
   options: { cwd?: string; env?: NodeJS.ProcessEnv; timeout?: number } = {},
@@ -257,16 +265,18 @@ function run(
     cwd: options.cwd,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
-    timeout: options.timeout ?? 120_000,
+    timeout: options.timeout ?? GIT_TIMEOUT,
     // No prompt for credentials or SSH host keys, no hooks or filters from a pack's repo, no system or user config.
     env: {
       ...process.env,
       ...options.env,
       GIT_TERMINAL_PROMPT: '0',
-      GIT_SSH_COMMAND:
-        options.env?.GIT_SSH_COMMAND ?? process.env.GIT_SSH_COMMAND ?? 'ssh -o BatchMode=yes',
       // An editor's askpass helper would open a window; set empty, git asks nothing.
-      ...(args.includes(GH_SIGN_IN[3] as string) ? { GIT_ASKPASS: '' } : {}),
+      GIT_ASKPASS: '',
+      GIT_SSH_COMMAND:
+        options.env?.GIT_SSH_COMMAND ??
+        process.env.GIT_SSH_COMMAND ??
+        'ssh -o BatchMode=yes -o ConnectTimeout=15',
       GIT_CONFIG_NOSYSTEM: '1',
       GIT_CONFIG_GLOBAL: '/dev/null',
     },
@@ -300,7 +310,7 @@ function locked<T>(dir: string, work: () => T): T | undefined {
       break;
     } catch {
       const age = Date.now() - (statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now());
-      if (age > 120_000) rmSync(lock, { recursive: true, force: true });
+      if (age > STALE_LOCK) rmSync(lock, { recursive: true, force: true });
       else if (waited >= 30_000) return undefined;
       else sleep(250);
     }
@@ -418,23 +428,13 @@ function fill(
   };
   try {
     mkdirSync(dir, { recursive: true });
-    // Always from the URL given (the declared one or its HTTPS form), never a stored remote.
+    // Always from the URL given (the declared one or its HTTPS form), never a stored remote. Only
+    // tags and pinned commits are read, so branches aren't fetched: a branch renamed upstream into
+    // a folder (feature to feature/x) can't block the fetch.
     reach(url, (from, config) => {
       if (!existsSync(bare))
         run([...config, 'clone', '--quiet', '--bare', '--no-hardlinks', '--', from, bare]);
-      else
-        run([
-          ...config,
-          '--git-dir',
-          bare,
-          'fetch',
-          '--quiet',
-          '--tags',
-          '--force',
-          '--',
-          from,
-          '+refs/heads/*:refs/heads/*',
-        ]);
+      else run([...config, '--git-dir', bare, 'fetch', '--quiet', '--tags', '--force', '--', from]);
       if (FULL_SHA.test(ref) && !has(ref))
         run([...config, '--git-dir', bare, 'fetch', '--quiet', '--', from, ref]);
     });

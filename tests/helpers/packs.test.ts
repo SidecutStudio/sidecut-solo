@@ -284,6 +284,30 @@ describe('packs', () => {
     ]);
   });
 
+  test('a branch upstream that becomes a folder of branches never blocks the next fetch', () => {
+    const { repo, tmp } = makeRepo();
+    const bare = houseRepo(tmp);
+    const work = join(tmp, 'house-work');
+    git(work, 'push', '-q', bare, 'main:refs/heads/feature');
+    write(repo, {
+      '.solo/config.toml': `[[packs]]\nsource = "${bare}"\nref = "v1.0.0"\npath = "packs"\n`,
+    });
+    expect(packs(repo).out.packs).toHaveLength(1);
+    // Upstream: feature is gone, feature/x is new, and a new tag is pinned.
+    git(work, 'push', '-q', bare, ':refs/heads/feature');
+    git(work, 'push', '-q', bare, 'main:refs/heads/feature/x');
+    write(work, { 'packs/house/feature-folders.md': RULE('Version two', ['anything']) });
+    git(work, 'commit', '-q', '-am', 'Version two');
+    git(work, 'tag', 'v2.0.0');
+    git(work, 'push', '-q', bare, 'refs/tags/v2.0.0');
+    write(repo, {
+      '.solo/config.toml': `[[packs]]\nsource = "${bare}"\nref = "v2.0.0"\npath = "packs"\n`,
+    });
+    const again = packs(repo);
+    expect(again.out.skipped).toEqual([]);
+    expect(again.out.packs[0].rules[0].title).toBe('Version two');
+  });
+
   test('a damaged cache index reads as empty, and the source is fetched again', () => {
     const { repo, tmp } = makeRepo();
     const bare = houseRepo(tmp);
@@ -409,7 +433,7 @@ describe('packs from a GitHub SSH source that SSH cannot reach', () => {
     vi.stubEnv('GIT_CONFIG_COUNT', '1');
     vi.stubEnv('GIT_CONFIG_KEY_0', `url.http://127.0.0.1:${port}/.insteadOf`);
     vi.stubEnv('GIT_CONFIG_VALUE_0', 'https://github.com/');
-    return { asked };
+    return { asked, port };
   }
 
   test('only GitHub SSH sources have an HTTPS form to fall back to', () => {
@@ -451,6 +475,21 @@ describe('packs from a GitHub SSH source that SSH cannot reach', () => {
     const again = packs(repo);
     expect(again.out.skipped).toEqual([]);
     expect(again.out.packs[0].commit).toBe(run.out.packs[0].commit);
+  });
+
+  test("an HTTPS source that wants a sign-in never runs the user's askpass helper", async () => {
+    const { repo, tmp } = makeRepo();
+    const { port } = await github(tmp, true);
+    const asked = join(tmp, 'askpass-ran');
+    write(tmp, { 'bin/askpass': `#!/bin/sh\ntouch '${asked}'\necho nope\n` });
+    chmodSync(join(tmp, 'bin', 'askpass'), 0o755);
+    vi.stubEnv('GIT_ASKPASS', join(tmp, 'bin', 'askpass'));
+    write(repo, {
+      '.solo/config.toml': `[[packs]]\nsource = "http://127.0.0.1:${port}/acme/house.git"\nref = "v1.0.0"\npath = "packs"\npack = "house"\n`,
+    });
+    const run = packs(repo);
+    expect(run.out.skipped).toEqual([expect.objectContaining({ id: 'house' })]);
+    expect(existsSync(asked)).toBe(false);
   });
 
   test('without a gh sign-in the pack is named as skipped, with the next step, in every mode', async () => {

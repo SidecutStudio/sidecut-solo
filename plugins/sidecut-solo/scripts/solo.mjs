@@ -4076,20 +4076,22 @@ function reach(url, attempt) {
     }
   }
 }
+var GIT_TIMEOUT = 12e4;
+var STALE_LOCK = 5 * GIT_TIMEOUT;
 function run2(args, options = {}) {
   return execFileSync("git", args, {
     cwd: options.cwd,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
-    timeout: options.timeout ?? 12e4,
+    timeout: options.timeout ?? GIT_TIMEOUT,
     // No prompt for credentials or SSH host keys, no hooks or filters from a pack's repo, no system or user config.
     env: {
       ...process.env,
       ...options.env,
       GIT_TERMINAL_PROMPT: "0",
-      GIT_SSH_COMMAND: options.env?.GIT_SSH_COMMAND ?? process.env.GIT_SSH_COMMAND ?? "ssh -o BatchMode=yes",
       // An editor's askpass helper would open a window; set empty, git asks nothing.
-      ...args.includes(GH_SIGN_IN[3]) ? { GIT_ASKPASS: "" } : {},
+      GIT_ASKPASS: "",
+      GIT_SSH_COMMAND: options.env?.GIT_SSH_COMMAND ?? process.env.GIT_SSH_COMMAND ?? "ssh -o BatchMode=yes -o ConnectTimeout=15",
       GIT_CONFIG_NOSYSTEM: "1",
       GIT_CONFIG_GLOBAL: "/dev/null"
     }
@@ -4112,7 +4114,7 @@ function locked(dir, work) {
       break;
     } catch {
       const age = Date.now() - (statSync3(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now());
-      if (age > 12e4) rmSync3(lock, { recursive: true, force: true });
+      if (age > STALE_LOCK) rmSync3(lock, { recursive: true, force: true });
       else if (waited >= 3e4) return void 0;
       else sleep2(250);
     }
@@ -4210,19 +4212,7 @@ function fill(dir, bare, refsFile, url, source, ref, tree) {
     reach(url, (from, config) => {
       if (!existsSync10(bare))
         run2([...config, "clone", "--quiet", "--bare", "--no-hardlinks", "--", from, bare]);
-      else
-        run2([
-          ...config,
-          "--git-dir",
-          bare,
-          "fetch",
-          "--quiet",
-          "--tags",
-          "--force",
-          "--",
-          from,
-          "+refs/heads/*:refs/heads/*"
-        ]);
+      else run2([...config, "--git-dir", bare, "fetch", "--quiet", "--tags", "--force", "--", from]);
       if (FULL_SHA2.test(ref) && !has(ref))
         run2([...config, "--git-dir", bare, "fetch", "--quiet", "--", from, ref]);
     });
