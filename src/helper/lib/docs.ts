@@ -209,7 +209,10 @@ export function docsCheck(repo: string, options: { oneSentencePerLine?: boolean 
     for (let at = file.indexOf('/'); at !== -1; at = file.indexOf('/', at + 1))
       deleted.add(file.slice(0, at));
 
-  const protectedPaths = load(root).config.protected_paths ?? [];
+  const settings = load(root).config;
+  const protectedPaths = settings.protected_paths ?? [];
+  // solo-plan creates the plans folder with the first saved plan, so a doc may name it before then.
+  const plansDir = normalize(settings.plans_dir || 'docs/plans').replace(/\/$/, '');
   const docs = files.filter(
     (file) =>
       DOC.test(file) &&
@@ -219,7 +222,7 @@ export function docsCheck(repo: string, options: { oneSentencePerLine?: boolean 
   );
   const exists = (path: string) => {
     const clean = normalize(path).replace(/\/$/, '');
-    return known.has(clean) || dirs.has(clean) || clean === '.';
+    return known.has(clean) || dirs.has(clean) || clean === '.' || clean === plansDir;
   };
   const matchesGlob = (glob: string) => {
     const pattern = globRegex(glob.replace(/\/$/, ''));

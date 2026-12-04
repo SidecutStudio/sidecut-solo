@@ -4049,7 +4049,7 @@ function scan(text, current, legacy = false) {
       const after = text.slice(match.index + old.length);
       const before = text.slice(Math.max(0, match.index - 60), match.index);
       if (CURRENT_AFTER.test(after)) continue;
-      if (/^\.(?:local\.)?toml\b/.test(after)) continue;
+      if (/^\*?\.(?:local\.)?toml\b/.test(after)) continue;
       if (after.startsWith("/") && CURRENT_DIR.test(before)) continue;
       const owner = /github\.com\/([\w.-]+)\/$/.exec(before)?.[1] ?? new RegExp(`(?<![\\w./$-])(${current.owner})\\/$`).exec(before)?.[1];
       if (owner) {
@@ -4263,13 +4263,15 @@ function docsCheck(repo, options = {}) {
   for (const file of deletedFiles)
     for (let at = file.indexOf("/"); at !== -1; at = file.indexOf("/", at + 1))
       deleted.add(file.slice(0, at));
-  const protectedPaths = load(root).config.protected_paths ?? [];
+  const settings = load(root).config;
+  const protectedPaths = settings.protected_paths ?? [];
+  const plansDir = normalize2(settings.plans_dir || "docs/plans").replace(/\/$/, "");
   const docs = files.filter(
     (file) => DOC.test(file) && !NOT_DOCS.test(file) && !SKIP.test(`/${file}`) && !protectedPaths.includes(file)
   );
   const exists = (path) => {
     const clean = normalize2(path).replace(/\/$/, "");
-    return known.has(clean) || dirs.has(clean) || clean === ".";
+    return known.has(clean) || dirs.has(clean) || clean === "." || clean === plansDir;
   };
   const matchesGlob = (glob) => {
     const pattern = globRegex(glob.replace(/\/$/, ""));
@@ -6573,7 +6575,10 @@ var COMMANDS = {
         kind: "list",
         about: "with --init, an answer to uncomment: key=<TOML value> or checks.<name>=<value>"
       },
-      migrate: { kind: "flag", about: "move solo-workflow.toml and its local file into .solo/" },
+      migrate: {
+        kind: "flag",
+        about: "move solo-workflow.toml, the settings file before 0.49.0, and its local file into .solo/"
+      },
       refresh: { kind: "flag", about: "rebuild .solo/config.toml on the current template" },
       write: { kind: "flag", about: "make the change shown instead of only showing it" }
     }

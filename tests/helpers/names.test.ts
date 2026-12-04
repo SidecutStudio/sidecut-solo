@@ -173,6 +173,7 @@ describe('retired-names', () => {
         'Records live in $(git rev-parse --git-common-dir)/solo-workflow/ and $XDG_STATE_HOME/solo-workflow/.',
         'Task records live under solo-workflow/TASK in .git/solo-workflow/ and ~/.local/state/solo-workflow/.',
         'Replace only the existing solo-workflow marker block.',
+        'A grader checks no `solo-workflow*.toml` file was written.',
         '<!-- solo-workflow:end -->',
         '',
       ].join('\n'),

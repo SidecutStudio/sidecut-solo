@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.62.0] - 2026-12-04
+
+### Added
+
+- A session-start hook on Claude Code, Codex and Antigravity. In a checkout with Solo settings it adds one line when there's something to act on: settings nobody has answered (`new_settings`), a pinned reviewer model its host no longer lists (`stale_settings`), settings still in the old file, or an unfinished Solo task here, with its branch and PR. Otherwise it stays silent. It never blocks or fails a session.
+- A PreCompact hook on Claude Code and Codex saves the session's Solo task state before the conversation is summarized: each checkout it worked in with its task, branch, PR and last reviewed head, the skills it loaded (and, apart, those a prompt only named), and the helper launcher it ran. Checkouts and the launcher come from the commands that ran the helper, in Claude Code's and Codex's transcripts. It goes to `<git-dir>/solo-saved-task/<session>.json` in the checkout's own Git folder, so it's per checkout and never committed. After the summary, the session-start hook hands it back and tells the agent to reload each skill with the host's skill tool, not by reading its files. Antigravity has no summary events, so it gets the session-start line alone.
+- A `hooks` context pack: hooks never block a session they don't mean to, and the saved task state stays in the Git folder.
+
+### Changed
+
+- The prompt hook also notes skills a prompt names as `sidecut-solo:solo-x` in prose or code, for the saved task state only; the Stop reminder still counts slash commands alone.
+- The hooks drop every `GIT_*` variable before running Git or `gh`, so a hook run under a Git hook reads the session's checkout.
+- `solo docs-check` accepts the plans folder (`plans_dir`, else `docs/plans/`) before the first plan creates it, and `solo retired-names` leaves a `solo-workflow*.toml` glob alone, since it only checks the old files are gone. Solo's own docs name `solo-workflow.toml` as the settings file before 0.49.0.
+
 ## [0.61.0] - 2026-12-04
 
 ### Added

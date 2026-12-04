@@ -98,7 +98,11 @@ const COMMANDS: Record<string, Spec> = {
         kind: 'list',
         about: 'with --init, an answer to uncomment: key=<TOML value> or checks.<name>=<value>',
       },
-      migrate: { kind: 'flag', about: 'move solo-workflow.toml and its local file into .solo/' },
+      migrate: {
+        kind: 'flag',
+        about:
+          'move solo-workflow.toml, the settings file before 0.49.0, and its local file into .solo/',
+      },
       refresh: { kind: 'flag', about: 'rebuild .solo/config.toml on the current template' },
       write: { kind: 'flag', about: 'make the change shown instead of only showing it' },
     },
