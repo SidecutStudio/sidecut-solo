@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.54.0] - 2026-12-03
+
+### Added
+
+- `solo worktree --adopt PATH` records a linked worktree Solo didn't create, such as a host's, in the current task and writes its ownership marker, so `solo cleanup` can remove it with all its proofs. It refuses the main checkout, the checkout it runs from, symlinks, worktrees Git can't read and worktrees another task records or another marker claims. Cleanup's refusals name it.
+- A worktree Git can't read is named in a warning, with `git worktree repair PATH` to keep it or `git worktree prune` once it's gone. `inventory` lists it under `warnings`; `inventory`, `start`, `worktree`, `delete-merged` and `cleanup` print it.
+
+### Changed
+
+- `solo worktree` starts a task record when there is none, as `solo merge` does, and refuses while another record has uncertain work.
+- A missing task record names the command that needed it instead of saying merge needs it.
+
 ## [0.52.0] - 2026-12-03
 
 ### Added

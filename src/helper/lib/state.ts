@@ -16,7 +16,7 @@ import {
   writeSync,
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { commonDir, git, type Inventory, inventory, WorkflowError } from './git.ts';
+import { commonDir, git, type Inventory, inventory, shellQuote, WorkflowError } from './git.ts';
 import { pluginRoot } from './paths.ts';
 
 const RECORD_DIRS = ['solo-workflow'];
@@ -59,6 +59,8 @@ export type OwnedWorktree = {
   creation_token: string;
   preserved_at?: string;
   removed_at?: string;
+  /** Recorded by `worktree --adopt` rather than created by the helper. */
+  adopted?: boolean;
 };
 
 export type Action = {
@@ -108,18 +110,24 @@ export type Task = {
   merge_history?: MergeIntent[];
 };
 
+/** The Solo ownership marker in a worktree's Git folder, if it has one. Throws if Git can't read it. */
+export function ownerMarker(worktree: string): { path: string; token: string | null } {
+  const admin = git(worktree, ['rev-parse', '--path-format=absolute', '--git-dir']);
+  const found = OWNER_MARKERS.map((name) => join(admin, name)).find((path) => existsSync(path));
+  return found
+    ? { path: found, token: readFileSync(found, 'ascii') }
+    : { path: join(admin, OWNER_MARKERS[0] as string), token: null };
+}
+
 /** Whether the worktree at a task's record is still the one that task created. */
 export function owns(record: OwnedWorktree): boolean {
   const stat = lstatSync(record.path, { throwIfNoEntry: false });
   if (!record.creation_token || !stat || stat.isSymbolicLink() || !stat.isDirectory()) return false;
-  let admin: string;
   try {
-    admin = git(record.path, ['rev-parse', '--path-format=absolute', '--git-dir']);
+    return ownerMarker(record.path).token === record.creation_token;
   } catch {
     return false;
   }
-  const marker = OWNER_MARKERS.map((name) => join(admin, name)).find((path) => existsSync(path));
-  return Boolean(marker) && readFileSync(marker as string, 'ascii') === record.creation_token;
 }
 
 /** Whether a task record belongs to the worktree at `root`, directly or through one it created. */
@@ -203,8 +211,10 @@ export class Store {
   readonly others: string[];
   readonly path: string;
   readonly lock: string;
+  /** The helper command using this record, named in refusals. */
+  readonly command: string | undefined;
 
-  constructor(repo: string, task: string) {
+  constructor(repo: string, task: string, command?: string) {
     if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(task)) {
       throw new WorkflowError('Task ID must be a bounded filename, not a path');
     }
@@ -221,6 +231,12 @@ export class Store {
     this.others = candidates.filter((path) => path !== this.directory);
     this.path = join(this.directory, 'task.json');
     this.lock = join(this.directory, 'writer.lock');
+    this.command = command;
+  }
+
+  /** The task ID, as given to --task. */
+  get name(): string {
+    return this.directory.split('/').pop() as string;
   }
 
   private acquire(): void {
@@ -271,10 +287,10 @@ export class Store {
     return existsSync(this.path);
   }
 
-  /** Other task records here with an uncertain action or merge, or awaiting reconciliation. */
-  openElsewhere(): string[] {
+  /** Every other task record here, by name; `null` for one that can't be read. */
+  private otherRecords(): [string, Task | null][] {
     const common = commonDir(this.repo);
-    const names: string[] = [];
+    const records: [string, Task | null][] = [];
     for (const dir of RECORD_DIRS) {
       const base = join(common, dir);
       if (!existsSync(base)) continue;
@@ -282,15 +298,33 @@ export class Store {
         const path = join(base, name, 'task.json');
         if (path === this.path || !existsSync(path)) continue;
         try {
-          const data = JSON.parse(readFileSync(path, 'utf8')) as Task;
-          if (finished(data) || unstartedMerge(data)) continue;
-          if (data.end_state === 'needs_reconciliation' || uncertain(data)) names.push(name);
+          records.push([name, JSON.parse(readFileSync(path, 'utf8')) as Task]);
         } catch {
-          names.push(name);
+          records.push([name, null]);
         }
       }
     }
-    return names.sort();
+    return records.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  }
+
+  /** Other task records here with an uncertain action or merge, or awaiting reconciliation. */
+  openElsewhere(): string[] {
+    return this.otherRecords()
+      .filter(
+        ([, data]) =>
+          !data ||
+          (!finished(data) &&
+            !unstartedMerge(data) &&
+            (data.end_state === 'needs_reconciliation' || uncertain(data))),
+      )
+      .map(([name]) => name);
+  }
+
+  /** Another task record here that has `path` as a worktree it created or adopted. */
+  ownerElsewhere(path: string): string | undefined {
+    return this.otherRecords().find(([, data]) =>
+      data?.owned_worktrees?.some((item) => item.path === path && item.status === 'created'),
+    )?.[0];
   }
 
   load(): Task {
@@ -298,9 +332,10 @@ export class Store {
     try {
       text = readFileSync(this.path, 'utf8');
     } catch {
-      const name = this.directory.split('/').pop();
+      const name = this.name;
+      const needs = this.command ? `\`solo ${this.command}\` needs` : 'This command needs';
       throw new WorkflowError(
-        `No task record for '${name}'. Merge requires task state even for a short task. If the ` +
+        `No task record for '${name}'. ${needs} task state even for a short task. If the ` +
           'task already exists, use its original --task ID and resume; otherwise run:\n' +
           [
             'sh',
@@ -322,10 +357,14 @@ export class Store {
     }
     const root = inventory(this.repo).root;
     if (!belongsTo(data, root)) {
-      const name = this.directory.split('/').pop();
+      const cleanup =
+        this.command === 'cleanup'
+          ? ' To remove that worktree from here, record it in this checkout first: run ' +
+            '`solo worktree --adopt PATH` here without --task, then `solo cleanup PATH` without --task.'
+          : '';
       throw new WorkflowError(
-        `Task record '${name}' belongs to another worktree (${data.repo}), not ${root}. ` +
-          'Run the command from there, or pick a new --task ID for work in this worktree.',
+        `Task record '${this.name}' belongs to another worktree (${data.repo}), not ${root}. ` +
+          `Run the command from there, or pick a new --task ID for work in this worktree.${cleanup}`,
       );
     }
     return data;
@@ -456,8 +495,4 @@ export class Store {
       return data;
     });
   }
-}
-
-function shellQuote(value: string): string {
-  return /^[\w./=:@-]+$/.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
 }

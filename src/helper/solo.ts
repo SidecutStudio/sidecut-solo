@@ -1,12 +1,13 @@
 // Sidecut Solo helpers: settings, Git state, task records, bounded commands, CI checks, merging
 // and cleanup. Every command prints JSON (or text for `report` and `qa`). No autonomous scheduler.
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 // The working directory identifies the caller's project; installed assets resolve from import.meta.
 import { cwd } from 'node:process';
 import { HOST_SCOPES, PUBLICATION_EFFECTS, resolveAuthorization } from './lib/authorization.ts';
 import { DEFAULTS, KEYS, load, MERGE_METHODS } from './lib/config.ts';
 import {
+  adoptWorktree,
   cleanupWorktree,
   collectChecks,
   createWorktree,
@@ -20,7 +21,14 @@ import {
 } from './lib/delivery.ts';
 import { docsCheck } from './lib/docs.ts';
 import { run } from './lib/execution.ts';
-import { freshRemoteState, inventory, mergedBranches, WorkflowError } from './lib/git.ts';
+import {
+  freshRemoteState,
+  inventory,
+  mergedBranches,
+  WorkflowError,
+  worktrees,
+  worktreeWarnings,
+} from './lib/git.ts';
 import { automerge, waitMerge } from './lib/handoff.ts';
 import { retiredNames } from './lib/names.ts';
 import { packsCommand } from './lib/packs.ts';
@@ -94,7 +102,9 @@ const COMMANDS: Record<string, Spec> = {
       offline: { kind: 'flag', about: 'read git sources from the cache only; fetch nothing' },
     },
   },
-  inventory: { help: 'Branch, head, uncommitted files, worktrees and branches; no fetch' },
+  inventory: {
+    help: 'Branch, head, uncommitted files, worktrees and branches, with a warning for each worktree Git cannot read; no fetch',
+  },
   'remote-state': {
     help: 'Fetch and verify the remote default branch; --version-path blocks a version collision',
     options: { remote: { kind: 'string' }, 'version-path': { kind: 'string' } },
@@ -246,12 +256,18 @@ const COMMANDS: Record<string, Spec> = {
     positionals: ['pr'],
   },
   worktree: {
-    help: 'Create a task-owned worktree',
-    options: { ref: { kind: 'string' } },
+    help: 'Create a task-owned worktree, or record one made outside Solo with --adopt; starts a task record if there is none',
+    options: {
+      ref: { kind: 'string', about: 'commit the new worktree starts from (default: HEAD)' },
+      adopt: {
+        kind: 'flag',
+        about: 'record an existing linked worktree of this repo so cleanup can remove it',
+      },
+    },
     positionals: ['path'],
   },
   cleanup: {
-    help: 'Remove a task-owned worktree whose work is preserved',
+    help: 'Remove a task-owned worktree whose work is preserved; run worktree --adopt first for one Solo did not create',
     options: { 'preserved-ref': { kind: 'string', required: true } },
     positionals: ['path'],
   },
@@ -564,6 +580,16 @@ async function main(argv: string[]): Promise<number> {
     return problems;
   };
   const positional = (index: number) => args._[index] as string;
+  // A worktree Git can't read is skipped, never fatal; say so wherever worktrees are read.
+  if (['start', 'worktree', 'delete-merged', 'cleanup'].includes(command)) {
+    let warnings: string[] = [];
+    try {
+      warnings = worktreeWarnings(worktrees(repo));
+    } catch {
+      // The command itself reports why the repository can't be read.
+    }
+    for (const warning of warnings) console.error(`Warning: ${warning}`);
+  }
   let result: unknown;
   switch (command) {
     case 'config': {
@@ -616,9 +642,12 @@ async function main(argv: string[]): Promise<number> {
         Boolean(args.offline),
       );
       break;
-    case 'inventory':
-      result = inventory(repo);
+    case 'inventory': {
+      const state = inventory(repo);
+      for (const warning of state.warnings) console.error(`Warning: ${warning}`);
+      result = state;
       break;
+    }
     case 'remote-state':
       result = freshRemoteState(
         repo,
@@ -736,7 +765,18 @@ async function main(argv: string[]): Promise<number> {
     default: {
       // Without --task, each worktree uses its own default record (see defaultTask).
       const task = explicitTask ?? defaultTask(repo);
-      const store = new Store(repo, task);
+      const store = new Store(repo, task, command);
+      /** Start a record for a command that always runs under one, unless other work is uncertain. */
+      const ensureRecord = (goal: string, before: string, purpose: string) => {
+        if (store.exists()) return;
+        const open = store.openElsewhere();
+        if (open.length)
+          throw new WorkflowError(
+            `Task ${open.map((name) => `'${name}'`).join(', ')} still has uncertain work; resume and reconcile it before ${before} under a new task record`,
+          );
+        store.start(goal, []);
+        console.error(`Started task record '${task}' for ${purpose}.`);
+      };
       if (command === 'start') {
         const budget = args.budget === undefined ? undefined : Number(args.budget);
         if (budget !== undefined && !Number.isInteger(budget))
@@ -757,15 +797,7 @@ async function main(argv: string[]): Promise<number> {
         const problems = mergeProblems(resolved);
         // A merge always runs under a task record, so a crash mid-merge is recoverable; a short
         // task gets one here instead of being refused.
-        if (!store.exists()) {
-          const open = store.openElsewhere();
-          if (open.length)
-            throw new WorkflowError(
-              `Task ${open.map((name) => `'${name}'`).join(', ')} still has uncertain work; resume and reconcile it before merging under a new task record`,
-            );
-          store.start(`Merge PR ${positional(0)}`, []);
-          console.error(`Started task record '${task}' for this merge.`);
-        }
+        ensureRecord(`Merge PR ${positional(0)}`, 'merging', 'this merge');
         result = merge(
           store,
           positional(0),
@@ -776,9 +808,14 @@ async function main(argv: string[]): Promise<number> {
           problems,
           settings.base_branch,
         );
-      } else if (command === 'worktree')
-        result = createWorktree(store, positional(0), (args.ref as string) ?? 'HEAD');
-      else result = cleanupWorktree(store, positional(0), args['preserved-ref'] as string);
+      } else if (command === 'worktree') {
+        if (args.adopt && args.ref !== undefined)
+          throw new WorkflowError('worktree: --adopt records an existing worktree; drop --ref');
+        ensureRecord(`Work in ${resolve(positional(0))}`, 'adding a worktree', 'this worktree');
+        result = args.adopt
+          ? adoptWorktree(store, positional(0))
+          : createWorktree(store, positional(0), (args.ref as string) ?? 'HEAD');
+      } else result = cleanupWorktree(store, positional(0), args['preserved-ref'] as string);
     }
   }
   console.log(JSON.stringify(result, null, 2));

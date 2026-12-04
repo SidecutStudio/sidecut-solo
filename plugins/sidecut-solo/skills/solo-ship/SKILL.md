@@ -58,7 +58,7 @@ Putting a runner, setting or ruleset back to the exact state the user approved e
 
 ## Clean up task resources
 
-Create task worktrees with `solo worktree ABSOLUTE_PATH --task ID --ref REF`, and use the result as `--repo` for later task commands. Run cleanup from the original checkout with `solo cleanup PATH --task ID --preserved-ref BRANCH_OR_TAG`.
+Create task worktrees with `solo worktree ABSOLUTE_PATH --task ID --ref REF`, and use the result as `--repo` for later task commands. It starts a task record if there is none. Run cleanup from the original checkout with `solo cleanup PATH --task ID --preserved-ref BRANCH_OR_TAG`. For a worktree Solo didn't create, run `solo worktree --adopt PATH` from that same checkout first, so cleanup can prove and remove it.
 
 Clean up only when all of these hold:
 
@@ -68,7 +68,9 @@ Clean up only when all of these hold:
 
 Never force removal. After a squash merge, preserve the original commits on a branch or keep the worktree. Resume and reconcile from the original checkout before continuing there.
 
-Leave user-owned and other-task worktrees alone. A worktree with no session open in it can still belong to a running task.
+Leave user-owned and other-task worktrees alone. A worktree with no session open in it can still belong to a running task. Adopt only a worktree this task made or was asked to clean up.
+
+When a command warns that it skipped a worktree Git can't read, tell the user and leave the folder alone. Its fix is `git worktree repair PATH` to keep it, or `git worktree prune` once the folder is gone.
 
 Inspect branch evidence without changes using `solo merged --into REF`. Its categories include ancestor, squash-merged, content-in-target, pr-merged and unproven. Delete branches only when the user asked for that cleanup, and only with `solo delete-merged --into REF BRANCHES`, which proves every requested branch again before deleting any. It refuses checked-out branches and the target branch, then prints restoration commands for what it deleted. Keep unproven branches unless the user decides otherwise.
 
@@ -82,7 +84,7 @@ A worktree Claude Code created for this session, under `.claude/worktrees/`, bel
 
 1. Run `git status --porcelain --ignored` in the worktree. Keep the worktree if any ignored file outside dependencies and build output, such as `.env.local`, differs from the original checkout's copy or is missing there. Git removes ignored files without asking.
 2. Call `ExitWorktree` with `keep`. Its `remove` action also deletes the branch.
-3. From the original checkout, run `git worktree remove PATH`, with no option that discards changes.
+3. From the original checkout, run `git worktree remove PATH`, with no option that discards changes. `solo worktree --adopt PATH` then `solo cleanup PATH --preserved-ref BRANCH` does the same and also proves the branch holds every commit.
 
 If `ExitWorktree` is unavailable or refuses, or git refuses for any reason, keep the worktree and name it in the final report as left for the user to remove. Do the same in hosts with no way to leave the session's worktree, such as Claude Desktop, Codex and Gemini/Antigravity.
 

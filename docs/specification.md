@@ -144,7 +144,7 @@ A hands-off task ([hands-off.md](../plugins/sidecut-solo/references/hands-off.md
 | automerge | Hand a PR with a clean saved review to a merge label or GitHub auto-merge, record the handoff and wait for it. |
 | wait-merge | Wait for a PR handed to automerge to merge, close or fail a required check, then say what comes next. While it runs, the turn guard lets the turn end. |
 | brief | Print the delivery paragraph a parent pastes into a sub-agent's prompt. |
-| worktree, cleanup, delete-merged | Create owned workspaces and remove only proven-preserved task resources. |
+| worktree, cleanup, delete-merged | Create owned workspaces, or adopt one made outside Solo, and remove only proven-preserved task resources. `worktree` starts a task record when there is none, as `merge` does. |
 | qa-check, qa-compare, report | Validate saved evidence and compare equivalent executions. |
 | packs | Resolve declared or `docs/context-packs/` packs and their rules; `--files` or `--diff` lists the rules a change touches. Exits 1 on a bad entry. |
 | docs-check | Check project instructions and docs against the repository: paths, links and anchors, package scripts, Solo names and optionally one sentence per line. Exits 1 on problems. |
@@ -162,7 +162,9 @@ Refusals identify unmet requirements together. When another worktree owns the PR
 
 Task records live under solo-workflow/TASK in Git's common directory and remain outside tracked product files.
 
-Each worktree uses its own default record, preserving an existing default it owns. Explicitly named records reject ownership by another worktree.
+Each worktree uses its own default record, preserving an existing default it owns. Explicitly named records reject ownership by another worktree. A command that needs a record and finds none names itself in the refusal.
+
+A worktree whose `.git` link Git can't follow is skipped, never fatal. `inventory` lists a warning for it under `warnings`, and `inventory`, `start`, `worktree`, `delete-merged` and `cleanup` print it, with the fix: `git worktree repair PATH` to keep the folder, or `git worktree prune` once it's gone.
 
 Never overwrite or delete another worktree's record. One writer owns each task; inspect process state before removing a stale lock.
 
@@ -172,7 +174,7 @@ After direct edits, resume and reconcile the observed changes and checks before 
 
 Verified completed merge records, and merge records whose merge never began, do not block later merges through stale snapshots. A build checkpoint reopens work deliberately.
 
-Cleanup requires task ownership, no unique dirty or ignored data and commits preserved on a named ref. A session owns the worktree its host created for it, so after a proven merge it removes that worktree and keeps the branch; hosts without a way to leave the session's worktree (Claude Desktop, Codex, and Gemini/Antigravity) keep it and name it in the final report. Squash merging alone does not preserve original commit ancestry.
+Cleanup requires task ownership, no unique dirty or ignored data and commits preserved on a named ref. `solo worktree --adopt PATH` gives a task ownership of a linked worktree made outside Solo, such as one a host created: it refuses the main checkout, the checkout it runs from, symlinks, worktrees Git can't read and worktrees another task records or another marker claims, then records the worktree and writes its marker. Cleanup's refusals name the adopt command. A session owns the worktree its host created for it, so after a proven merge it removes that worktree and keeps the branch; hosts without a way to leave the session's worktree (Claude Desktop, Codex, and Gemini/Antigravity) keep it and name it in the final report. Squash merging alone does not preserve original commit ancestry.
 
 Delete branches only within requested cleanup and after proving their preservation. A merge record proves neither release nor deployment.
 
