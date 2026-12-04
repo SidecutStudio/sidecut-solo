@@ -346,6 +346,29 @@ describe('packs', () => {
     expect(existsSync(lock)).toBe(false);
   });
 
+  test('a dead lock another run has already claimed is left to that run', () => {
+    const { repo, tmp } = makeRepo();
+    const bare = houseRepo(tmp);
+    write(repo, {
+      '.solo/config.toml': `[[packs]]\nsource = "${bare}"\nref = "v1.0.0"\npath = "packs"\n`,
+    });
+    const gone = spawnSync(process.execPath, ['-e', '']).pid;
+    const lock = join(
+      repo,
+      '.git',
+      'solo-packs',
+      `${createHash('sha256').update(bare).digest('hex').slice(0, 16)}.lock`,
+    );
+    // Another run already claimed this dead lock and is about to clear it: this run must wait.
+    write(lock, { pid: String(gone), 'takeover/.keep': '' });
+    const started = Date.now();
+    const blocked = packs(repo);
+    expect(Date.now() - started).toBeGreaterThan(25_000);
+    expect(blocked.out.skipped).toEqual([
+      expect.objectContaining({ next: expect.stringContaining(lock) }),
+    ]);
+  }, 60_000);
+
   test("a source whose HEAD names a branch that doesn't exist still fetches new tags", () => {
     const { repo, tmp } = makeRepo();
     const bare = houseRepo(tmp);
@@ -533,6 +556,22 @@ describe('packs from a GitHub SSH source that SSH cannot reach', () => {
     const run = packs(repo);
     expect(run.out.skipped).toEqual([expect.objectContaining({ id: 'house' })]);
     expect(existsSync(asked)).toBe(false);
+  });
+
+  test('with SSH blocked and no gh sign-in, the next step is still to sign in', async () => {
+    const { repo, tmp } = makeRepo();
+    await github(tmp, false);
+    write(tmp, {
+      'bin/ssh':
+        '#!/bin/sh\necho "ssh: connect to host github.com port 22: Operation timed out" >&2\nexit 255\n',
+    });
+    const source = `${GITHUB_SSH}:acme/house.git`;
+    write(repo, {
+      '.solo/config.toml': `[[packs]]\nsource = "${source}"\nref = "v1.0.0"\npath = "packs"\npack = "house"\n`,
+    });
+    expect(packs(repo).out.skipped).toEqual([
+      expect.objectContaining({ id: 'house', next: expect.stringContaining('gh auth login') }),
+    ]);
   });
 
   test('a GitHub source that is missing gets the plain next step, not the sign-in one', async () => {

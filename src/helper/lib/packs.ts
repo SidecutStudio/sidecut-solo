@@ -218,6 +218,12 @@ export function githubHttps(url: string): string | undefined {
 /** The GitHub CLI sign-in as the only credential helper: the token passes from gh to git, nowhere else. */
 const GH_SIGN_IN = ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential'];
 
+/** All of a failed git command's stderr, for matching; `why` keeps only its first line. */
+function stderrOf(error: unknown): string {
+  const e = error as { detail?: string; stderr?: string; message?: string };
+  return e.detail ?? e.stderr ?? e.message ?? '';
+}
+
 /** Why a git command failed: its first stderr line. */
 function why(error: unknown): string {
   return (
@@ -244,6 +250,7 @@ function reach(url: string, attempt: (from: string, config: string[]) => void) {
     } catch (retry) {
       throw Object.assign(new Error(why(error)), {
         stderr: `${why(error)}; over HTTPS with the gh sign-in: ${why(retry)}`,
+        detail: `${stderrOf(error)}\n${stderrOf(retry)}`,
       });
     }
   }
@@ -251,7 +258,7 @@ function reach(url: string, attempt: (from: string, config: string[]) => void) {
 
 /** Git's words when SSH or HTTPS refused the sign-in, as opposed to a missing repo or ref. */
 const SIGN_IN_FAILURE =
-  /Host key verification failed|Permission denied|publickey|Authentication failed|could not read Username|terminal prompts disabled|returned error: 40[13]/i;
+  /Host key verification failed|Permission denied \(publickey|publickey|Authentication failed|Invalid username or token|could not read Username|terminal prompts disabled|returned error: 40[13]|gh: (command )?not found|You are not logged into/i;
 
 /** The longest one git command may run. */
 const GIT_TIMEOUT = 120_000;
@@ -324,6 +331,28 @@ function ownerAlive(lock: string): boolean {
 }
 
 /**
+ * Clears a lock whose owner is gone or that is too old, and says whether it did. Only one run can
+ * claim a stale lock (the `takeover` folder inside it), and the claim checks it is still the same
+ * lock folder, so a run that judged an older lock dead never removes the live one that replaced it.
+ */
+function stale(lock: string): boolean {
+  const before = statSync(lock, { throwIfNoEntry: false });
+  if (!before) return true;
+  if (ownerAlive(lock) && Date.now() - before.mtimeMs <= STALE_LOCK) return false;
+  try {
+    mkdirSync(join(lock, 'takeover'));
+  } catch {
+    return false;
+  }
+  if (statSync(lock, { throwIfNoEntry: false })?.ino !== before.ino) {
+    rmSync(join(lock, 'takeover'), { recursive: true, force: true });
+    return false;
+  }
+  rmSync(lock, { recursive: true, force: true });
+  return true;
+}
+
+/**
  * Holds a per-source lock folder while `work` runs; another run waits up to 30 s, then gives up.
  * A lock left by a run that was killed is taken over as soon as its process is gone.
  */
@@ -332,14 +361,19 @@ function locked<T>(dir: string, work: () => T): T | { busy: string } {
   for (let waited = 0; ; waited += 250) {
     try {
       mkdirSync(lock);
-      writeFileSync(join(lock, 'pid'), String(process.pid));
-      break;
     } catch {
-      const age = Date.now() - (statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now());
-      if (!ownerAlive(lock) || age > STALE_LOCK) rmSync(lock, { recursive: true, force: true });
-      else if (waited >= 30_000) return { busy: lock };
-      else sleep(250);
+      if (stale(lock)) continue;
+      if (waited >= 30_000) return { busy: lock };
+      sleep(250);
+      continue;
     }
+    try {
+      writeFileSync(join(lock, 'pid'), String(process.pid));
+    } catch (error) {
+      rmSync(lock, { recursive: true, force: true });
+      throw error;
+    }
+    break;
   }
   try {
     return work();
@@ -483,7 +517,7 @@ function fill(
     return {
       skip: `can't fetch it (${why(error)})`,
       next:
-        githubHttps(url) && SIGN_IN_FAILURE.test(why(error))
+        githubHttps(url) && SIGN_IN_FAILURE.test(stderrOf(error))
           ? 'Add github.com to ~/.ssh/known_hosts or sign in with `gh auth login`, then run solo packs again.'
           : 'Check the source, its pinned ref and your access to it, then run solo packs again.',
     };
