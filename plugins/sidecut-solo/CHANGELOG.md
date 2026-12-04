@@ -7,6 +7,15 @@
 - `solo push` on a branch made from the base branch, as `git worktree add -b NAME PATH origin/main` or `git switch -c NAME origin/main` leaves it, no longer refuses with "Refusing to push main". Git sets such a branch's upstream to the base branch; Solo now pushes it to a remote branch of its own name, makes that its upstream and says so in `note`. Pushing the base branch itself is still refused.
 - When GitHub starts no `pull_request` workflow run for a new head, `solo automerge` no longer waits and then reports every required check as missing. Once every required check is missing and GitHub lists no workflow run for the head a few minutes after its push, an authorized automerge closes and reopens the PR once per head to start the runs, says so in `note` and keeps waiting. If no run starts, it refuses with the close-and-reopen commands. `solo checks` (as `next`) and `solo merge` give the same commands, with the PR's number, when a required check is missing and no run exists for the head.
 
+## [0.54.0] - 2026-12-03
+
+### Fixed
+
+- Agents on Claude Code can find the helper again. Claude Code fills in `${CLAUDE_PLUGIN_ROOT}` only in a skill's own text and never sets it in Bash, so the old guide's "use `${CLAUDE_PLUGIN_ROOT}`" left agents without a path. Every skill that runs the helper now shows the launcher as `sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo"`, which Claude Code turns into the absolute path when it loads the skill, and `solo-write` does the same for its copy scan.
+- `references/helper-launcher.md` says where each host gets the path: Claude Code from the loaded skill's text or two folders above its base directory, Codex and Gemini/Antigravity two folders above the loaded skill's folder, and a subagent from the `solo brief` paragraph, which the `solo` router now names as a worker's one source for it.
+- `solo` gains a red flag, and `references/hands-off.md` a rule, for skills read from disk with `cat` or Read after a compaction instead of loaded with the host's skill tool, which kept them out of the skill log.
+- A package check fails when a skill runs the helper without the launcher path in its body, or a guide sends Claude Code to the variable in a shell.
+
 ## [0.53.0] - 2026-12-03
 
 ### Changed

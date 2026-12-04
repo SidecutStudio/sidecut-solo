@@ -64,7 +64,7 @@ Write the readable report from the validated run: the tested outcome and overall
 
 ## Rules
 
-Resolve the plugin root and run `solo COMMAND` via `references/helper-launcher.md` from the loaded plugin root.
+`solo COMMAND` means `sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" COMMAND`. When a plugin path in this skill isn't absolute, follow `references/helper-launcher.md` from the loaded plugin root.
 
 Delegate independent journeys to a general subagent started with [verifier-agent.md](references/verifier-agent.md) as its prompt unless the user forbids delegation. Share the exact subject, allowed effects and expected checks.
 
