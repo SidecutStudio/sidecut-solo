@@ -60,7 +60,7 @@ Say which model and effort ran in the review record.
 After fixes, decide coverage with Review a changed head in [heads-and-records.md](references/heads-and-records.md), then pick the level:
 
 - **After a light or standard review of the whole change:** review the fix diff alone, even when it left blocker or major findings. Its level is what `solo user-facing --base <reviewed-head> --head <new-head>` suggests. That is still never below what the fix diff itself calls for.
-- **After a deep review with blocker or major findings:** review the full change again at deep. `solo review` refuses a lighter whole review here.
+- **After a deep review, whole or scoped, with blocker or major findings:** review the full change again at deep. `solo review` refuses anything else here.
 - **After a deep review with only minor findings:** review the fix diff alone, at the level `solo user-facing --base <reviewed-head> --head <new-head>` suggests. That is still deep when the fix diff touches a deep area.
 - **After a scoped review with blocker or major findings:** review the full change again at its own level, or only the new fix diff if the owner chooses it.
 - **Cap:** a full deep round is a deep review of the whole change; fix-diff reviews don't count. `solo review` counts them and refuses one past `deep_review_rounds` (3 unless the repo sets it).

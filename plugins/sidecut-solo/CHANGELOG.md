@@ -4,12 +4,14 @@
 
 ### Added
 
-- `solo review --owner-approved "<the owner's words>"` records a review the owner chose that the helper would refuse: a fix-diff review after a deep or fix-diff review with blocker or major findings, a standard or light whole review after a deep review with them, or one full deep round past `deep_review_rounds`. The words must be the owner's own reply to that decision, quoted exactly; a sub-agent reports to its parent instead. The record keeps `owner_approval` (words and time), the output says what was overridden, and each extra round needs its own approval: words already on an earlier record of the change are refused. Empty words are refused too, and nothing else is lowered: unresolved findings still block the merge. solo-review lists raising `deep_review_rounds` to get past the cap, and invented or reused approval words, as red flags.
+- `solo review --owner-approved "<the owner's words>"` records a review the owner chose that the helper would refuse: a fix-diff review after a deep or fix-diff review with blocker or major findings, a lighter or fix-diff review after any deep review with them, a weaker record over the one saved for the same head, or one full deep round past `deep_review_rounds`. The words must be the owner's own reply to that decision, quoted exactly; a sub-agent reports to its parent instead. The record keeps `owner_approval` (words and time), the output says what was overridden, and each extra round needs its own approval: words already on an earlier record of the change are refused, however they're cased, spaced or punctuated. Empty words are refused too, and nothing else is lowered: unresolved findings still block the merge. solo-review lists raising `deep_review_rounds` to get past the cap, and invented or reused approval words, as red flags.
 
 ### Changed
 
 - `solo review --scope fix-diff` now matches solo-review's after-fixes rules: a fix-diff review is accepted after a light or standard review of the whole change, even one with blocker or major findings. It's still refused after a deep or fix-diff review that left them, and after an older record with no level, and the refusal names the rule that applies.
-- After a deep review of the whole change that left blocker or major findings, `solo review` refuses a lighter review of the whole change, so relabelling it standard can't open the fix-diff path.
+- After any deep review, whole or fix-diff, that left blocker or major findings, the next review must be a deep review of the whole change, so relabelling it standard can't open the fix-diff path.
+- Re-saving a head's review can't weaken its record: a lower level, a fix diff over a whole review or fewer findings is refused, and the stronger record stays.
+- A change's earlier reviews are found by commit ancestry (records below the head and not on the base branch, or the remote's default branch when `base_branch` isn't set), not by the branch checked out, so a detached HEAD or another branch no longer resets the deep-round count or the deep rule. Records from 0.52.0 still read.
 - When the deep-round cap is reached, the owner gets four choices: rethink the design, accept the remaining minor findings, a review of just the fixes, or one more full round.
 
 ## [0.52.0] - 2026-12-03

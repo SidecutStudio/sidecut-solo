@@ -2147,6 +2147,11 @@ function reviewDir(repo) {
   return join5(commonDir(repo), "solo-reviews");
 }
 var APPROVE = 'If the owner chose it anyway, record it with --owner-approved "<their words>"';
+var RANK = { light: 1, standard: 2, deep: 3 };
+function sameWords(a, b) {
+  const plain = (text) => text.toLowerCase().replace(/[\p{P}\p{S}]/gu, " ").replace(/\s+/g, " ").trim();
+  return plain(a) === plain(b);
+}
 function fixDiffRefusal(last) {
   const found = last.review.blocking_findings;
   if (found === 0) return void 0;
@@ -2158,17 +2163,33 @@ function fixDiffRefusal(last) {
       reason: `${at} states no level and ${left}, so this head needs a review of the whole change (--scope whole)`,
       owner: false
     };
-  if ((last.review.scope ?? "whole") === "fix-diff")
-    return {
-      reason: `${at} was a review of only a fix diff and ${left}: review the full change again at its own level (--scope whole). ${APPROVE}`,
-      owner: true
-    };
   if (level === "deep")
     return {
       reason: `${at} was a deep review that ${left}: review the full change again at deep (--level deep --scope whole). ${APPROVE}`,
       owner: true
     };
+  if ((last.review.scope ?? "whole") === "fix-diff")
+    return {
+      reason: `${at} was a review of only a fix diff and ${left}: review the full change again at its own level (--scope whole). ${APPROVE}`,
+      owner: true
+    };
   return void 0;
+}
+function weakerThanSaved(saved, review, scope) {
+  const old = `${saved.level ?? "unlevelled"} ${saved.scope ?? "whole"} review with ${String(saved.blocking_findings)} blocker or major findings`;
+  const weaker = [];
+  if ((RANK[review.level ?? ""] ?? 0) < (RANK[saved.level ?? ""] ?? 0))
+    weaker.push("a lower level");
+  if (scope === "fix-diff" && (saved.scope ?? "whole") === "whole") weaker.push("a narrower scope");
+  const before = saved.blocking_findings;
+  const after = review.blocking_findings;
+  if (typeof before === "number" && typeof after === "number" && after < before)
+    weaker.push("fewer findings");
+  if (!weaker.length) return void 0;
+  return {
+    reason: `a ${old} is already saved for this head, and this one has ${weaker.join(", ")}, so the stronger record stays. Review a new head, or save the same or a stronger review. ${APPROVE}`,
+    overrode: `replacing the ${old} saved for this head`
+  };
 }
 function saveReview(repo, review, cap = 3, base, asked = true, approved) {
   const head = review.head ?? "";
@@ -2186,13 +2207,12 @@ function saveReview(repo, review, cap = 3, base, asked = true, approved) {
   if (approved !== void 0 && !words2)
     problems2.push("--owner-approved needs the owner's words, as they gave them");
   if (problems2.length) throw new WorkflowError(`review: ${problems2.join("; ")}`);
-  const branch = gitRun(repo, ["symbolic-ref", "--short", "-q", "HEAD"]).stdout.trim();
-  const below = reviewsBelow(repo, head, base).filter(
-    (item) => (item.review.branch ?? "") === branch
-  );
-  let refusal;
+  const below = reviewsBelow(repo, head, base);
+  const saved = loadReview(repo, head);
+  const refusals = [];
+  const last = below[0];
+  const lastFound = last?.review.blocking_findings;
   if (asked && scope === "fix-diff") {
-    const last = below[0];
     if (!last)
       throw new WorkflowError(
         "review: no earlier review of this change is saved, so this head needs a review of the whole change (--scope whole)"
@@ -2200,19 +2220,15 @@ function saveReview(repo, review, cap = 3, base, asked = true, approved) {
     const refused = fixDiffRefusal(last);
     if (refused && !refused.owner) throw new WorkflowError(`review: ${refused.reason}`);
     if (refused)
-      refusal = {
+      refusals.push({
         reason: refused.reason,
-        overrode: `a review of only the fix diff, after the review of ${last.head.slice(0, 12)} left ${String(last.review.blocking_findings)} blocker or major findings`
-      };
-  }
-  if (asked && scope === "whole" && review.level !== "deep") {
-    const lastWhole = below.find((item) => (item.review.scope ?? "whole") === "whole");
-    const found = lastWhole?.review.blocking_findings;
-    if (lastWhole && lastWhole.review.level === "deep" && found !== 0)
-      refusal = {
-        reason: `the deep review of ${lastWhole.head.slice(0, 12)} left ${String(found)} blocker or major findings, so the next review of the whole change must be deep too (--level deep). ${APPROVE}`,
-        overrode: `a ${String(review.level)} review of the whole change, after the deep review of ${lastWhole.head.slice(0, 12)} left ${String(found)} blocker or major findings`
-      };
+        overrode: `a review of only the fix diff, after the review of ${last.head.slice(0, 12)} left ${String(lastFound)} blocker or major findings`
+      });
+  } else if (asked && review.level !== "deep" && last?.review.level === "deep" && lastFound !== 0) {
+    refusals.push({
+      reason: `the deep review of ${last.head.slice(0, 12)} left ${String(lastFound)} blocker or major findings, so the next review must be a deep review of the whole change (--level deep). ${APPROVE}`,
+      overrode: `a ${String(review.level)} review of the whole change, after the deep review of ${last.head.slice(0, 12)} left ${String(lastFound)} blocker or major findings`
+    });
   }
   let round;
   if (asked && review.level === "deep" && scope === "whole") {
@@ -2220,18 +2236,22 @@ function saveReview(repo, review, cap = 3, base, asked = true, approved) {
       (item) => item.review.level === "deep" && (item.review.scope ?? "whole") === "whole"
     ).length;
     if (done >= cap)
-      refusal = {
+      refusals.push({
         reason: `this change has had ${done} deep review rounds, the most deep_review_rounds allows (${cap}). Stop and ask the owner to choose: rethink the design, accept the remaining minor findings, a review of just the fixes, or one more full round. Record a review or round the helper refuses with --owner-approved "<their words>"; never raise deep_review_rounds to get past this`,
         overrode: `deep round ${done + 1}, past deep_review_rounds (${cap})`
-      };
+      });
     round = done + 1;
   }
-  if (refusal && !words2) throw new WorkflowError(`review: ${refusal.reason}`);
-  if (words2 && !refusal)
+  const weaker = asked && saved ? weakerThanSaved(saved, review, scope) : void 0;
+  if (weaker) refusals.push(weaker);
+  if (refusals.length && !words2)
+    throw new WorkflowError(`review: ${refusals.map((item) => item.reason).join("; ")}`);
+  if (words2 && !refusals.length)
     throw new WorkflowError(
       "review: --owner-approved: nothing here needs the owner's approval, so record the review without it"
     );
-  if (words2 && below.some((item) => item.review.owner_approval?.words === words2))
+  const earlier = [...below.map((item) => item.review), ...saved ? [saved] : []];
+  if (words2 && earlier.some((item) => item.owner_approval && sameWords(item.owner_approval.words, words2)))
     throw new WorkflowError(
       "review: --owner-approved: these words already approved an earlier review of this change. Each extra round needs its own approval: ask the owner and quote their reply to this decision exactly"
     );
@@ -2242,7 +2262,6 @@ function saveReview(repo, review, cap = 3, base, asked = true, approved) {
     blocking_findings: review.blocking_findings,
     notes: review.notes,
     ...review.level ? { level: review.level, scope } : {},
-    ...branch ? { branch } : {},
     ...round ? { deep_round: round } : {},
     ...approval ? { owner_approval: approval } : {},
     at: now()
@@ -2253,7 +2272,7 @@ function saveReview(repo, review, cap = 3, base, asked = true, approved) {
     path,
     review: record,
     ...round ? { deep_rounds: { used: round, cap } } : {},
-    ...words2 && refusal ? { owner_approval: { words: words2, overrode: refusal.overrode } } : {}
+    ...words2 && refusals.length ? { owner_approval: { words: words2, overrode: refusals.map((item) => item.overrode).join("; ") } } : {}
   };
 }
 function loadReview(repo, head) {
@@ -2275,7 +2294,8 @@ function commitsAfter(repo, reviewed, head) {
 function reviewsBelow(repo, head, base) {
   const dir = reviewDir(repo);
   if (!existsSync5(dir)) return [];
-  const baseRefs = base ? [`refs/remotes/origin/${base}`, `refs/heads/${base}`].filter(
+  const target = base || gitRun(repo, ["symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD"]).stdout.trim().replace(/^origin\//, "");
+  const baseRefs = target ? [`refs/remotes/origin/${target}`, `refs/heads/${target}`].filter(
     (ref) => !gitRun(repo, ["rev-parse", "--verify", "--quiet", ref]).code
   ) : [];
   const found = [];
@@ -5446,7 +5466,7 @@ var COMMANDS = {
     }
   },
   review: {
-    help: "Save the review of one commit, which merge and automerge read; refuses a deep round past deep_review_rounds, a fix-diff review after a deep or fix-diff review that left blocker or major findings, and a lighter whole review after a deep one that left them",
+    help: "Save the review of one commit, which merge and automerge read; refuses a deep round past deep_review_rounds, a fix-diff review after a deep or fix-diff review that left blocker or major findings, a lighter review after a deep one that left them, and a weaker record over the one saved for that head",
     options: {
       "reviewed-head": { kind: "string", required: true, about: "full SHA the review covered" },
       reviewer: { kind: "string", required: true, choices: ["same-agent", "independent", "user"] },
@@ -5708,7 +5728,7 @@ function brief(repo, settings) {
   const policy = settings.merge ?? DEFAULTS.merge;
   return [
     `Deliver through the Sidecut Solo helper, \`${solo}\` (add \`--repo <worktree>\` when running elsewhere), never a raw gh merge, auto-merge or merge label: in this repo the merge guard refuses gh merges and the turn guard catches a handoff made outside it.`,
-    `Push with \`solo push\`, then record the review of that head with \`solo review --reviewed-head <full sha> --reviewer same-agent|independent|user --level light|standard|deep --review-notes <text> --blocking-findings <n>\` (\`--scope fix-diff\` for a review of only the fix, after a light or standard review of the whole change or any review with no blocker or major findings). Any commit after it, a fix included, needs its own review first. After ${settings.deep_review_rounds ?? DEFAULTS.deep_review_rounds} deep rounds the helper refuses another: stop and report to your parent, who asks the owner. Never pass \`--owner-approved\` yourself: its words must be the owner's own reply to that decision, quoted exactly. Never raise deep_review_rounds to get past it.`,
+    `Push with \`solo push\`, then record the review of that head with \`solo review --reviewed-head <full sha> --reviewer same-agent|independent|user --level light|standard|deep --review-notes <text> --blocking-findings <n>\` (\`--scope fix-diff\` for a review of only the fix, after a light or standard review of the whole change or any review with no blocker or major findings; after a deep one with them, the next is a deep review of the whole change). Any commit after it, a fix included, needs its own review first. After ${settings.deep_review_rounds ?? DEFAULTS.deep_review_rounds} deep rounds the helper refuses another: stop and report to your parent, who asks the owner. Never pass \`--owner-approved\` yourself: its words must be the owner's own reply to that decision, quoted exactly. Never raise deep_review_rounds to get past it.`,
     `Run \`solo checks <pr> --reviewed-head <full sha>\`: every required check (${checks}) must pass on that exact head, and missing, queued, skipped, cancelled or failed are not passes.`,
     `Merge with \`solo merge <pr>\`, or hand it to automerge with \`solo automerge <pr>\` (merge policy: ${policy}; merge refuses a stacked PR until the one below it merges). After a merge or release, wait until the provider confirms it before reporting or going idle.`,
     (settings.commit_style ?? DEFAULTS.commit_style) === "conventional" ? "Write every commit subject and pull request title as a Conventional Commit, `type(scope): summary`, with the version in parentheses on a release; a squash merge takes the title as the subject on main." : "Write commit subjects and pull request titles in the style of the repo's last 20 commit subjects.",
