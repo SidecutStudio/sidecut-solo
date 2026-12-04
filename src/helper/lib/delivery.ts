@@ -954,13 +954,19 @@ export function createWorktree(store: Store, destination: string, ref: string): 
   });
 }
 
+/** A `solo` command line for a refusal, with the task given when one was. */
+function soloCommand(argv: string[], task?: string): string {
+  return `\`solo ${[...argv, ...(task ? ['--task', task] : [])].map(shellQuote).join(' ')}\``;
+}
+
 export function cleanupWorktree(
   store: Store,
   destination: string,
   preservedRef: string,
+  task?: string,
 ): OwnedWorktree {
   const path = existsSync(destination) ? realpathSync(destination) : resolve(destination);
-  const adopt = `\`solo worktree --adopt ${shellQuote(path)}\``;
+  const adopt = soloCommand(['worktree', '--adopt', path], task);
   return store.writer(() => {
     const data = store.load();
     // A worktree adopted again after its first record went stale has a newer, owning record.
@@ -968,10 +974,10 @@ export function cleanupWorktree(
       (item) => item.path === path && item.status === 'created',
     );
     const owned = recorded.find(owns) ?? recorded[0];
-    if (path === store.repo) {
+    if (path === store.root()) {
       throw new WorkflowError(
         "Cleanup limited to this task's recorded worktrees, and it can't remove the checkout it " +
-          `runs from. Run it from the original checkout; if Solo didn't create this worktree, run ${adopt} there first.`,
+          `runs from. Run it from the original checkout; if Solo didn't create this worktree, run ${soloCommand(['worktree', '--adopt', path])} there first.`,
       );
     }
     if (!owned || lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) {
@@ -1031,7 +1037,7 @@ export function adoptWorktree(store: Store, destination: string): OwnedWorktree 
     throw new WorkflowError(`${given} is a symlink; adopt the worktree by its real path`);
   if (!existsSync(given)) throw new WorkflowError(`No worktree at ${given}`);
   const path = realpathSync(given);
-  if (path === store.repo) {
+  if (path === store.root()) {
     throw new WorkflowError(
       `Run adopt from the checkout that will clean up ${path}, not from inside it`,
     );
@@ -1064,15 +1070,44 @@ export function adoptWorktree(store: Store, destination: string): OwnedWorktree 
     if (held) return held;
     const other = store.ownerElsewhere(path);
     if (other) {
+      const { name, data: owner, entry } = other;
+      if (!existsSync(owner.repo)) {
+        throw new WorkflowError(
+          `${path} belongs to task '${name}', but that task's checkout ${owner.repo} is gone, so ` +
+            `its record can't be used. Check ${path} for work its branch or tag doesn't hold ` +
+            `(uncommitted, untracked or ignored files, unpushed commits), then remove it with \`git worktree remove ${shellQuote(path)}\`.`,
+        );
+      }
+      const renew = owns(entry)
+        ? ''
+        : ` Its record no longer matches the worktree there: from ${owner.repo}, run ${soloCommand(['worktree', '--adopt', path], name)} to renew it first.`;
       throw new WorkflowError(
-        `${path} belongs to task '${other}'; clean it up under that task with --task ${other}`,
+        `${path} belongs to task '${name}'; clean it up under that task from ${owner.repo} with ` +
+          `${soloCommand(['cleanup', path, '--preserved-ref', 'BRANCH_OR_TAG'], name)}.${renew}`,
       );
     }
     const working = store.workingIn(path);
     if (working.length) {
+      const finish = working
+        .map((name) =>
+          soloCommand(
+            [
+              '--repo',
+              path,
+              'checkpoint',
+              'finish',
+              '--next',
+              'Clean up the worktree',
+              '--acceptance',
+              'Work merged or preserved',
+            ],
+            name,
+          ),
+        )
+        .join(', ');
       throw new WorkflowError(
         `Task ${working.map((name) => `'${name}'`).join(', ')} is still working in ${path}. ` +
-          'Leave the worktree to it, or finish that task there first (merged, or at `solo checkpoint finish`).',
+          `Leave the worktree to it. If that work is done (merged, or preserved on a branch), mark it finished with ${finish}, then adopt again.`,
       );
     }
     const marker = ownerMarker(path);

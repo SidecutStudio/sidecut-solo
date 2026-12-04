@@ -162,6 +162,11 @@ export function defaultTask(repo: string): string {
   return `default-${digest.slice(0, 12)}`;
 }
 
+/** Whether a record still holds a live worktree it created or adopted. */
+function holdsWorktree(data: Task): boolean {
+  return data.owned_worktrees.some((item) => item.status === 'created' && owns(item));
+}
+
 function uncertain(data: Task): boolean {
   return (
     Object.values(data.actions).some((action) => OPEN.has(action.status)) ||
@@ -336,7 +341,8 @@ export class Store {
           !data ||
           (data.repo === path &&
             !finished(data) &&
-            !unstartedMerge(data) &&
+            // An auto-started record still holding a worktree it made is live work.
+            !(unstartedMerge(data) && !holdsWorktree(data)) &&
             (data.phase !== 'finish' ||
               data.end_state === 'needs_reconciliation' ||
               uncertain(data))),
@@ -344,11 +350,20 @@ export class Store {
       .map(([name]) => name);
   }
 
-  /** Another task record here that has `path` as a worktree it created or adopted. */
-  ownerElsewhere(path: string): string | undefined {
-    return this.otherRecords().find(([, data]) =>
-      data?.owned_worktrees?.some((item) => item.path === path && item.status === 'created'),
-    )?.[0];
+  /** Another task record here that has `path` as a worktree it created or adopted, and its entry. */
+  ownerElsewhere(path: string): { name: string; data: Task; entry: OwnedWorktree } | undefined {
+    for (const [name, data] of this.otherRecords()) {
+      const entry = data?.owned_worktrees?.find(
+        (item) => item.path === path && item.status === 'created',
+      );
+      if (data && entry) return { name, data, entry };
+    }
+    return undefined;
+  }
+
+  /** The real path of the top of the checkout this record is used from. */
+  root(): string {
+    return realpathSync(git(this.repo, ['rev-parse', '--show-toplevel']));
   }
 
   load(): Task {
@@ -401,12 +416,37 @@ export class Store {
 
   start(goal: string, constraints: string[], budget?: number, auto = false): Task {
     return this.writer(() => {
-      if (existsSync(this.path))
-        throw new WorkflowError('Task exists; use resume instead of overwriting');
       if (!goal.trim() || (budget !== undefined && budget < 1)) {
         throw new WorkflowError('Goal required and increment budget must be positive');
       }
       const actual = inventory(this.repo);
+      if (existsSync(this.path)) {
+        // A record `merge` or `worktree` started on its own, with nothing run under it, becomes
+        // this task's record and keeps its worktrees.
+        const prior = this.load();
+        if (auto || !prior.auto_started || !unstartedMerge(prior))
+          throw new WorkflowError('Task exists; use resume instead of overwriting');
+        const { auto_started: _, ...kept } = prior;
+        const data: Task = {
+          ...kept,
+          goal,
+          constraints,
+          budget_increments: budget ?? null,
+          updated_at: now(),
+          snapshot: actual,
+          end_state: 'in_progress',
+          reconciliations: [
+            ...prior.reconciliations,
+            {
+              at: now(),
+              resolution: 'superseded',
+              note: `${prior.goal} was started on its own; this record now serves: ${goal}`,
+            },
+          ],
+        };
+        this.save(data);
+        return data;
+      }
       const data: Task = {
         schema_version: 1,
         repo: actual.root,

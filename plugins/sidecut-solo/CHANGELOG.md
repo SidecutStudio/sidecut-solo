@@ -4,12 +4,12 @@
 
 ### Added
 
-- `solo worktree --adopt PATH` records a linked worktree Solo didn't create, such as a host's, in the current task and writes its ownership marker, so `solo cleanup` can remove it with all its proofs. It refuses the main checkout, the checkout it runs from, symlinks, locked worktrees (naming the lock), worktrees Git can't read, worktrees another task records or another marker claims, and worktrees another task is still working in. Re-adopting a replaced worktree retires its stale record. Sessions in an adopted worktree keep their own default record. Cleanup's refusals name it.
+- `solo worktree --adopt PATH` records a linked worktree Solo didn't create, such as a host's, in the current task and writes its ownership marker, so `solo cleanup` can remove it with all its proofs. It refuses the main checkout, the checkout it runs from, symlinks, locked worktrees (naming the lock), worktrees Git can't read, worktrees another task records or another marker claims, and worktrees another task is still working in, with a command to run for each. Adopt and cleanup compare against the top of the checkout they run from, so neither removes it from a subfolder. Re-adopting a replaced worktree retires its stale record. Sessions in an adopted worktree keep their own default record. Cleanup's refusals name it.
 - A worktree Git can't read is named in a warning, with `git worktree repair PATH` to keep it or `git worktree prune` once it's gone. `inventory` lists it under `warnings`; `inventory`, `start`, `worktree`, `delete-merged` and `cleanup` print it.
 
 ### Changed
 
-- `solo worktree` starts a task record when there is none, as `solo merge` does, and refuses while another record has uncertain work. Until work runs under it, that record doesn't hold up a later `solo merge`.
+- `solo worktree` starts a task record when there is none, as `solo merge` does, and refuses while another record has uncertain work. Until work runs under it, that record doesn't hold up a later `solo merge`, and `solo start` takes it over with the real goal.
 - A missing task record names the command that needed it instead of saying merge needs it.
 
 ## [0.52.0] - 2026-12-03

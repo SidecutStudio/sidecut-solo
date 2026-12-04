@@ -815,7 +815,13 @@ async function main(argv: string[]): Promise<number> {
         result = args.adopt
           ? adoptWorktree(store, positional(0))
           : createWorktree(store, positional(0), (args.ref as string) ?? 'HEAD');
-      } else result = cleanupWorktree(store, positional(0), args['preserved-ref'] as string);
+      } else
+        result = cleanupWorktree(
+          store,
+          positional(0),
+          args['preserved-ref'] as string,
+          explicitTask,
+        );
     }
   }
   console.log(JSON.stringify(result, null, 2));

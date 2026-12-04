@@ -18,6 +18,7 @@ import {
   Store,
   type Task,
 } from '../../src/helper/lib/state.ts';
+import { runCommand } from '../process.ts';
 import { cli, makeRepo } from './fixture.ts';
 
 describe('task worktrees', () => {
@@ -451,5 +452,126 @@ describe('adopting a worktree Solo did not create', () => {
     expect(result.stderr).not.toContain('Working state changed');
     expect(result.stderr).not.toContain('Reconcile uncertain work');
     expect(result.stderr).toContain('not allowed this merge');
+  });
+});
+
+describe('adopt and cleanup, second review', () => {
+  test('adopt and cleanup run from a subfolder never remove the checkout they run in', () => {
+    const { repo, tmp } = makeRepo();
+    mkdirSync(join(repo, 'src'));
+    writeFileSync(join(repo, 'src', 'app.txt'), 'app\n');
+    git(repo, ['add', 'src']);
+    git(repo, ['commit', '-m', 'add src']);
+    const plain = join(tmp, 'plain');
+    plainWorktree(repo, plain, 'plain-work');
+    const adopted = cli(['--repo', join(plain, 'src'), 'worktree', '--adopt', plain]);
+    expect(adopted.code).toBe(2);
+    expect(adopted.stderr).toContain('from inside');
+
+    const store = new Store(repo, 'owner');
+    store.start('Own a worktree', []);
+    const owned = join(tmp, 'owned');
+    createWorktree(store, owned, 'HEAD');
+    const inside = join(owned, 'src');
+    const cleaned = cli([
+      '--repo',
+      inside,
+      '--task',
+      'owner',
+      'cleanup',
+      owned,
+      '--preserved-ref',
+      'main',
+    ]);
+    expect(cleaned.code).toBe(2);
+    expect(cleaned.stderr).toContain('original checkout');
+    expect(existsSync(owned)).toBe(true);
+  });
+
+  test('adopt refuses a worktree whose session holds a worktree it created', () => {
+    const { repo, tmp } = makeRepo();
+    const host = join(tmp, 'host');
+    plainWorktree(repo, host, 'host-work');
+    expect(cli(['--repo', host, 'worktree', join(tmp, 'sub')]).code).toBe(0);
+    const result = cli(['--repo', repo, '--task', 'main-task', 'worktree', '--adopt', host]);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain(`is still working in ${host}`);
+  });
+
+  test('solo start takes over a record a worktree command started on its own', () => {
+    const { repo, tmp } = makeRepo();
+    const path = join(tmp, 'fresh');
+    expect(cli(['--repo', repo, 'worktree', path]).code).toBe(0);
+    const started = cli(['--repo', repo, 'start', 'Ship the real change']);
+    expect(started.stderr).not.toContain('Task exists');
+    expect(started.code).toBe(0);
+    const data = defaultRecord(repo);
+    expect(data.goal).toBe('Ship the real change');
+    expect(data.owned_worktrees.map((item) => item.path)).toEqual([path]);
+    // A real record is never taken over.
+    expect(cli(['--repo', repo, 'start', 'Another goal']).stderr).toContain('Task exists');
+  });
+
+  test("cleanup's no-record refusal keeps the --task it was given", () => {
+    const { repo, tmp } = makeRepo();
+    new Store(repo, 'named').start('Named task', []);
+    const path = join(tmp, 'plain');
+    plainWorktree(repo, path, 'plain-work');
+    const result = cli([
+      '--repo',
+      repo,
+      '--task',
+      'named',
+      'cleanup',
+      path,
+      '--preserved-ref',
+      'plain-work',
+    ]);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain(`solo worktree --adopt ${path} --task named`);
+  });
+
+  test('the still-working refusal gives a checkpoint command that runs', () => {
+    const { repo, tmp } = makeRepo();
+    const path = join(tmp, 'plain');
+    plainWorktree(repo, path, 'plain-work');
+    cli(['--repo', path, '--task', 'inside', 'start', 'Work in the host worktree']);
+    const refused = cli(['--repo', repo, 'worktree', '--adopt', path]);
+    expect(refused.code).toBe(2);
+    const command = /`solo ([^`]*checkpoint finish[^`]*)`/.exec(refused.stderr)?.[1];
+    expect(command).toBeDefined();
+    const argv = runCommand(['sh', '-c', `printf '%s\\0' ${command}`])
+      .stdout.toString()
+      .split('\0')
+      .filter(Boolean);
+    expect(cli(argv).code).toBe(0);
+    expect(cli(['--repo', repo, 'worktree', '--adopt', path]).code).toBe(0);
+  });
+
+  test('a stale owner entry points to re-adopting under that task', () => {
+    const { repo, tmp } = makeRepo();
+    const owner = new Store(repo, 'owner');
+    owner.start('Own a worktree', []);
+    const path = join(tmp, 'wt');
+    createWorktree(owner, path, 'HEAD');
+    git(repo, ['worktree', 'remove', path]);
+    plainWorktree(repo, path, 'replacement');
+    const result = cli(['--repo', repo, 'worktree', '--adopt', path]);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain(`solo worktree --adopt ${path} --task owner`);
+  });
+
+  test('an owner whose checkout is gone points to a checked git worktree remove', () => {
+    const { repo, tmp } = makeRepo();
+    const gone = join(tmp, 'gone');
+    plainWorktree(repo, gone, 'gone-work');
+    cli(['--repo', gone, '--task', 'lost', 'start', 'Work from a checkout that goes away']);
+    const path = join(tmp, 'wt');
+    expect(cli(['--repo', gone, '--task', 'lost', 'worktree', path]).code).toBe(0);
+    git(repo, ['worktree', 'remove', gone]);
+    const result = cli(['--repo', repo, 'worktree', '--adopt', path]);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain(`checkout ${gone} is gone`);
+    expect(result.stderr).toContain(`git worktree remove ${path}`);
   });
 });
