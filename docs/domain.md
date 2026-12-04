@@ -21,4 +21,4 @@ The terms Sidecut Solo uses across its skills, helper CLI, MCP server, and hooks
 - **Task end state:** `in_progress | needs_reconciliation | completed | blocked`
 - **Review level:** `light | standard | deep` (capped at `deep_review_rounds`, default `3`, for `scope = "whole"`)
 - **Merge policy:** `ask | when-green | never`
-- **Branch merge proof:** `ancestor | squash-merged | pr-merged | unproven`
+- **Branch merge proof:** `ancestor | squash-merged | content-in-target | pr-merged | in-merged-pr | unproven`. All but `in-merged-pr` and `unproven` mean the branch is in the target; `in-merged-pr` means the tip, or a commit with the same files, is kept in a merged PR's history on GitHub (`refs/pull/N/head`), its changes possibly revised before the merge.
