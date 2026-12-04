@@ -2238,7 +2238,57 @@ function unreviewedCommits(reviewed, after, head) {
 }
 
 // src/helper/lib/delivery.ts
-var PROVEN = ["ancestor", "squash-merged", "content-in-target", "pr-merged"];
+var PROVEN = ["ancestor", "squash-merged", "content-in-target", "pr-merged", "in-merged-pr"];
+var SHA = /^[0-9a-f]{40}$/;
+var GITHUB_REPO = /^[\w.-]+\/[\w.-]+$/;
+function quote(text) {
+  return `'${text.replaceAll("'", `'\\''`)}'`;
+}
+function remoteUrls(repo, remote) {
+  return [
+    gitRun(repo, ["remote", "get-url", remote]).stdout.trim(),
+    gitRun(repo, ["config", "--get", `remote.${remote}.url`]).stdout.trim()
+  ].filter(Boolean);
+}
+function ghRepo(repo) {
+  try {
+    const view = gh(repo, ["repo", "view", "--json", "nameWithOwner,url"], [0], 3e4);
+    const name = String(view?.nameWithOwner ?? "");
+    return githubRepo(String(view?.url ?? ""))?.toLowerCase() === name.toLowerCase() ? name : null;
+  } catch {
+    return null;
+  }
+}
+function remoteGithubRepo(repo, remote) {
+  const urls = remoteUrls(repo, remote);
+  for (const url of urls) {
+    const found = githubRepo(url);
+    if (found) return found;
+  }
+  const aliased = urls.map(remoteAddress).find((address) => address && address.host !== "github.com");
+  if (!aliased) return null;
+  const resolved = ghRepo(repo);
+  return resolved?.toLowerCase() === aliased.repo.toLowerCase() ? resolved : null;
+}
+function prSource(repo, prRepo, fallback) {
+  if (!prRepo || !GITHUB_REPO.test(prRepo)) return fallback;
+  const wanted = prRepo.toLowerCase();
+  const remotes = git(repo, ["remote"]).split("\n").filter((name) => REMOTE_NAME.test(name));
+  const urls = new Map(remotes.map((name) => [name, remoteUrls(repo, name)]));
+  const byGithub = remotes.find(
+    (name) => urls.get(name)?.some((url) => githubRepo(url)?.toLowerCase() === wanted)
+  );
+  const byPath = remotes.find(
+    (name) => urls.get(name)?.some((url) => remoteAddress(url)?.repo.toLowerCase() === wanted)
+  );
+  return byGithub ?? byPath ?? `https://github.com/${prRepo}.git`;
+}
+function restoreCommand(repo, row, fallback, recreate) {
+  if (row.status !== "in-merged-pr" || !row.pr) return recreate(row.tip);
+  const sha = row.pr_commit ?? row.tip;
+  const source = prSource(repo, row.pr_repo, fallback);
+  return `{ git cat-file -e '${sha}^{commit}' 2>/dev/null || git fetch ${quote(source)} pull/${row.pr}/head; } && ${recreate(sha)}`;
+}
 var BUCKETS = {
   success: "pass",
   failure: "fail",
@@ -2271,13 +2321,48 @@ function gh(repo, args, okCodes = [0], timeoutMs = 6e4) {
   }
   return JSON.parse(result.stdout);
 }
+function keptBy(repo, target, tip, pr) {
+  const head = pr.headRefOid ?? "";
+  if (!SHA.test(head) || !SHA.test(tip)) return null;
+  const tree = git(repo, ["rev-parse", `${tip}^{tree}`]);
+  if (!gitRun(repo, ["cat-file", "-e", `${head}^{commit}`]).code) {
+    if (!gitRun(repo, ["merge-base", "--is-ancestor", tip, head]).code) return tip;
+    const listed2 = gitRun(repo, ["log", "--format=%H %T", head, "--not", target]).stdout;
+    const match = listed2.split("\n").find((line) => line.endsWith(` ${tree}`));
+    return match ? match.slice(0, 40) : null;
+  }
+  try {
+    const compared = gh(repo, [
+      "api",
+      `repos/{owner}/{repo}/compare/${head}...${tip}`,
+      "--jq",
+      "{status: .status}"
+    ]);
+    if (["behind", "identical"].includes(compared.status)) return tip;
+  } catch {
+  }
+  try {
+    const pages = gh(repo, [
+      "api",
+      "--paginate",
+      "--slurp",
+      `repos/{owner}/{repo}/pulls/${Number(pr.number)}/commits?per_page=100`
+    ]);
+    const match = pages.flat().find((item) => item.commit?.tree?.sha === tree);
+    return SHA.test(match?.sha ?? "") ? match.sha : null;
+  } catch {
+    return null;
+  }
+}
 function markPrMerged(repo, result) {
   const unproven = result.branches.filter((row) => row.status === "unproven");
   if (!unproven.length) return result;
-  let base = result.into;
-  for (const remote of git(repo, ["remote"]).split("\n").filter(Boolean)) {
-    if (base.startsWith(`${remote}/`)) base = base.slice(remote.length + 1);
-  }
+  const remotes = git(repo, ["remote"]).split("\n").filter(Boolean);
+  const short = (ref) => {
+    const remote = remotes.find((name) => ref.startsWith(`${name}/`));
+    return remote ? ref.slice(remote.length + 1) : ref;
+  };
+  const base = short(result.into);
   let prs;
   try {
     const pages = gh(repo, [
@@ -2289,43 +2374,76 @@ function markPrMerged(repo, result) {
     prs = pages.flat().filter((pr) => pr.merged_at).map((pr) => ({
       number: pr.number,
       headRefOid: pr.head?.sha,
+      headRefName: pr.head?.ref,
+      // The repo the lookup resolved to, which a restore fetches pull/N/head from.
+      repo: pr.base?.repo?.full_name,
       mergeCommit: pr.merge_commit_sha ? { oid: pr.merge_commit_sha } : null
     }));
   } catch (error) {
     return { ...result, pr_lookup: `unavailable: ${error.message}` };
   }
+  const landed = (pr) => Boolean(pr?.mergeCommit?.oid) && !gitRun(repo, ["merge-base", "--is-ancestor", pr.mergeCommit.oid, result.target]).code;
   const heads = new Map(prs.map((pr) => [pr.headRefOid, pr]));
   for (const row of unproven) {
-    const pr = heads.get(row.tip);
-    const mergeCommit = pr?.mergeCommit?.oid;
-    if (!mergeCommit) continue;
-    if (gitRun(repo, ["merge-base", "--is-ancestor", mergeCommit, result.target]).code) continue;
-    Object.assign(row, { status: "pr-merged", pr: pr.number });
+    const exact = heads.get(row.tip);
+    if (landed(exact)) {
+      Object.assign(row, { status: "pr-merged", pr: exact.number });
+      continue;
+    }
+    const names = /* @__PURE__ */ new Set([row.branch, row.upstream ? short(row.upstream) : row.branch]);
+    for (const pr of prs) {
+      if (!names.has(pr.headRefName) || !landed(pr)) continue;
+      const kept = keptBy(repo, result.target, row.tip, pr);
+      if (!kept) continue;
+      Object.assign(row, {
+        status: "in-merged-pr",
+        pr: pr.number,
+        ...kept !== row.tip ? { pr_commit: kept } : {},
+        ...GITHUB_REPO.test(pr.repo ?? "") ? { pr_repo: pr.repo } : {}
+      });
+      break;
+    }
   }
   return { ...result, pr_lookup: `checked ${prs.length} merged PRs into ${base}` };
+}
+function listMerged(repo, into, names = []) {
+  if (!names.length) return markPrMerged(repo, mergedBranches(repo, into));
+  const local = new Map(branches(repo).map((row) => [row.branch, row]));
+  const missing = names.filter((name) => !local.has(name));
+  if (missing.length) throw new WorkflowError(`No local branch named ${missing.join(", ")}`);
+  const only = [...new Set(names)].map((name) => local.get(name));
+  return markPrMerged(repo, mergedBranches(repo, into, only));
 }
 function noSectionLeft(code, stderr) {
   return code === 0 || code === 5 || /no such section/i.test(stderr);
 }
+function nothingDeleted(kept) {
+  return new WorkflowError(
+    `Deleted nothing. ${kept.map((row) => `${row.branch}: ${row.reason}`).join("; ")}`
+  );
+}
 function deleteMerged(repo, into, names) {
   if (!names.length) throw new WorkflowError("Name the branches to delete");
-  const result = markPrMerged(repo, mergedBranches(repo, into));
+  const requested = new Set(names);
+  const named = branches(repo).filter((row) => requested.has(row.branch));
+  const result = markPrMerged(repo, mergedBranches(repo, into, named));
   const rows = new Map(result.branches.map((row) => [row.branch, row]));
   const checkedOut = new Set(
     worktrees(repo).map((tree) => tree.branch).filter(Boolean)
   );
   const target = gitRun(repo, ["rev-parse", "--symbolic-full-name", into]).stdout.trim() || into;
-  const selected = [...new Set(names)];
-  const refused = [];
-  for (const name of selected) {
+  const selected = [];
+  const kept = [];
+  for (const name of requested) {
     const row = rows.get(name);
-    if (!row) refused.push(`${name}: no such local branch`);
-    else if (target === `refs/heads/${name}`) refused.push(`${name}: it is the target`);
-    else if (checkedOut.has(name)) refused.push(`${name}: checked out in a worktree`);
-    else if (!PROVEN.includes(row.status))
-      refused.push(`${name}: ${row.status}, not proven to be in ${into}`);
+    const keep = (reason) => kept.push({ branch: name, reason });
+    if (!row) keep("no such local branch");
+    else if (target === `refs/heads/${name}`) keep("it is the target");
+    else if (checkedOut.has(name)) keep("checked out in a worktree");
+    else if (!PROVEN.includes(row.status)) keep(`${row.status}, not proven to be in ${into}`);
+    else selected.push(name);
   }
-  if (refused.length) throw new WorkflowError(`Deleted nothing. ${refused.join("; ")}`);
+  if (!selected.length) throw nothingDeleted(kept);
   const transaction = ["start"];
   if (target.startsWith("refs/")) transaction.push(`verify ${target} ${result.target}`);
   for (const name of selected) transaction.push(`delete refs/heads/${name} ${rows.get(name)?.tip}`);
@@ -2336,22 +2454,26 @@ function deleteMerged(repo, into, names) {
   if (completed.code) {
     throw new WorkflowError(`Deleted nothing. Ref transaction failed: ${completed.stderr.trim()}`);
   }
+  const remotes = git(repo, ["remote"]).split("\n").filter((each) => REMOTE_NAME.test(each));
   const deleted = [];
   const cleanupErrors = [];
   for (const name of selected) {
     const row = rows.get(name);
+    const fallback = remotes.find((each) => row.upstream?.startsWith(`${each}/`)) ?? "origin";
     const cleanup = gitRun(repo, ["config", "--remove-section", `branch.${name}`]);
     if (!noSectionLeft(cleanup.code, cleanup.stderr)) {
       cleanupErrors.push({ branch: name, error: cleanup.stderr.trim() || `exit ${cleanup.code}` });
     }
     deleted.push({
       branch: name,
-      tip: row?.tip,
-      status: row?.status,
-      restore: `git branch ${name} ${row?.tip}`
+      tip: row.tip,
+      status: row.status,
+      ...row.pr ? { pr: row.pr } : {},
+      ...row.pr_commit ? { pr_commit: row.pr_commit } : {},
+      restore: restoreCommand(repo, row, fallback, (sha) => `git branch ${quote(name)} ${sha}`)
     });
   }
-  return { into, deleted, cleanup_errors: cleanupErrors, pr_lookup: result.pr_lookup };
+  return { into, deleted, kept, cleanup_errors: cleanupErrors, pr_lookup: result.pr_lookup };
 }
 var REMOTE_NAME = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
 function knownRemote(repo, remote) {
@@ -2396,11 +2518,22 @@ function fetchRemote(repo, remote = "origin") {
     moved: [...after.keys()].filter((name) => before.has(name) && before.get(name) !== after.get(name)).sort()
   };
 }
+var URL_FORMS = [
+  /^(?:https?|ssh|git|git\+ssh|ssh\+git):\/\/(?:[^@/]+@)?([^/:@]+)(?::\d*)?\/+(.+)$/i,
+  /^(?:[^@/:]+@)?([^/:@]+):(?!\/)(.+)$/
+];
+function remoteAddress(url) {
+  for (const form of URL_FORMS) {
+    const match = form.exec(url.trim());
+    if (!match) continue;
+    const path = (match[2] ?? "").replace(/\/+$/, "").replace(/\.git$/, "");
+    return GITHUB_REPO.test(path) ? { host: (match[1] ?? "").toLowerCase(), repo: path } : null;
+  }
+  return null;
+}
 function githubRepo(url) {
-  const match = /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(
-    url.trim()
-  );
-  return match ? `${match[1]}/${match[2]}` : null;
+  const address = remoteAddress(url);
+  return address?.host === "github.com" ? address.repo : null;
 }
 function deleteRemoteMerged(repo, into, names, remote = "origin") {
   if (!names.length) throw new WorkflowError("Name the branches to delete");
@@ -2419,53 +2552,75 @@ function deleteRemoteMerged(repo, into, names, remote = "origin") {
     );
   }
   const target = gitRun(repo, ["rev-parse", "--symbolic-full-name", into]).stdout.trim();
-  const refused = [];
+  const kept = [];
+  const keep = (branch, reason) => kept.push({ branch, reason });
   const rows = [];
   for (const name of [...new Set(names)]) {
     const tip = refs.get(name);
     if (!BRANCH_NAME.test(name) || gitRun(repo, ["check-ref-format", `refs/heads/${name}`]).code) {
-      refused.push(`${name}: not a usable branch name`);
-    } else if (!tip) refused.push(`${name}: no such branch on ${remote}`);
-    else if (name === base) refused.push(`${name}: it is the default branch of ${remote}`);
+      keep(name, "not a usable branch name");
+    } else if (!tip) keep(name, `no such branch on ${remote}`);
+    else if (name === base) keep(name, `it is the default branch of ${remote}`);
     else if (target === `refs/remotes/${remote}/${name}` || target === `refs/heads/${name}`) {
-      refused.push(`${name}: it is the target`);
+      keep(name, "it is the target");
     } else
       rows.push({ branch: name, tip, upstream: null, ahead: null, behind: null, sync: remote });
   }
-  if (refused.length) throw new WorkflowError(`Deleted nothing. ${refused.join("; ")}`);
+  if (!rows.length) throw nothingDeleted(kept);
   const result = markPrMerged(repo, mergedBranches(repo, into, rows));
-  for (const row of result.branches) {
-    if (!PROVEN.includes(row.status)) {
-      refused.push(`${row.branch}: ${row.status}, not proven to be in ${into}`);
-    }
-  }
-  if (refused.length) throw new WorkflowError(`Deleted nothing. ${refused.join("; ")}`);
-  const github = githubRepo(gitRun(repo, ["remote", "get-url", remote]).stdout);
-  if (github) {
-    for (const row of result.branches) {
+  let proven = result.branches.filter((row) => {
+    if (PROVEN.includes(row.status)) return true;
+    keep(row.branch, `${row.status}, not proven to be in ${into}`);
+    return false;
+  });
+  const github = remoteGithubRepo(repo, remote);
+  if (!github) {
+    proven = proven.filter((row) => {
+      if (row.status !== "in-merged-pr") return true;
+      keep(
+        row.branch,
+        `couldn't check for open PRs on it: can't tell which GitHub repository ${remote} is`
+      );
+      return false;
+    });
+  } else {
+    const owner = github.split("/")[0];
+    proven = proven.filter((row) => {
+      const branch = encodeURIComponent(row.branch);
       let based;
+      let fromIt = [];
       try {
-        based = gh(repo, [
-          "api",
-          `repos/${github}/pulls?state=open&base=${encodeURIComponent(row.branch)}&per_page=100`
-        ]);
+        based = gh(repo, ["api", `repos/${github}/pulls?state=open&base=${branch}&per_page=100`]);
+        if (row.status === "in-merged-pr") {
+          for (const where of /* @__PURE__ */ new Set([github, row.pr_repo ?? github])) {
+            fromIt = fromIt.concat(
+              gh(repo, [
+                "api",
+                `repos/${where}/pulls?state=open&head=${owner}:${branch}&per_page=100`
+              ])
+            );
+          }
+        }
       } catch (error) {
-        throw new WorkflowError(
-          `Deleted nothing. Couldn't check for open PRs based on ${row.branch}: ${error.message}`
-        );
+        keep(row.branch, `couldn't check for open PRs on it: ${error.message}`);
+        return false;
       }
       if (based.length) {
-        refused.push(
-          `${row.branch}: open PR ${based.map((pr) => `#${pr.number}`).join(", ")} is based on it; retarget it first`
-        );
+        const prs = based.map((pr) => `#${pr.number}`).join(", ");
+        keep(row.branch, `open PR ${prs} is based on it; retarget it first`);
+        return false;
       }
-    }
-    if (refused.length) throw new WorkflowError(`Deleted nothing. ${refused.join("; ")}`);
+      if (fromIt.length) {
+        const prs = fromIt.map((pr) => `#${pr.number}`).join(", ");
+        keep(row.branch, `open PR ${prs} comes from it; merge or close it first`);
+        return false;
+      }
+      return true;
+    });
   }
-  const leases = result.branches.map(
-    (row) => `--force-with-lease=refs/heads/${row.branch}:${row.tip}`
-  );
-  const deletes = result.branches.map((row) => `:refs/heads/${row.branch}`);
+  if (!proven.length) throw nothingDeleted(kept);
+  const leases = proven.map((row) => `--force-with-lease=refs/heads/${row.branch}:${row.tip}`);
+  const deletes = proven.map((row) => `:refs/heads/${row.branch}`);
   const pushed = spawn(
     ["git", "-C", repo, "push", "--atomic", ...leases, remote, ...deletes],
     void 0,
@@ -2491,13 +2646,20 @@ function deleteRemoteMerged(repo, into, names, remote = "origin") {
   return {
     remote,
     into,
-    deleted: result.branches.map((row) => ({
+    deleted: proven.map((row) => ({
       branch: row.branch,
       tip: row.tip,
       status: row.status,
       ...row.pr ? { pr: row.pr } : {},
-      restore: `git push ${remote} ${row.tip}:refs/heads/${row.branch}`
+      ...row.pr_commit ? { pr_commit: row.pr_commit } : {},
+      restore: restoreCommand(
+        repo,
+        row,
+        remote,
+        (sha) => `git push ${quote(remote)} ${quote(`${sha}:refs/heads/${row.branch}`)}`
+      )
     })),
+    kept,
     fetched: { added: fetched.added, removed: fetched.removed, moved: fetched.moved },
     pr_lookup: result.pr_lookup
   };
@@ -4870,13 +5032,13 @@ var isComment = (line) => /^\s*#/.test(line);
 var isBlank = (line) => !line.trim();
 function depthChange(line) {
   let depth = 0;
-  let quote;
+  let quote2;
   for (let i = 0; i < line.length; i++) {
     const c = line[i];
-    if (quote) {
-      if (c === "\\" && quote === '"') i++;
-      else if (c === quote) quote = void 0;
-    } else if (c === '"' || c === "'") quote = c;
+    if (quote2) {
+      if (c === "\\" && quote2 === '"') i++;
+      else if (c === quote2) quote2 = void 0;
+    } else if (c === '"' || c === "'") quote2 = c;
     else if (c === "#") break;
     else if (c === "[" || c === "{") depth++;
     else if (c === "]" || c === "}") depth--;
@@ -4900,13 +5062,13 @@ function templateKeys() {
   return { lines, keys };
 }
 function commentAt(line) {
-  let quote;
+  let quote2;
   for (let i = 0; i < line.length; i++) {
     const c = line[i];
-    if (quote) {
-      if (c === "\\" && quote === '"') i++;
-      else if (c === quote) quote = void 0;
-    } else if (c === '"' || c === "'") quote = c;
+    if (quote2) {
+      if (c === "\\" && quote2 === '"') i++;
+      else if (c === quote2) quote2 = void 0;
+    } else if (c === '"' || c === "'") quote2 = c;
     else if (c === "#") return i;
   }
   return -1;
@@ -5505,11 +5667,12 @@ var COMMANDS = {
   },
   authorization: { help: "Resolve task permissions; no writes", options: AUTHORIZATION },
   merged: {
-    help: "Classify local branches by whether their content is already in a ref",
-    options: { into: { kind: "string", required: true } }
+    help: "Classify local branches, or only the named ones, by whether their content is already in a ref",
+    options: { into: { kind: "string", required: true } },
+    positionals: ["[branches...]"]
   },
   "delete-merged": {
-    help: "Delete named local branches that `merged` proves are in a ref",
+    help: "Delete the named local branches that `merged` proves are in a ref and keep the rest",
     options: { into: { kind: "string", required: true } },
     positionals: ["branches..."]
   },
@@ -5518,7 +5681,7 @@ var COMMANDS = {
     options: { remote: { kind: "string" } }
   },
   "delete-remote-merged": {
-    help: "Delete named branches on a remote that `merged` proves are in a ref",
+    help: "Delete the named branches on a remote that `merged` proves are in a ref and keep the rest",
     options: { into: { kind: "string", required: true }, remote: { kind: "string" } },
     positionals: ["branches..."]
   },
@@ -5713,8 +5876,9 @@ function parse2(command, args, globals) {
       throw new WorkflowError(`${command}: --${name} is required`);
   }
   const wanted = spec.positionals ?? [];
-  const variadic = wanted.at(-1)?.endsWith("...");
-  if (variadic ? out._.length < wanted.length : out._.length !== wanted.length) {
+  const variadic = /\.\.\.\]?$/.test(wanted.at(-1) ?? "");
+  const least = wanted.filter((name) => !name.startsWith("[")).length;
+  if (variadic ? out._.length < least : out._.length !== wanted.length) {
     throw new WorkflowError(`${command}: expects ${wanted.join(" ") || "no arguments"}`);
   }
   return out;
@@ -5735,7 +5899,7 @@ function wantsHelp(command, args) {
 }
 function commandHelp(command) {
   const spec = COMMANDS[command];
-  const positionals = (spec.positionals ?? []).map((name) => `<${name}>`).join(" ");
+  const positionals = (spec.positionals ?? []).map((name) => name.startsWith("[") ? name : `<${name}>`).join(" ");
   const lines = [
     `usage: sh scripts/solo ${command}${positionals ? ` ${positionals}` : ""} [--repo <path>] [--task <id>]${spec.options ? " [options]" : ""}${spec.rest ? " -- <argv...>" : ""}`,
     "",
@@ -5974,7 +6138,7 @@ async function main(argv) {
       result = permission();
       break;
     case "merged":
-      result = markPrMerged(repo, mergedBranches(repo, args.into));
+      result = listMerged(repo, args.into, args._);
       break;
     case "delete-merged":
       result = deleteMerged(repo, args.into, args._);

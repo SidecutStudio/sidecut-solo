@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.56.0] - 2026-12-03
+
+### Added
+
+- A new status, `in-merged-pr`: the tip, or a commit with the same files, is kept in merged PR #N's history on GitHub (`refs/pull/N/head`), because a PR from a branch of the same name was merged into the target and its head descends from the tip or one of its commits has the tip's files. Its changes may have been revised before the merge, so unlike the other statuses it doesn't say the branch is in the target. This covers a branch left behind when its PR got review fixes and was squash-merged. Solo checks locally when it has the PR head, and asks GitHub otherwise.
+- Deletes accept `in-merged-pr` branches. The restore command recreates one at the commit the PR kept (`pr_commit` when that isn't the tip) and fetches `pull/N/head` only when that commit isn't local, from the remote that points at the PR's repository, so it works in a fork. `solo delete-remote-merged` keeps an `in-merged-pr` branch that is an open PR's head, since the delete would close that PR, and keeps every `in-merged-pr` branch when it can't tell which GitHub repository the remote is.
+- A remote counts as GitHub with a user name or SSH port in its URL, or through an `insteadOf` rewrite. An SSH host alias counts when GitHub CLI resolves the checkout to the repository the alias URL names, and a restore fetches through that remote by name. Restore commands quote each branch name, so pasting one runs nothing else.
+
+### Changed
+
+- `solo delete-merged` and `solo delete-remote-merged` delete the named branches that are in the target or kept in a merged PR's history, and keep the rest, listing each under `kept` with the reason. They still delete the proven ones together, in one ref transaction or one atomic push, and delete nothing when none can go. The `delete_merged_branches` and `delete_remote_branches` tools say the same.
+- `solo merged --into REF BRANCH...` checks only the named branches and names any that don't exist. `list_merged_branches` takes the same list.
+
 ## [0.55.0] - 2026-12-03
 
 ### Fixed
