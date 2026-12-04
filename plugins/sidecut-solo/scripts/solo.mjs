@@ -3671,19 +3671,46 @@ function handedOff(repo, pr) {
     return true;
   }
 }
-function takeLabelOff(repo, pr, label) {
+function offCommand(pr, via) {
+  if (!via.startsWith("label ")) return ["gh", "pr", "merge", pr, "--disable-auto"];
   const api = prApi(pr);
-  return spawn(
-    [
-      "gh",
-      "api",
-      ...api.host,
-      "--method",
-      "DELETE",
-      `${api.repoPath}/issues/${prNumber(pr)}/labels/${encodeURIComponent(label)}`
-    ],
-    repo
-  );
+  return [
+    "gh",
+    "api",
+    ...api.host,
+    "--method",
+    "DELETE",
+    `${api.repoPath}/issues/${prNumber(pr)}/labels/${encodeURIComponent(via.slice(6))}`
+  ];
+}
+var shellWord = (word) => /^[\w@%+=:,./{}-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`;
+var shellLine = (argv) => argv.map(shellWord).join(" ");
+function failedCheckSteps(pr, via, method, failed) {
+  const url = /^https:\/\/([^/]+)\/([\w.-]+)\/([\w.-]+)\/pull\/\d+$/.exec(pr);
+  const repoFlag = url ? ["-R", url[1] === "github.com" ? `${url[2]}/${url[3]}` : `${url[1]}/${url[2]}/${url[3]}`] : [];
+  const runIds = /* @__PURE__ */ new Set();
+  const elsewhere = [];
+  for (const check of failed) {
+    const id = /\/actions\/runs\/(\d+)/.exec(check.link)?.[1];
+    if (id) runIds.add(id);
+    else elsewhere.push(check.name);
+  }
+  const label = via.startsWith("label ") ? via.slice(6) : void 0;
+  return {
+    commands: {
+      off_automerge: shellLine(offCommand(pr, via)),
+      rerun_failed: [...runIds].map(
+        (id) => shellLine(["gh", "run", "rerun", id, "--failed", ...repoFlag])
+      ),
+      hand_back: shellLine([
+        "solo",
+        "automerge",
+        pr,
+        ...label ? ["--label", label] : method ? ["--method", method] : []
+      ])
+    },
+    elsewhere
+  };
 }
 var sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 async function waitMerge(repo, pr, require2, timeoutS, intervalS) {
@@ -3730,7 +3757,7 @@ async function waitMerge(repo, pr, require2, timeoutS, intervalS) {
         };
       } else if (typeof handedHead === "string" && handedHead !== seen.head) {
         const handed = read(path);
-        const off = String(handed.via ?? "").startsWith("label ") ? takeLabelOff(repo, pr, String(handed.via).slice(6)) : spawn(["gh", "pr", "merge", pr, "--disable-auto"], repo);
+        const off = spawn(offCommand(pr, String(handed.via ?? "")), repo);
         done();
         result = {
           ...base,
@@ -3745,15 +3772,33 @@ async function waitMerge(repo, pr, require2, timeoutS, intervalS) {
           next: "Nothing will merge it: the PR has no merge label and no auto-merge. Merge through solo merge, or hand it off with solo automerge."
         };
       } else {
-        const failed = seen.required_checks.filter((check) => ["fail", "cancel"].includes(String(check.bucket))).map((check) => String(check.name));
-        if (failed.length)
+        const failed = seen.required_checks.filter((check) => ["fail", "cancel"].includes(String(check.bucket))).map((check) => ({ name: String(check.name), link: String(check.link ?? "") }));
+        if (failed.length) {
+          const handed = read(path);
+          const via = String(handed.via ?? "auto-merge");
+          const off = spawn(offCommand(pr, via), repo);
+          if (!off.code) done();
+          const method = typeof handed.method === "string" ? handed.method : void 0;
+          const { commands, elsewhere } = failedCheckSteps(pr, via, method, failed);
+          const names = failed.map((check) => check.name);
+          const several = elsewhere.length > 1;
           result = {
             ...base,
             status: "check-failed",
-            failed_checks: failed,
-            next: "Take the PR off automerge before pushing a fix (gh pr merge PR --disable-auto, or remove the label), so the unreviewed fix cannot merge. Then repair the check (solo-ship, ci-repair), review the fix and run solo automerge again."
+            failed_checks: names,
+            commands,
+            next: [
+              off.code ? `Required check failed: ${names.join(", ")}, and taking it off automerge failed (${(off.stderr || off.stdout).trim().slice(0, 200)}). Run ${commands.off_automerge} now, before rerunning or pushing anything.` : `Required check failed: ${names.join(", ")}. The PR was taken off automerge, so nothing merges until you hand it back.`,
+              ...commands.rerun_failed.length ? [
+                `Only for a flaky or infrastructure failure (a known flaky test, a runner or network error), rerun it once per delivery: ${commands.rerun_failed.join(" and ")}; once the rerun is running, run ${commands.hand_back}.`
+              ] : [],
+              ...elsewhere.length ? [
+                `${elsewhere.join(", ")} ${several ? "aren't GitHub Actions checks" : "isn't a GitHub Actions check"}: rerun ${several ? "them from their" : "it from its"} own service.`
+              ] : [],
+              `A real failure needs a fix: push it, review it, save the review, then run ${commands.hand_back}. Give the same permission options as the first handoff.`
+            ].join(" ")
           };
-        else if (Date.now() + intervalS * 1e3 > deadline)
+        } else if (Date.now() + intervalS * 1e3 > deadline)
           result = {
             ...base,
             status: "timeout",
@@ -3898,12 +3943,14 @@ async function automerge(repo, pr, options) {
     );
   const path = recordPath(repo, pr);
   const via = options.label ? `label ${options.label}` : "auto-merge";
-  const { outside_solo: _outside, blocks: _blocks, ...prior } = read(path);
+  const { outside_solo: _outside, blocks: _blocks, method: _method, ...prior } = read(path);
   atomicJson(path, {
     ...prior,
     ref: number,
     head: seen.head,
     via,
+    // Without it, handing the PR back after a failed check would use the default method.
+    ...options.label ? {} : { method: options.method },
     worktree: git(repo, ["rev-parse", "--show-toplevel"]),
     at: now(),
     blocks: 0

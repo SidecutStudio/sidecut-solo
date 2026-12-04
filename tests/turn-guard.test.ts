@@ -315,7 +315,7 @@ describe('solo automerge and wait-merge', () => {
     const done = automerge(repo, '--no-wait');
     expect(done.code).toBe(0);
     expect(JSON.parse(done.stdout).status).toBe('handed-off');
-    expect(record(repo)).toMatchObject({ ref: '461', head, worktree: repo });
+    expect(record(repo)).toMatchObject({ ref: '461', head, worktree: repo, method: 'squash' });
     expect(hook(stop(repo), home)?.reason).toContain('solo wait-merge 461');
   });
 
@@ -331,6 +331,7 @@ describe('solo automerge and wait-merge', () => {
     ]);
     const done = automerge(repo, '--no-wait', '--label', 'automerge');
     expect(JSON.parse(done.stdout).via).toBe('label automerge');
+    expect(record(repo).method).toBeUndefined();
     expect(calls()).toContainEqual([
       ...['api', '--method', 'POST', 'repos/{owner}/{repo}/issues/461/labels'],
       ...['-f', 'labels[]=automerge'],
@@ -666,24 +667,115 @@ describe('solo automerge and wait-merge', () => {
     expect(existsSync(handoffs(repo))).toBe(false);
   });
 
-  test('a failed required check returns, and the hold comes back for the next stop', () => {
+  // `gate` ran in GitHub Actions run 987; `deploy` reports from another service.
+  const failedRuns: Rule = {
+    args: ['api', '--paginate', '--slurp'],
+    replies: [
+      {
+        stdout: [
+          {
+            check_runs: [
+              {
+                name: 'gate',
+                status: 'completed',
+                conclusion: 'failure',
+                html_url: 'https://github.com/o/r/actions/runs/987/job/654',
+              },
+              {
+                name: 'lint',
+                status: 'completed',
+                conclusion: 'cancelled',
+                html_url: 'https://github.com/o/r/actions/runs/987/job/655',
+              },
+              {
+                name: 'deploy',
+                status: 'completed',
+                conclusion: 'failure',
+                html_url: 'https://deploys.example/42',
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+  const waitFailed = (repo: string) =>
+    cli([
+      ...['--repo', repo, 'wait-merge', '461', '--interval', '0.05'],
+      ...['--require-check', 'gate', '--require-check', 'lint', '--require-check', 'deploy'],
+    ]);
+
+  test('a failed required check takes the PR off auto-merge and returns the exact steps', () => {
+    const repo = soloRepo();
+    const home = scratch();
+    recorded(repo, { head: 'h', method: 'rebase' });
+    const calls = fakeGh([
+      { args: ['api', PR], replies: [{ stdout: rest('h', false) }] },
+      failedRuns,
+      handOff,
+      statuses,
+      { args: ['pr', 'view', '461'], replies: [{ stdout: { labels: [], autoMergeRequest: {} } }] },
+    ]);
+    const done = waitFailed(repo);
+    expect(done.code).toBe(1);
+    const result = JSON.parse(done.stdout);
+    expect(result).toMatchObject({
+      status: 'check-failed',
+      failed_checks: ['gate', 'lint', 'deploy'],
+      commands: {
+        off_automerge: 'gh pr merge 461 --disable-auto',
+        rerun_failed: ['gh run rerun 987 --failed'],
+        hand_back: 'solo automerge 461 --method rebase',
+      },
+    });
+    expect(calls()).toContainEqual(['pr', 'merge', '461', '--disable-auto']);
+    expect(result.next).toContain('taken off automerge');
+    expect(result.next).toContain('gh run rerun 987 --failed');
+    expect(result.next).toContain('once per delivery');
+    expect(result.next).toContain('deploy');
+    // Off automerge, nothing is left to wait on, so the turn guard lets the turn end.
+    expect(readdirSync(handoffs(repo))).toEqual([]);
+    expect(hook(stop(repo), home)).toBeNull();
+  });
+
+  test('a failed check on a labelled PR takes the label off and hands back with it', () => {
+    const repo = soloRepo();
+    recorded(repo, { via: 'label automerge' });
+    const calls = fakeGh([
+      { args: ['api', PR], replies: [{ stdout: rest('h', false) }] },
+      failedRuns,
+      { args: ['api', '--method', 'DELETE'], replies: [{ stdout: [] }] },
+      statuses,
+      labels('automerge'),
+    ]);
+    const result = JSON.parse(waitFailed(repo).stdout);
+    expect(calls()).toContainEqual([
+      ...['api', '--method', 'DELETE', 'repos/{owner}/{repo}/issues/461/labels/automerge'],
+    ]);
+    expect(result.commands).toEqual({
+      off_automerge: 'gh api --method DELETE repos/{owner}/{repo}/issues/461/labels/automerge',
+      rerun_failed: ['gh run rerun 987 --failed'],
+      hand_back: 'solo automerge 461 --label automerge',
+    });
+  });
+
+  test('when taking it off automerge fails, the command to run comes first and the hold stays', () => {
     const repo = soloRepo();
     const home = scratch();
     recorded(repo);
     fakeGh([
       { args: ['api', PR], replies: [{ stdout: rest('h', false) }] },
-      checks('failure'),
+      failedRuns,
+      { args: ['pr', 'merge'], replies: [{ code: 1, stderr: 'GraphQL: refused' }] },
       statuses,
       labels('automerge'),
     ]);
-    const done = cli([
-      ...['--repo', repo, 'wait-merge', '461', '--require-check', 'gate', '--interval', '0.05'],
-    ]);
-    expect(done.code).toBe(1);
-    expect(JSON.parse(done.stdout)).toMatchObject({
-      status: 'check-failed',
-      failed_checks: ['gate'],
-    });
+    const result = JSON.parse(waitFailed(repo).stdout);
+    expect(result.status).toBe('check-failed');
+    expect(result.next).toMatch(
+      /^.*taking it off automerge failed \(GraphQL: refused\).*Run gh pr merge 461 --disable-auto now/,
+    );
+    expect(result.commands.hand_back).toBe('solo automerge 461');
     expect(record(repo).waiter).toBeUndefined();
     expect(hook(stop(repo), home)?.reason).toContain('solo wait-merge 461');
   });
