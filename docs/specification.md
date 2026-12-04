@@ -144,7 +144,7 @@ A hands-off task ([hands-off.md](../plugins/sidecut-solo/references/hands-off.md
 | automerge | Hand a PR with a clean saved review to a merge label or GitHub auto-merge, record the handoff and wait for it. |
 | wait-merge | Wait for a PR handed to automerge to merge, close or fail a required check, then say what comes next. While it runs, the turn guard lets the turn end. |
 | brief | Print the delivery paragraph a parent pastes into a sub-agent's prompt. |
-| worktree, cleanup, delete-merged | Create owned workspaces and remove only proven-preserved task resources. |
+| worktree, cleanup, delete-merged | Create owned workspaces, or adopt one made outside Solo, and remove only proven-preserved task resources. `worktree` starts a task record when there is none, as `merge` does. |
 | qa-check, qa-compare, report | Validate saved evidence and compare equivalent executions. |
 | packs | Resolve declared or `docs/context-packs/` packs and their rules; `--files` or `--diff` lists the rules a change touches; `skipped` names packs it couldn't read. Exits 1 on a bad entry. |
 | docs-check | Check project instructions and docs against the repository: paths, links and anchors, package scripts, Solo names and optionally one sentence per line. Exits 1 on problems. |
@@ -162,7 +162,9 @@ Refusals identify unmet requirements together. When another worktree owns the PR
 
 Task records live under solo-workflow/TASK in Git's common directory and remain outside tracked product files.
 
-Each worktree uses its own default record, preserving an existing default it owns. Explicitly named records reject ownership by another worktree.
+Each worktree uses its own default record, preserving an existing default it owns. Explicitly named records reject ownership by another worktree. A command that needs a record and finds none names itself in the refusal.
+
+A worktree whose `.git` link Git can't follow is skipped, never fatal. `inventory` lists a warning for it under `warnings`, and `inventory`, `start`, `worktree`, `delete-merged` and `cleanup` print it, with the fix: `git worktree repair PATH` to keep the folder, or `git worktree prune` once it's gone.
 
 Never overwrite or delete another worktree's record. One writer owns each task; inspect process state before removing a stale lock.
 
@@ -172,7 +174,7 @@ After direct edits, resume and reconcile the observed changes and checks before 
 
 Verified completed merge records, and merge records whose merge never began, do not block later merges through stale snapshots. A build checkpoint reopens work deliberately.
 
-Cleanup requires task ownership, no unique dirty or ignored data and commits preserved on a named ref. A session owns the worktree its host created for it, so after a proven merge it removes that worktree and keeps the branch; hosts without a way to leave the session's worktree (Claude Desktop, Codex, and Gemini/Antigravity) keep it and name it in the final report. Squash merging alone does not preserve original commit ancestry.
+Cleanup requires task ownership, no unique dirty or ignored data and commits preserved on a named ref. `solo worktree --adopt PATH` gives a task ownership of a linked worktree made outside Solo, such as one a host created: it refuses the main checkout, the checkout it runs from, symlinks, locked worktrees, worktrees Git can't read, worktrees another task records or another marker claims, and worktrees where another task's own unfinished work lives, then records the worktree and writes its marker. Adoption only lets the record clean the worktree up: sessions in it keep their own default record. Cleanup's refusals name the adopt command. A record `merge` or `worktree` started on its own holds up no later merge until work runs under it, and `start` takes it over. Adopt and cleanup never act on the checkout they run from, from any of its folders. A session owns the worktree its host created for it, so after a proven merge it removes that worktree and keeps the branch; hosts without a way to leave the session's worktree (Claude Desktop, Codex, and Gemini/Antigravity) keep it and name it in the final report. Squash merging alone does not preserve original commit ancestry.
 
 Delete branches only within requested cleanup and after proving their preservation. Every `merged` status but one means the branch is in the target: its tip is an ancestor (`ancestor`), its changes are cleanly in the target's files (`squash-merged`, `content-in-target`), or a merged PR's head is the tip (`pr-merged`). `in-merged-pr` means the tip, or a commit with the same files, is kept in merged PR #N's history on GitHub (`refs/pull/N/head`); its changes may have been revised before the merge. That PR came from a branch of the same name, and its head descends from the tip or one of its commits has the tip's files. The owner accepted those revisions by merging the PR, so deletes accept the branch. Its restore command recreates it at the commit the PR kept, fetching `pull/N/head` from the remote that points at the PR's repository only when that commit isn't already local. A remote delete keeps an `in-merged-pr` branch that is an open PR's head, since the delete would close that PR, and keeps every `in-merged-pr` branch when it can't tell which GitHub repository the remote is. A remote URL names a GitHub repository with any user name or SSH port, after an `insteadOf` rewrite, or, for an SSH host alias, when GitHub CLI resolves the checkout to the repository the URL names. Restore commands quote each branch name. Either way the PR's merge commit must already be in the target's local history. A closed PR that never merged proves nothing. A merge record proves neither release nor deployment.
 

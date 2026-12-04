@@ -243,6 +243,25 @@ export function worktrees(root: string): Worktree[] {
   return rows;
 }
 
+/** A path in a command the user can paste into a POSIX shell. */
+export function shellQuote(value: string): string {
+  return /^[\w./=:@-]+$/.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
+}
+
+/** What to tell the user about worktrees `worktrees()` had to skip. Only non-destructive fixes. */
+export function worktreeWarnings(rows: Worktree[]): string[] {
+  return rows
+    .filter((row) => row.broken)
+    .map((row) => {
+      const path = shellQuote(row.path);
+      return (
+        `Skipped worktree ${row.path}: Git can't read it, so its files weren't checked. ` +
+        `If you still want that folder, run \`git worktree repair ${path}\` to relink it; ` +
+        'if not, once the folder is gone, `git worktree prune` drops its leftover entry.'
+      );
+    });
+}
+
 export type Branch = {
   branch: string;
   tip: string;
@@ -288,6 +307,8 @@ export type Inventory = {
   host_untracked: string[];
   branches: Branch[];
   worktrees: Worktree[];
+  /** Worktrees skipped because Git can't read them, with how to fix each. */
+  warnings: string[];
   remotes: string[];
   pr_status: string;
 };
@@ -332,6 +353,7 @@ export function inventory(repo: string): Inventory {
     if (stat?.isSymbolicLink()) digest.update(readlinkSync(path));
     else if (stat?.isFile()) digest.update(readFileSync(path));
   }
+  const trees = worktrees(root);
   return {
     root,
     head,
@@ -340,7 +362,8 @@ export function inventory(repo: string): Inventory {
     host_untracked: host.map((entry) => entry.slice(3)),
     fingerprint: digest.digest('hex'),
     branches: branches(root),
-    worktrees: worktrees(root),
+    worktrees: trees,
+    warnings: worktreeWarnings(trees),
     remotes: git(root, ['remote']).split('\n').filter(Boolean),
     pr_status: 'unknown; query the authenticated host provider',
   };
