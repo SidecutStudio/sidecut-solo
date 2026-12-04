@@ -1,12 +1,18 @@
 # Changelog
 
-## [0.55.1] - 2026-12-03
+## [0.55.0] - 2026-12-03
 
 ### Fixed
 
 - `solo packs` no longer loses a GitHub pack to SSH trouble. When a GitHub source over SSH can't be fetched (say, no github.com host key in `known_hosts`), it tries once more over `https://github.com/OWNER/REPO.git` with the GitHub CLI sign-in as the only credential helper. Nothing prompts, and the token is never printed or stored. Both ways share one cache folder, keyed by the source as declared.
 - Every git call `solo packs` makes now sets `GIT_ASKPASS` empty, so an editor's password helper never opens, and SSH gives up after 15 seconds (`ConnectTimeout=15`). A fetch into the cache reads only tags and pinned commits, so a branch renamed upstream into a folder (`feature` to `feature/x`) no longer blocks it. A lock counts as stale after 10 minutes, long enough for both the SSH and HTTPS attempts.
 - A pack `solo packs` can't read is now listed in a top-level `skipped` list, with its id, source, reason and next step, in plain, `--files` and `--diff` runs alike, and the note tells reviewers to name it rather than read an empty match list as no rules applying. The warning stays. `references/project-guidance.md` and `solo-review` name skipped packs in the report.
+
+## [0.53.0] - 2026-12-03
+
+### Changed
+
+- When `solo automerge` or `solo wait-merge` sees a required check fail, it takes the PR off automerge (auto-merge off, or the merge label removed) so a passing rerun or a pushed fix can't merge before the agent hands it back. The `check-failed` result now carries `commands` for this PR: `off_automerge` (only needed if taking it off failed), `rerun_failed` with `gh run rerun RUN --failed` for each failed GitHub Actions run, and `hand_back`, `solo automerge PR` with the first handoff's label or merge method. `next` says a rerun is only for a flaky or infrastructure failure, once per delivery, and a real failure needs a fix pushed, reviewed and handed back.
 
 ## [0.52.0] - 2026-12-03
 
