@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.63.0] - 2026-12-04
+
+### Changed
+
+- Design directions for a new page are reviewed before the user sees them: `solo-decide`'s directions method now runs `solo-design` on every direction at phone and desktop widths and in each theme, cold look included, fixes what it finds in all of them, and takes the recommendation from that review. Before, it only checked widths, so a draft went out leaning toward the direction its author made first.
+- `solo` and `solo-decide` name the slips that led here as red flags: building directions with another tool's design flow without loading `solo-decide`, and showing directions before the review.
+
 ## [0.62.0] - 2026-12-04
 
 ### Added
