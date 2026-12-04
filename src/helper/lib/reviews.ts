@@ -129,6 +129,17 @@ export function saveReview(
         overrode: `a review of only the fix diff, after the review of ${last.head.slice(0, 12)} left ${String(last.review.blocking_findings)} blocker or major findings`,
       };
   }
+  if (asked && scope === 'whole' && review.level !== 'deep') {
+    // After a deep review of the whole change left blockers or majors, the next one stays deep, so
+    // relabelling it lighter can't open the fix-diff path.
+    const lastWhole = below.find((item) => (item.review.scope ?? 'whole') === 'whole');
+    const found = lastWhole?.review.blocking_findings;
+    if (lastWhole && lastWhole.review.level === 'deep' && found !== 0)
+      refusal = {
+        reason: `the deep review of ${lastWhole.head.slice(0, 12)} left ${String(found)} blocker or major findings, so the next review of the whole change must be deep too (--level deep). ${APPROVE}`,
+        overrode: `a ${String(review.level)} review of the whole change, after the deep review of ${lastWhole.head.slice(0, 12)} left ${String(found)} blocker or major findings`,
+      };
+  }
   let round: number | undefined;
   if (asked && review.level === 'deep' && scope === 'whole') {
     const done = below.filter(
@@ -145,6 +156,10 @@ export function saveReview(
   if (words && !refusal)
     throw new WorkflowError(
       "review: --owner-approved: nothing here needs the owner's approval, so record the review without it",
+    );
+  if (words && below.some((item) => item.review.owner_approval?.words === words))
+    throw new WorkflowError(
+      'review: --owner-approved: these words already approved an earlier review of this change. Each extra round needs its own approval: ask the owner and quote their reply to this decision exactly',
     );
   const approval = words ? { words, at: now() } : asked ? undefined : review.owner_approval;
   const record = {

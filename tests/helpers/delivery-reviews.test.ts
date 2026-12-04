@@ -387,6 +387,36 @@ describe('deep review rounds', () => {
     expect(JSON.parse(fourth.stdout).owner_approval.overrode).toContain('past deep_review_rounds');
     fix(repo);
     expect(save(repo, 'deep', '0').stderr).toContain('4 deep review rounds');
+    // Words that already approved an earlier record of this change don't approve another.
+    expect(approved('deep', '0', ' One more full round ').stderr).toContain(
+      'Each extra round needs its own approval',
+    );
     expect(JSON.parse(approved('deep', '0', 'And one more').stdout).deep_rounds.used).toBe(5);
   }, 60_000);
+
+  test('after a deep review with blocker or major findings, the next whole review stays deep', () => {
+    const { repo } = makeRepo();
+    git(repo, ['checkout', '-q', '-b', 'feature']);
+    fix(repo);
+    expect(save(repo, 'deep', '1').code).toBe(0);
+    fix(repo);
+    // Relabelling the next whole review as standard would open the fix-diff path.
+    for (const level of ['standard', 'light']) {
+      const refused = save(repo, level, '0');
+      expect(refused.code).toBe(2);
+      expect(refused.stderr).toContain('must be deep too');
+    }
+    const approved = cli([
+      ...['--repo', repo, 'review', '--reviewed-head', inventory(repo).head],
+      ...['--reviewer', 'independent', '--level', 'standard', '--review-notes', 'Read it'],
+      ...['--blocking-findings', '0', '--owner-approved', 'A standard review is fine now'],
+    ]);
+    expect(approved.code).toBe(0);
+    expect(JSON.parse(approved.stdout).owner_approval.overrode).toContain('standard review');
+    // A deep review that left only minors doesn't hold the next one at deep.
+    fix(repo);
+    expect(save(repo, 'deep', '0').code).toBe(0);
+    fix(repo);
+    expect(save(repo, 'standard', '0').code).toBe(0);
+  }, 30_000);
 });

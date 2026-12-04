@@ -60,11 +60,11 @@ Say which model and effort ran in the review record.
 After fixes, decide coverage with Review a changed head in [heads-and-records.md](references/heads-and-records.md), then pick the level:
 
 - **After a light or standard review of the whole change:** review the fix diff alone, even when it left blocker or major findings. Its level is what `solo user-facing --base <reviewed-head> --head <new-head>` suggests. That is still never below what the fix diff itself calls for.
-- **After a deep review with blocker or major findings:** review the full change again at deep.
+- **After a deep review with blocker or major findings:** review the full change again at deep. `solo review` refuses a lighter whole review here.
 - **After a deep review with only minor findings:** review the fix diff alone, at the level `solo user-facing --base <reviewed-head> --head <new-head>` suggests. That is still deep when the fix diff touches a deep area.
-- **After a scoped review with blocker or major findings:** review the full change again at its own level.
+- **After a scoped review with blocker or major findings:** review the full change again at its own level, or only the new fix diff if the owner chooses it.
 - **Cap:** a full deep round is a deep review of the whole change; fix-diff reviews don't count. `solo review` counts them and refuses one past `deep_review_rounds` (3 unless the repo sets it).
-- **Owner's choice:** when the owner picks a review these rules refuse (only the fixes after a deep review with majors, or a full round past the cap), record it with `solo review ... --owner-approved "<their exact words>"`. Each extra round needs its own approval.
+- **Owner's choice:** when the owner picks a review these rules refuse, record it with `--owner-approved` under Record delivery review in [heads-and-records.md](references/heads-and-records.md). Only the owner's exact reply in this session counts; a sub-agent reports to its parent instead.
 
 ## Target likely defects
 
@@ -101,7 +101,8 @@ Count open Critical design findings as blockers. Give code workers the code half
 - Starts a standard reviewer without `review_model` and `review_effort`, so it runs on the parent's model (0.34.0).
 - Sends the fixes for minor findings on a deep-reviewed change back for another full deep round (0.41.1).
 - Reviews a standard change alone and only recommends the reviewer agent (0.21.0).
-- Raises `deep_review_rounds` in a local config to record a round the owner chose, instead of `--owner-approved` (0.55.0).
+- Raises `deep_review_rounds` to get past the cap (0.55.0).
+- Invents, paraphrases or reuses `--owner-approved` words (0.55.0).
 
 ## Rationalizations
 
@@ -114,7 +115,7 @@ Count open Critical design findings as blockers. Give code workers the code half
 
 - **No reviewer agent can run:** make another careful pass yourself and label it same-agent in the report and the record.
 - **Design can't be reviewed, or the user excludes it:** begin the report with `Design not reviewed: REASON`.
-- **`solo review` refuses another deep round:** stop and offer the owner four choices: rethink the design, accept the remaining minor findings, a review of just the fixes, or one more full round. Accepted minors go in the report as known gaps or follow-ups. Record a refused review they choose with `--owner-approved` and their exact words. Never edit `deep_review_rounds` to get past it.
+- **`solo review` refuses another deep round:** stop and offer the owner four choices: rethink the design, accept the remaining minors (reported as known gaps or follow-ups), a review of just the fixes, or one more full round. Record their choice under Owner's choice above; never edit `deep_review_rounds` to get past it.
 - **The head moved while you reviewed:** the review covers only the head you read. Report it against that SHA and review the new head under Review a changed head in [heads-and-records.md](references/heads-and-records.md).
 
 ## Done when
