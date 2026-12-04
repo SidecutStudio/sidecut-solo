@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.53.0] - 2026-12-03
+
+### Changed
+
+- When `solo automerge` or `solo wait-merge` sees a required check fail, it takes the PR off automerge (auto-merge off, or the merge label removed) so a passing rerun or a pushed fix can't merge before the agent hands it back. The `check-failed` result now carries `commands` for this PR: `off_automerge` (only needed if taking it off failed), `rerun_failed` with `gh run rerun RUN --failed` for each failed GitHub Actions run, and `hand_back`, `solo automerge PR` with the first handoff's label or merge method. `next` says a rerun is only for a flaky or infrastructure failure, once per delivery, and a real failure needs a fix pushed, reviewed and handed back.
+
 ## [0.52.0] - 2026-12-03
 
 ### Added
