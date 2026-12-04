@@ -11,9 +11,11 @@ import {
   isPreservedIn,
   type Merged,
   mergedBranches,
+  shellQuote,
   spawn,
   WorkflowError,
   worktrees,
+  worktreeWarnings,
 } from './git.ts';
 import { safeText } from './present.ts';
 import {
@@ -28,6 +30,7 @@ import {
   type MergeIntent,
   now,
   type OwnedWorktree,
+  ownerMarker,
   owns,
   type Store,
   unstartedMerge,
@@ -1262,23 +1265,37 @@ export function createWorktree(store: Store, destination: string, ref: string): 
   });
 }
 
+/** A `solo` command line for a refusal, with the task given when one was. */
+function soloCommand(argv: string[], task?: string): string {
+  return `\`solo ${[...argv, ...(task ? ['--task', task] : [])].map(shellQuote).join(' ')}\``;
+}
+
 export function cleanupWorktree(
   store: Store,
   destination: string,
   preservedRef: string,
+  task?: string,
 ): OwnedWorktree {
   const path = existsSync(destination) ? realpathSync(destination) : resolve(destination);
+  const adopt = soloCommand(['worktree', '--adopt', path], task);
   return store.writer(() => {
     const data = store.load();
-    const owned = data.owned_worktrees.find(
+    // A worktree adopted again after its first record went stale has a newer, owning record.
+    const recorded = data.owned_worktrees.filter(
       (item) => item.path === path && item.status === 'created',
     );
-    if (
-      !owned ||
-      path === store.repo ||
-      lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()
-    ) {
-      throw new WorkflowError("Cleanup limited to this task's recorded worktrees");
+    const owned = recorded.find(owns) ?? recorded[0];
+    if (path === store.root()) {
+      throw new WorkflowError(
+        "Cleanup limited to this task's recorded worktrees, and it can't remove the checkout it " +
+          `runs from. Run it from the original checkout; if Solo didn't create this worktree, run ${soloCommand(['worktree', '--adopt', path])} there first.`,
+      );
+    }
+    if (!owned || lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) {
+      throw new WorkflowError(
+        `Cleanup limited to this task's recorded worktrees, and task '${store.name}' has no record of ${path}. ` +
+          `If the worktree is this task's to remove, record it with ${adopt} from this checkout, then run cleanup again.`,
+      );
     }
     const before = inventory(path);
     if (!owns(owned))
@@ -1317,5 +1334,124 @@ export function cleanupWorktree(
     Object.assign(owned, { status: 'removed', preserved_at: target, removed_at: now() });
     store.save(data);
     return owned;
+  });
+}
+
+/**
+ * Record an existing linked worktree of this repository in the task, so `cleanup` can remove it
+ * with all its proofs. Writes the ownership marker when the worktree has none. Adopting a worktree
+ * the task already holds returns its record unchanged.
+ */
+export function adoptWorktree(store: Store, destination: string): OwnedWorktree {
+  const given = resolve(destination);
+  if (lstatSync(given, { throwIfNoEntry: false })?.isSymbolicLink())
+    throw new WorkflowError(`${given} is a symlink; adopt the worktree by its real path`);
+  if (!existsSync(given)) throw new WorkflowError(`No worktree at ${given}`);
+  const path = realpathSync(given);
+  if (path === store.root()) {
+    throw new WorkflowError(
+      `Run adopt from the checkout that will clean up ${path}, not from inside it`,
+    );
+  }
+  return store.writer(() => {
+    const data = store.load();
+    /** Retire this task's older records of the path, whose worktree was replaced. */
+    const supersede = (current: OwnedWorktree) => {
+      for (const item of data.owned_worktrees)
+        if (item !== current && item.path === path && item.status === 'created')
+          item.status = 'superseded';
+    };
+    const rows = worktrees(store.repo);
+    const at = rows.findIndex((row) => existsSync(row.path) && realpathSync(row.path) === path);
+    const row = rows[at];
+    if (!row) throw new WorkflowError(`${path} isn't a worktree of this repository`);
+    if (at === 0 || row.bare)
+      throw new WorkflowError(`${path} is the main checkout; only linked worktrees can be adopted`);
+    if (row.broken) throw new WorkflowError(worktreeWarnings([row])[0] as string);
+    if (row.locked) {
+      const reason = row.locked === true ? 'no reason given' : `reason: ${row.locked}`;
+      throw new WorkflowError(
+        `${path} is locked (${reason}), so cleanup couldn't remove it. Leave it to whatever locked it; ` +
+          `once that's done, \`git worktree unlock ${shellQuote(path)}\` lets you adopt it.`,
+      );
+    }
+    const held = data.owned_worktrees.find(
+      (item) => item.path === path && item.status === 'created' && owns(item),
+    );
+    if (held) return held;
+    const other = store.ownerElsewhere(path);
+    if (other) {
+      const { name, data: owner, entry } = other;
+      if (!existsSync(owner.repo)) {
+        throw new WorkflowError(
+          `${path} belongs to task '${name}', but that task's checkout ${owner.repo} is gone, so ` +
+            `its record can't be used. Check ${path} for work its branch or tag doesn't hold ` +
+            `(uncommitted, untracked or ignored files, unpushed commits), then remove it with \`git worktree remove ${shellQuote(path)}\`.`,
+        );
+      }
+      const renew = owns(entry)
+        ? ''
+        : ` Its record no longer matches the worktree there: from ${owner.repo}, run ${soloCommand(['worktree', '--adopt', path], name)} to renew it first.`;
+      throw new WorkflowError(
+        `${path} belongs to task '${name}'; clean it up under that task from ${owner.repo} with ` +
+          `${soloCommand(['cleanup', path, '--preserved-ref', 'BRANCH_OR_TAG'], name)}.${renew}`,
+      );
+    }
+    const working = store.workingIn(path);
+    if (working.length) {
+      const finish = working
+        .map((name) =>
+          soloCommand(
+            [
+              '--repo',
+              path,
+              'checkpoint',
+              'finish',
+              '--next',
+              'Clean up the worktree',
+              '--acceptance',
+              'Work merged or preserved',
+            ],
+            name,
+          ),
+        )
+        .join(', ');
+      throw new WorkflowError(
+        `Task ${working.map((name) => `'${name}'`).join(', ')} is still working in ${path}. ` +
+          `Leave the worktree to it. If that work is done (merged, or preserved on a branch), mark it finished with ${finish}, then adopt again.`,
+      );
+    }
+    const marker = ownerMarker(path);
+    if (marker.token !== null) {
+      // A marker this task wrote before an interrupted adopt finishes that adopt.
+      const pending = data.owned_worktrees.find(
+        (item) => item.path === path && item.creation_token === marker.token,
+      );
+      if (!pending) {
+        throw new WorkflowError(
+          `${path} carries another Solo task's ownership marker; leave it to that task`,
+        );
+      }
+      supersede(pending);
+      pending.status = 'created';
+      store.save(data);
+      return pending;
+    }
+    const record: OwnedWorktree = {
+      path,
+      created_from: row.head ?? git(path, ['rev-parse', 'HEAD']),
+      status: 'adopting',
+      at: now(),
+      creation_token: crypto.randomUUID().replaceAll('-', ''),
+      adopted: true,
+    };
+    data.owned_worktrees.push(record);
+    supersede(record);
+    store.save(data);
+    writeFileSync(marker.path, record.creation_token, { encoding: 'ascii', flag: 'wx' });
+    record.status = 'created';
+    data.updated_at = now();
+    store.save(data);
+    return record;
   });
 }

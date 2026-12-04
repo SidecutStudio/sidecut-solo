@@ -7,6 +7,19 @@
 - `solo push` on a branch made from the base branch, as `git worktree add -b NAME PATH origin/main` or `git switch -c NAME origin/main` leaves it, no longer refuses with "Refusing to push main". Git sets such a branch's upstream to the base branch; Solo now pushes it to a remote branch of its own name, makes that its upstream and says so in `note`. Pushing the base branch itself is still refused.
 - When GitHub starts no `pull_request` workflow run for a new head, `solo automerge` no longer waits and then reports every required check as missing. When every required check is missing and GitHub lists no workflow run for the head 3 minutes after the latest of its push, the PR's opening and the wait's first look (`--runs-due` sets the time), an authorized automerge closes and reopens the PR once to start the runs, says so in `note` and keeps waiting. If no run starts within the same time again, it refuses with the close-and-reopen commands; if its `--timeout` runs out first, it says to run it again to keep waiting. A rerun starts the clock afresh. `solo checks` (as `next`) and `solo merge` give the same commands, with the PR's number, when a required check is missing and no run exists for the head.
 
+## [0.58.0] - 2026-12-03
+
+### Added
+
+- `solo worktree --adopt PATH` records a linked worktree Solo didn't create, such as a host's, in the current task and writes its ownership marker, so `solo cleanup` can remove it with all its proofs. It refuses the main checkout, the checkout it runs from, symlinks, locked worktrees (naming the lock), worktrees Git can't read, worktrees another task records or another marker claims, and worktrees another task is still working in, with a command to run for each. Adopt and cleanup compare against the top of the checkout they run from, so neither removes it from a subfolder. Re-adopting a replaced worktree retires its stale record. Sessions in an adopted worktree keep their own default record. Cleanup's refusals name it.
+- A worktree Git can't read is named in a warning, with `git worktree repair PATH` to keep it or `git worktree prune` once it's gone. `inventory` lists it under `warnings`; `inventory`, `start`, `worktree`, `delete-merged` and `cleanup` print it.
+
+### Changed
+
+- `solo worktree` starts a task record when there is none, as `solo merge` does, and refuses while another record has uncertain work. Until work runs under it, that record doesn't hold up a later `solo merge`, and `solo start` takes it over with the real goal.
+- A missing task record names the command that needed it instead of saying merge needs it.
+- solo-ship's steps for removing the session's own host worktree moved to its `host-worktree.md` reference.
+
 ## [0.56.0] - 2026-12-03
 
 ### Added

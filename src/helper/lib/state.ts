@@ -16,7 +16,7 @@ import {
   writeSync,
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { commonDir, git, type Inventory, inventory, WorkflowError } from './git.ts';
+import { commonDir, git, type Inventory, inventory, shellQuote, WorkflowError } from './git.ts';
 import { pluginRoot } from './paths.ts';
 
 const RECORD_DIRS = ['solo-workflow'];
@@ -59,6 +59,8 @@ export type OwnedWorktree = {
   creation_token: string;
   preserved_at?: string;
   removed_at?: string;
+  /** Recorded by `worktree --adopt` rather than created by the helper. */
+  adopted?: boolean;
 };
 
 export type Action = {
@@ -104,30 +106,41 @@ export type Task = {
   owned_worktrees: OwnedWorktree[];
   reconciliations: Record<string, unknown>[];
   end_state: string;
+  /** Set when `merge` or `worktree` started the record on its own because there was none. */
+  auto_started?: boolean;
   merge_intent?: MergeIntent;
   merge_history?: MergeIntent[];
 };
+
+/** The Solo ownership marker in a worktree's Git folder, if it has one. Throws if Git can't read it. */
+export function ownerMarker(worktree: string): { path: string; token: string | null } {
+  const admin = git(worktree, ['rev-parse', '--path-format=absolute', '--git-dir']);
+  const found = OWNER_MARKERS.map((name) => join(admin, name)).find((path) => existsSync(path));
+  return found
+    ? { path: found, token: readFileSync(found, 'ascii') }
+    : { path: join(admin, OWNER_MARKERS[0] as string), token: null };
+}
 
 /** Whether the worktree at a task's record is still the one that task created. */
 export function owns(record: OwnedWorktree): boolean {
   const stat = lstatSync(record.path, { throwIfNoEntry: false });
   if (!record.creation_token || !stat || stat.isSymbolicLink() || !stat.isDirectory()) return false;
-  let admin: string;
   try {
-    admin = git(record.path, ['rev-parse', '--path-format=absolute', '--git-dir']);
+    return ownerMarker(record.path).token === record.creation_token;
   } catch {
     return false;
   }
-  const marker = OWNER_MARKERS.map((name) => join(admin, name)).find((path) => existsSync(path));
-  return Boolean(marker) && readFileSync(marker as string, 'ascii') === record.creation_token;
 }
 
-/** Whether a task record belongs to the worktree at `root`, directly or through one it created. */
+/**
+ * Whether a task record belongs to the worktree at `root`, directly or through one it created. An
+ * adopted worktree only lets the record clean it up: its own sessions keep their own records.
+ */
 function belongsTo(data: Task, root: string): boolean {
   return (
     root === data.repo ||
     data.owned_worktrees.some(
-      (item) => item.path === root && item.status === 'created' && owns(item),
+      (item) => item.path === root && item.status === 'created' && !item.adopted && owns(item),
     )
   );
 }
@@ -147,6 +160,11 @@ export function defaultTask(repo: string): string {
   }
   const digest = createHash('sha256').update(root).digest('hex');
   return `default-${digest.slice(0, 12)}`;
+}
+
+/** Whether a record still holds a live worktree it created or adopted. */
+function holdsWorktree(data: Task): boolean {
+  return data.owned_worktrees.some((item) => item.status === 'created' && owns(item));
 }
 
 function uncertain(data: Task): boolean {
@@ -181,19 +199,19 @@ export function finished(data: Task): boolean {
 }
 
 /**
- * A record `merge` started for one PR whose merge never began: no merge intent or history, no
- * actions, increments, evidence or worktrees. Nothing ran under it, so its snapshot protects
- * nothing and it must not hold up later merges.
+ * A record `merge` or `worktree` started on its own under which no work ran: no merge intent or
+ * history, no actions, increments or evidence, at most the worktrees it created, adopted or
+ * removed. Each worktree keeps its own proofs, so the record's snapshot protects nothing and it
+ * must not hold up later merges.
  */
 export function unstartedMerge(data: Task): boolean {
   return (
-    /^Merge PR \S+$/.test(data.goal) &&
+    (data.auto_started || /^Merge PR \S+$/.test(data.goal)) &&
     !data.merge_intent &&
     !data.merge_history?.length &&
     Object.keys(data.actions).length === 0 &&
     data.increments.length === 0 &&
-    data.evidence.length === 0 &&
-    data.owned_worktrees.length === 0
+    data.evidence.length === 0
   );
 }
 
@@ -203,8 +221,10 @@ export class Store {
   readonly others: string[];
   readonly path: string;
   readonly lock: string;
+  /** The helper command using this record, named in refusals. */
+  readonly command: string | undefined;
 
-  constructor(repo: string, task: string) {
+  constructor(repo: string, task: string, command?: string) {
     if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(task)) {
       throw new WorkflowError('Task ID must be a bounded filename, not a path');
     }
@@ -221,6 +241,12 @@ export class Store {
     this.others = candidates.filter((path) => path !== this.directory);
     this.path = join(this.directory, 'task.json');
     this.lock = join(this.directory, 'writer.lock');
+    this.command = command;
+  }
+
+  /** The task ID, as given to --task. */
+  get name(): string {
+    return this.directory.split('/').pop() as string;
   }
 
   private acquire(): void {
@@ -271,10 +297,10 @@ export class Store {
     return existsSync(this.path);
   }
 
-  /** Other task records here with an uncertain action or merge, or awaiting reconciliation. */
-  openElsewhere(): string[] {
+  /** Every other task record here, by name; `null` for one that can't be read. */
+  private otherRecords(): [string, Task | null][] {
     const common = commonDir(this.repo);
-    const names: string[] = [];
+    const records: [string, Task | null][] = [];
     for (const dir of RECORD_DIRS) {
       const base = join(common, dir);
       if (!existsSync(base)) continue;
@@ -282,15 +308,62 @@ export class Store {
         const path = join(base, name, 'task.json');
         if (path === this.path || !existsSync(path)) continue;
         try {
-          const data = JSON.parse(readFileSync(path, 'utf8')) as Task;
-          if (finished(data) || unstartedMerge(data)) continue;
-          if (data.end_state === 'needs_reconciliation' || uncertain(data)) names.push(name);
+          records.push([name, JSON.parse(readFileSync(path, 'utf8')) as Task]);
         } catch {
-          names.push(name);
+          records.push([name, null]);
         }
       }
     }
-    return names.sort();
+    return records.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  }
+
+  /** Other task records here with an uncertain action or merge, or awaiting reconciliation. */
+  openElsewhere(): string[] {
+    return this.otherRecords()
+      .filter(
+        ([, data]) =>
+          !data ||
+          (!finished(data) &&
+            !unstartedMerge(data) &&
+            (data.end_state === 'needs_reconciliation' || uncertain(data))),
+      )
+      .map(([name]) => name);
+  }
+
+  /**
+   * Other task records whose own checkout is `path` and whose work there isn't done: not merged,
+   * not at its finish checkpoint, or with something uncertain. An unreadable record counts.
+   */
+  workingIn(path: string): string[] {
+    return this.otherRecords()
+      .filter(
+        ([, data]) =>
+          !data ||
+          (data.repo === path &&
+            !finished(data) &&
+            // An auto-started record still holding a worktree it made is live work.
+            !(unstartedMerge(data) && !holdsWorktree(data)) &&
+            (data.phase !== 'finish' ||
+              data.end_state === 'needs_reconciliation' ||
+              uncertain(data))),
+      )
+      .map(([name]) => name);
+  }
+
+  /** Another task record here that has `path` as a worktree it created or adopted, and its entry. */
+  ownerElsewhere(path: string): { name: string; data: Task; entry: OwnedWorktree } | undefined {
+    for (const [name, data] of this.otherRecords()) {
+      const entry = data?.owned_worktrees?.find(
+        (item) => item.path === path && item.status === 'created',
+      );
+      if (data && entry) return { name, data, entry };
+    }
+    return undefined;
+  }
+
+  /** The real path of the top of the checkout this record is used from. */
+  root(): string {
+    return realpathSync(git(this.repo, ['rev-parse', '--show-toplevel']));
   }
 
   load(): Task {
@@ -298,9 +371,10 @@ export class Store {
     try {
       text = readFileSync(this.path, 'utf8');
     } catch {
-      const name = this.directory.split('/').pop();
+      const name = this.name;
+      const needs = this.command ? `\`solo ${this.command}\` needs` : 'This command needs';
       throw new WorkflowError(
-        `No task record for '${name}'. Merge requires task state even for a short task. If the ` +
+        `No task record for '${name}'. ${needs} task state even for a short task. If the ` +
           'task already exists, use its original --task ID and resume; otherwise run:\n' +
           [
             'sh',
@@ -322,10 +396,15 @@ export class Store {
     }
     const root = inventory(this.repo).root;
     if (!belongsTo(data, root)) {
-      const name = this.directory.split('/').pop();
+      const cleanup =
+        this.command === 'cleanup'
+          ? ' To remove that worktree from here, record it in this checkout first: run ' +
+            '`solo worktree --adopt PATH` here without --task, then ' +
+            '`solo cleanup PATH --preserved-ref BRANCH_OR_TAG` without --task.'
+          : '';
       throw new WorkflowError(
-        `Task record '${name}' belongs to another worktree (${data.repo}), not ${root}. ` +
-          'Run the command from there, or pick a new --task ID for work in this worktree.',
+        `Task record '${this.name}' belongs to another worktree (${data.repo}), not ${root}. ` +
+          `Run the command from there, or pick a new --task ID for work in this worktree.${cleanup}`,
       );
     }
     return data;
@@ -335,14 +414,39 @@ export class Store {
     atomicJson(this.path, data);
   }
 
-  start(goal: string, constraints: string[], budget?: number): Task {
+  start(goal: string, constraints: string[], budget?: number, auto = false): Task {
     return this.writer(() => {
-      if (existsSync(this.path))
-        throw new WorkflowError('Task exists; use resume instead of overwriting');
       if (!goal.trim() || (budget !== undefined && budget < 1)) {
         throw new WorkflowError('Goal required and increment budget must be positive');
       }
       const actual = inventory(this.repo);
+      if (existsSync(this.path)) {
+        // A record `merge` or `worktree` started on its own, with nothing run under it, becomes
+        // this task's record and keeps its worktrees.
+        const prior = this.load();
+        if (auto || !prior.auto_started || !unstartedMerge(prior))
+          throw new WorkflowError('Task exists; use resume instead of overwriting');
+        const { auto_started: _, ...kept } = prior;
+        const data: Task = {
+          ...kept,
+          goal,
+          constraints,
+          budget_increments: budget ?? null,
+          updated_at: now(),
+          snapshot: actual,
+          end_state: 'in_progress',
+          reconciliations: [
+            ...prior.reconciliations,
+            {
+              at: now(),
+              resolution: 'superseded',
+              note: `${prior.goal} was started on its own; this record now serves: ${goal}`,
+            },
+          ],
+        };
+        this.save(data);
+        return data;
+      }
       const data: Task = {
         schema_version: 1,
         repo: actual.root,
@@ -360,6 +464,7 @@ export class Store {
         owned_worktrees: [],
         reconciliations: [],
         end_state: 'in_progress',
+        ...(auto ? { auto_started: true } : {}),
       };
       this.save(data);
       return data;
@@ -456,8 +561,4 @@ export class Store {
       return data;
     });
   }
-}
-
-function shellQuote(value: string): string {
-  return /^[\w./=:@-]+$/.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
 }

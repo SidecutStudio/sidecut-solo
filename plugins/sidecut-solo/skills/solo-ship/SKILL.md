@@ -58,7 +58,7 @@ Putting a runner, setting or ruleset back to the exact state the user approved e
 
 ## Clean up task resources
 
-Create task worktrees with `solo worktree ABSOLUTE_PATH --task ID --ref REF`, and use the result as `--repo` for later task commands. Run cleanup from the original checkout with `solo cleanup PATH --task ID --preserved-ref BRANCH_OR_TAG`.
+Create task worktrees with `solo worktree ABSOLUTE_PATH --task ID --ref REF`, and use the result as `--repo` for later task commands. It starts a task record if there is none. Run cleanup from the original checkout with `solo cleanup PATH --task ID --preserved-ref BRANCH_OR_TAG`. For a worktree Solo didn't create, run `solo worktree --adopt PATH` from that same checkout first, so cleanup can prove and remove it.
 
 Clean up only when all of these hold:
 
@@ -68,7 +68,9 @@ Clean up only when all of these hold:
 
 Never force removal. After a squash merge, preserve the original commits on a branch or keep the worktree. Resume and reconcile from the original checkout before continuing there.
 
-Leave user-owned and other-task worktrees alone. A worktree with no session open in it can still belong to a running task.
+Leave user-owned and other-task worktrees alone. A worktree with no session open in it can still belong to a running task. Adopt only a worktree this task made or was asked to clean up.
+
+When a command warns that it skipped a worktree Git can't read, tell the user and leave the folder alone. Its fix is `git worktree repair PATH` to keep it, or `git worktree prune` once the folder is gone.
 
 Inspect branch evidence without changes using `solo merged --into REF`, or `solo merged --into REF BRANCHES` for just those branches. Its categories include ancestor, squash-merged, content-in-target, pr-merged, in-merged-pr and unproven. All but `in-merged-pr` and `unproven` mean the branch is in the target. `in-merged-pr` means the tip, or a commit with the same files, is kept in merged PR #N's history on GitHub (`refs/pull/N/head`); its changes may have been revised before the merge.
 
@@ -80,13 +82,7 @@ Never delete a branch with `git branch -d`, `git branch -D` or `git update-ref -
 
 ### The session's own host worktree
 
-A worktree Claude Code created for this session, under `.claude/worktrees/`, belongs to it without a Solo marker. Claude Code keeps it while its branch has commits missing from the remote, the usual state after a squash merge deletes that branch. Remove it after the provider confirms the merge and `solo merged` proves the branch. Keep the branch:
-
-1. Run `git status --porcelain --ignored` in the worktree. Keep the worktree if any ignored file outside dependencies and build output, such as `.env.local`, differs from the original checkout's copy or is missing there. Git removes ignored files without asking.
-2. Call `ExitWorktree` with `keep`. Its `remove` action also deletes the branch.
-3. From the original checkout, run `git worktree remove PATH`, with no option that discards changes.
-
-If `ExitWorktree` is unavailable or refuses, or git refuses for any reason, keep the worktree and name it in the final report as left for the user to remove. Do the same in hosts with no way to leave the session's worktree, such as Claude Desktop, Codex and Gemini/Antigravity.
+A worktree Claude Code created for this session, under `.claude/worktrees/`, belongs to it without a Solo marker. Remove it only as [host-worktree.md](references/host-worktree.md) says.
 
 ## Red flags
 
@@ -156,3 +152,4 @@ Before `checkpoint finish`, confirm the reviewed head is still current, the work
 | Read | When |
 | --- | --- |
 | [delivery.md](references/delivery.md) | Apply permission, review and exact-head merge gates. |
+| [host-worktree.md](references/host-worktree.md) | Remove the worktree the host created for this session. |

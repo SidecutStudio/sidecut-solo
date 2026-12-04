@@ -5,7 +5,7 @@ import { run } from '../../src/helper/lib/execution.ts';
 import { commonDir, git, inventory } from '../../src/helper/lib/git.ts';
 import { atomicJson, Store, type Task } from '../../src/helper/lib/state.ts';
 import { runCommand } from '../process.ts';
-import { makeRepo, scratch } from './fixture.ts';
+import { cli, makeRepo, scratch } from './fixture.ts';
 
 const write = (path: string) => [
   process.execPath,
@@ -211,6 +211,26 @@ describe('task records', () => {
     const command = message.split('otherwise run:\n')[1] as string;
     expect(runCommand(['sh', '-c', command], { env: process.env }).status).toBe(0);
     expect(new Store(spaced, 'short-fix').load().goal).toBe('Describe this task');
+  });
+
+  test('the missing-record error names the command that needed it', () => {
+    const { repo } = makeRepo();
+    const result = cli([
+      '--repo',
+      repo,
+      '--task',
+      'absent',
+      'checkpoint',
+      'build',
+      '--next',
+      'n',
+      '--acceptance',
+      'a',
+    ]);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain("No task record for 'absent'");
+    expect(result.stderr).toContain('`solo checkpoint` needs');
+    expect(result.stderr).not.toContain('Merge');
   });
 });
 

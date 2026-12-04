@@ -2,7 +2,7 @@ import { createRequire } from 'node:module'; const require = createRequire(impor
 
 // src/helper/solo.ts
 import { readFileSync as readFileSync12 } from "node:fs";
-import { join as join14 } from "node:path";
+import { join as join14, resolve as resolve6 } from "node:path";
 import { cwd } from "node:process";
 
 // src/helper/lib/config.ts
@@ -1149,6 +1149,15 @@ function worktrees(root) {
   }
   return rows;
 }
+function shellQuote(value) {
+  return /^[\w./=:@-]+$/.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
+}
+function worktreeWarnings(rows) {
+  return rows.filter((row) => row.broken).map((row) => {
+    const path = shellQuote(row.path);
+    return `Skipped worktree ${row.path}: Git can't read it, so its files weren't checked. If you still want that folder, run \`git worktree repair ${path}\` to relink it; if not, once the folder is gone, \`git worktree prune\` drops its leftover entry.`;
+  });
+}
 function sync(track, hasUpstream) {
   if (!hasUpstream) return [null, null, "no upstream"];
   if (track === "gone") return [null, null, "upstream gone"];
@@ -1197,6 +1206,7 @@ function inventory(repo) {
     if (stat?.isSymbolicLink()) digest.update(readlinkSync(path));
     else if (stat?.isFile()) digest.update(readFileSync(path));
   }
+  const trees = worktrees(root);
   return {
     root,
     head,
@@ -1205,7 +1215,8 @@ function inventory(repo) {
     host_untracked: host.map((entry) => entry.slice(3)),
     fingerprint: digest.digest("hex"),
     branches: branches(root),
-    worktrees: worktrees(root),
+    worktrees: trees,
+    warnings: worktreeWarnings(trees),
     remotes: git(root, ["remote"]).split("\n").filter(Boolean),
     pr_status: "unknown; query the authenticated host provider"
   };
@@ -1834,21 +1845,23 @@ function atomicJson(path, value) {
     rmSync(temp, { force: true });
   }
 }
+function ownerMarker(worktree) {
+  const admin = git(worktree, ["rev-parse", "--path-format=absolute", "--git-dir"]);
+  const found = OWNER_MARKERS.map((name) => join4(admin, name)).find((path) => existsSync4(path));
+  return found ? { path: found, token: readFileSync3(found, "ascii") } : { path: join4(admin, OWNER_MARKERS[0]), token: null };
+}
 function owns(record) {
   const stat = lstatSync3(record.path, { throwIfNoEntry: false });
   if (!record.creation_token || !stat || stat.isSymbolicLink() || !stat.isDirectory()) return false;
-  let admin;
   try {
-    admin = git(record.path, ["rev-parse", "--path-format=absolute", "--git-dir"]);
+    return ownerMarker(record.path).token === record.creation_token;
   } catch {
     return false;
   }
-  const marker = OWNER_MARKERS.map((name) => join4(admin, name)).find((path) => existsSync4(path));
-  return Boolean(marker) && readFileSync3(marker, "ascii") === record.creation_token;
 }
 function belongsTo(data, root) {
   return root === data.repo || data.owned_worktrees.some(
-    (item) => item.path === root && item.status === "created" && owns(item)
+    (item) => item.path === root && item.status === "created" && !item.adopted && owns(item)
   );
 }
 function defaultTask(repo) {
@@ -1860,6 +1873,9 @@ function defaultTask(repo) {
   }
   const digest = createHash2("sha256").update(root).digest("hex");
   return `default-${digest.slice(0, 12)}`;
+}
+function holdsWorktree(data) {
+  return data.owned_worktrees.some((item) => item.status === "created" && owns(item));
 }
 function uncertain(data) {
   return Object.values(data.actions).some((action) => OPEN.has(action.status)) || OPEN.has(data.merge_intent?.status ?? "");
@@ -1878,7 +1894,7 @@ function finished(data) {
   return data.end_state === "needs_reconciliation" && priorEndState(data) === "merged";
 }
 function unstartedMerge(data) {
-  return /^Merge PR \S+$/.test(data.goal) && !data.merge_intent && !data.merge_history?.length && Object.keys(data.actions).length === 0 && data.increments.length === 0 && data.evidence.length === 0 && data.owned_worktrees.length === 0;
+  return (data.auto_started || /^Merge PR \S+$/.test(data.goal)) && !data.merge_intent && !data.merge_history?.length && Object.keys(data.actions).length === 0 && data.increments.length === 0 && data.evidence.length === 0;
 }
 var Store = class {
   repo;
@@ -1886,7 +1902,9 @@ var Store = class {
   others;
   path;
   lock;
-  constructor(repo, task) {
+  /** The helper command using this record, named in refusals. */
+  command;
+  constructor(repo, task, command) {
     if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(task)) {
       throw new WorkflowError("Task ID must be a bounded filename, not a path");
     }
@@ -1903,6 +1921,11 @@ var Store = class {
     this.others = candidates2.filter((path) => path !== this.directory);
     this.path = join4(this.directory, "task.json");
     this.lock = join4(this.directory, "writer.lock");
+    this.command = command;
+  }
+  /** The task ID, as given to --task. */
+  get name() {
+    return this.directory.split("/").pop();
   }
   acquire() {
     if (this.others.some((path) => existsSync4(path))) {
@@ -1947,10 +1970,10 @@ var Store = class {
   exists() {
     return existsSync4(this.path);
   }
-  /** Other task records here with an uncertain action or merge, or awaiting reconciliation. */
-  openElsewhere() {
+  /** Every other task record here, by name; `null` for one that can't be read. */
+  otherRecords() {
     const common = commonDir(this.repo);
-    const names = [];
+    const records = [];
     for (const dir of RECORD_DIRS) {
       const base = join4(common, dir);
       if (!existsSync4(base)) continue;
@@ -1958,24 +1981,53 @@ var Store = class {
         const path = join4(base, name, "task.json");
         if (path === this.path || !existsSync4(path)) continue;
         try {
-          const data = JSON.parse(readFileSync3(path, "utf8"));
-          if (finished(data) || unstartedMerge(data)) continue;
-          if (data.end_state === "needs_reconciliation" || uncertain(data)) names.push(name);
+          records.push([name, JSON.parse(readFileSync3(path, "utf8"))]);
         } catch {
-          names.push(name);
+          records.push([name, null]);
         }
       }
     }
-    return names.sort();
+    return records.sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+  }
+  /** Other task records here with an uncertain action or merge, or awaiting reconciliation. */
+  openElsewhere() {
+    return this.otherRecords().filter(
+      ([, data]) => !data || !finished(data) && !unstartedMerge(data) && (data.end_state === "needs_reconciliation" || uncertain(data))
+    ).map(([name]) => name);
+  }
+  /**
+   * Other task records whose own checkout is `path` and whose work there isn't done: not merged,
+   * not at its finish checkpoint, or with something uncertain. An unreadable record counts.
+   */
+  workingIn(path) {
+    return this.otherRecords().filter(
+      ([, data]) => !data || data.repo === path && !finished(data) && // An auto-started record still holding a worktree it made is live work.
+      !(unstartedMerge(data) && !holdsWorktree(data)) && (data.phase !== "finish" || data.end_state === "needs_reconciliation" || uncertain(data))
+    ).map(([name]) => name);
+  }
+  /** Another task record here that has `path` as a worktree it created or adopted, and its entry. */
+  ownerElsewhere(path) {
+    for (const [name, data] of this.otherRecords()) {
+      const entry = data?.owned_worktrees?.find(
+        (item) => item.path === path && item.status === "created"
+      );
+      if (data && entry) return { name, data, entry };
+    }
+    return void 0;
+  }
+  /** The real path of the top of the checkout this record is used from. */
+  root() {
+    return realpathSync3(git(this.repo, ["rev-parse", "--show-toplevel"]));
   }
   load() {
     let text;
     try {
       text = readFileSync3(this.path, "utf8");
     } catch {
-      const name = this.directory.split("/").pop();
+      const name = this.name;
+      const needs = this.command ? `\`solo ${this.command}\` needs` : "This command needs";
       throw new WorkflowError(
-        `No task record for '${name}'. Merge requires task state even for a short task. If the task already exists, use its original --task ID and resume; otherwise run:
+        `No task record for '${name}'. ${needs} task state even for a short task. If the task already exists, use its original --task ID and resume; otherwise run:
 ` + [
           "sh",
           join4(pluginRoot, "scripts", "solo"),
@@ -1994,9 +2046,9 @@ var Store = class {
     }
     const root = inventory(this.repo).root;
     if (!belongsTo(data, root)) {
-      const name = this.directory.split("/").pop();
+      const cleanup = this.command === "cleanup" ? " To remove that worktree from here, record it in this checkout first: run `solo worktree --adopt PATH` here without --task, then `solo cleanup PATH --preserved-ref BRANCH_OR_TAG` without --task." : "";
       throw new WorkflowError(
-        `Task record '${name}' belongs to another worktree (${data.repo}), not ${root}. Run the command from there, or pick a new --task ID for work in this worktree.`
+        `Task record '${this.name}' belongs to another worktree (${data.repo}), not ${root}. Run the command from there, or pick a new --task ID for work in this worktree.${cleanup}`
       );
     }
     return data;
@@ -2004,14 +2056,37 @@ var Store = class {
   save(data) {
     atomicJson(this.path, data);
   }
-  start(goal, constraints, budget) {
+  start(goal, constraints, budget, auto = false) {
     return this.writer(() => {
-      if (existsSync4(this.path))
-        throw new WorkflowError("Task exists; use resume instead of overwriting");
       if (!goal.trim() || budget !== void 0 && budget < 1) {
         throw new WorkflowError("Goal required and increment budget must be positive");
       }
       const actual = inventory(this.repo);
+      if (existsSync4(this.path)) {
+        const prior = this.load();
+        if (auto || !prior.auto_started || !unstartedMerge(prior))
+          throw new WorkflowError("Task exists; use resume instead of overwriting");
+        const { auto_started: _, ...kept } = prior;
+        const data2 = {
+          ...kept,
+          goal,
+          constraints,
+          budget_increments: budget ?? null,
+          updated_at: now(),
+          snapshot: actual,
+          end_state: "in_progress",
+          reconciliations: [
+            ...prior.reconciliations,
+            {
+              at: now(),
+              resolution: "superseded",
+              note: `${prior.goal} was started on its own; this record now serves: ${goal}`
+            }
+          ]
+        };
+        this.save(data2);
+        return data2;
+      }
       const data = {
         schema_version: 1,
         repo: actual.root,
@@ -2028,7 +2103,8 @@ var Store = class {
         evidence: [],
         owned_worktrees: [],
         reconciliations: [],
-        end_state: "in_progress"
+        end_state: "in_progress",
+        ...auto ? { auto_started: true } : {}
       };
       this.save(data);
       return data;
@@ -2120,9 +2196,6 @@ var Store = class {
     });
   }
 };
-function shellQuote(value) {
-  return /^[\w./=:@-]+$/.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
-}
 
 // src/helper/lib/reviews.ts
 var REVIEWERS = ["same-agent", "independent", "user"];
@@ -3157,15 +3230,27 @@ function createWorktree(store, destination, ref) {
     return record;
   });
 }
-function cleanupWorktree(store, destination, preservedRef) {
+function soloCommand(argv, task) {
+  return `\`solo ${[...argv, ...task ? ["--task", task] : []].map(shellQuote).join(" ")}\``;
+}
+function cleanupWorktree(store, destination, preservedRef, task) {
   const path = existsSync6(destination) ? realpathSync4(destination) : resolve4(destination);
+  const adopt = soloCommand(["worktree", "--adopt", path], task);
   return store.writer(() => {
     const data = store.load();
-    const owned = data.owned_worktrees.find(
+    const recorded = data.owned_worktrees.filter(
       (item) => item.path === path && item.status === "created"
     );
-    if (!owned || path === store.repo || lstatSync4(path, { throwIfNoEntry: false })?.isSymbolicLink()) {
-      throw new WorkflowError("Cleanup limited to this task's recorded worktrees");
+    const owned = recorded.find(owns) ?? recorded[0];
+    if (path === store.root()) {
+      throw new WorkflowError(
+        `Cleanup limited to this task's recorded worktrees, and it can't remove the checkout it runs from. Run it from the original checkout; if Solo didn't create this worktree, run ${soloCommand(["worktree", "--adopt", path])} there first.`
+      );
+    }
+    if (!owned || lstatSync4(path, { throwIfNoEntry: false })?.isSymbolicLink()) {
+      throw new WorkflowError(
+        `Cleanup limited to this task's recorded worktrees, and task '${store.name}' has no record of ${path}. If the worktree is this task's to remove, record it with ${adopt} from this checkout, then run cleanup again.`
+      );
     }
     const before = inventory(path);
     if (!owns(owned))
@@ -3201,6 +3286,108 @@ function cleanupWorktree(store, destination, preservedRef) {
     Object.assign(owned, { status: "removed", preserved_at: target, removed_at: now() });
     store.save(data);
     return owned;
+  });
+}
+function adoptWorktree(store, destination) {
+  const given = resolve4(destination);
+  if (lstatSync4(given, { throwIfNoEntry: false })?.isSymbolicLink())
+    throw new WorkflowError(`${given} is a symlink; adopt the worktree by its real path`);
+  if (!existsSync6(given)) throw new WorkflowError(`No worktree at ${given}`);
+  const path = realpathSync4(given);
+  if (path === store.root()) {
+    throw new WorkflowError(
+      `Run adopt from the checkout that will clean up ${path}, not from inside it`
+    );
+  }
+  return store.writer(() => {
+    const data = store.load();
+    const supersede = (current) => {
+      for (const item of data.owned_worktrees)
+        if (item !== current && item.path === path && item.status === "created")
+          item.status = "superseded";
+    };
+    const rows = worktrees(store.repo);
+    const at = rows.findIndex((row2) => existsSync6(row2.path) && realpathSync4(row2.path) === path);
+    const row = rows[at];
+    if (!row) throw new WorkflowError(`${path} isn't a worktree of this repository`);
+    if (at === 0 || row.bare)
+      throw new WorkflowError(`${path} is the main checkout; only linked worktrees can be adopted`);
+    if (row.broken) throw new WorkflowError(worktreeWarnings([row])[0]);
+    if (row.locked) {
+      const reason = row.locked === true ? "no reason given" : `reason: ${row.locked}`;
+      throw new WorkflowError(
+        `${path} is locked (${reason}), so cleanup couldn't remove it. Leave it to whatever locked it; once that's done, \`git worktree unlock ${shellQuote(path)}\` lets you adopt it.`
+      );
+    }
+    const held = data.owned_worktrees.find(
+      (item) => item.path === path && item.status === "created" && owns(item)
+    );
+    if (held) return held;
+    const other = store.ownerElsewhere(path);
+    if (other) {
+      const { name, data: owner, entry } = other;
+      if (!existsSync6(owner.repo)) {
+        throw new WorkflowError(
+          `${path} belongs to task '${name}', but that task's checkout ${owner.repo} is gone, so its record can't be used. Check ${path} for work its branch or tag doesn't hold (uncommitted, untracked or ignored files, unpushed commits), then remove it with \`git worktree remove ${shellQuote(path)}\`.`
+        );
+      }
+      const renew = owns(entry) ? "" : ` Its record no longer matches the worktree there: from ${owner.repo}, run ${soloCommand(["worktree", "--adopt", path], name)} to renew it first.`;
+      throw new WorkflowError(
+        `${path} belongs to task '${name}'; clean it up under that task from ${owner.repo} with ${soloCommand(["cleanup", path, "--preserved-ref", "BRANCH_OR_TAG"], name)}.${renew}`
+      );
+    }
+    const working = store.workingIn(path);
+    if (working.length) {
+      const finish = working.map(
+        (name) => soloCommand(
+          [
+            "--repo",
+            path,
+            "checkpoint",
+            "finish",
+            "--next",
+            "Clean up the worktree",
+            "--acceptance",
+            "Work merged or preserved"
+          ],
+          name
+        )
+      ).join(", ");
+      throw new WorkflowError(
+        `Task ${working.map((name) => `'${name}'`).join(", ")} is still working in ${path}. Leave the worktree to it. If that work is done (merged, or preserved on a branch), mark it finished with ${finish}, then adopt again.`
+      );
+    }
+    const marker = ownerMarker(path);
+    if (marker.token !== null) {
+      const pending = data.owned_worktrees.find(
+        (item) => item.path === path && item.creation_token === marker.token
+      );
+      if (!pending) {
+        throw new WorkflowError(
+          `${path} carries another Solo task's ownership marker; leave it to that task`
+        );
+      }
+      supersede(pending);
+      pending.status = "created";
+      store.save(data);
+      return pending;
+    }
+    const record = {
+      path,
+      created_from: row.head ?? git(path, ["rev-parse", "HEAD"]),
+      status: "adopting",
+      at: now(),
+      creation_token: crypto.randomUUID().replaceAll("-", ""),
+      adopted: true
+    };
+    data.owned_worktrees.push(record);
+    supersede(record);
+    store.save(data);
+    writeFileSync(marker.path, record.creation_token, { encoding: "ascii", flag: "wx" });
+    record.status = "created";
+    data.updated_at = now();
+    store.save(data);
+    return record;
   });
 }
 
@@ -5788,7 +5975,9 @@ var COMMANDS = {
       offline: { kind: "flag", about: "read git sources from the cache only; fetch nothing" }
     }
   },
-  inventory: { help: "Branch, head, uncommitted files, worktrees and branches; no fetch" },
+  inventory: {
+    help: "Branch, head, uncommitted files, worktrees and branches, with a warning for each worktree Git cannot read; no fetch"
+  },
   "remote-state": {
     help: "Fetch and verify the remote default branch; --version-path blocks a version collision",
     options: { remote: { kind: "string" }, "version-path": { kind: "string" } }
@@ -5944,12 +6133,18 @@ var COMMANDS = {
     positionals: ["pr"]
   },
   worktree: {
-    help: "Create a task-owned worktree",
-    options: { ref: { kind: "string" } },
+    help: "Create a task-owned worktree, or record one made outside Solo with --adopt; starts a task record if there is none",
+    options: {
+      ref: { kind: "string", about: "commit the new worktree starts from (default: HEAD)" },
+      adopt: {
+        kind: "flag",
+        about: "record an existing linked worktree of this repo so cleanup can remove it"
+      }
+    },
     positionals: ["path"]
   },
   cleanup: {
-    help: "Remove a task-owned worktree whose work is preserved",
+    help: "Remove a task-owned worktree whose work is preserved; run worktree --adopt first for one Solo did not create",
     options: { "preserved-ref": { kind: "string", required: true } },
     positionals: ["path"]
   },
@@ -6208,6 +6403,14 @@ async function main(argv) {
     return problems2;
   };
   const positional = (index) => args._[index];
+  if (["start", "worktree", "delete-merged", "cleanup"].includes(command)) {
+    let warnings = [];
+    try {
+      warnings = worktreeWarnings(worktrees(repo));
+    } catch {
+    }
+    for (const warning of warnings) console.error(`Warning: ${warning}`);
+  }
   let result;
   switch (command) {
     case "config": {
@@ -6253,9 +6456,12 @@ async function main(argv) {
         Boolean(args.offline)
       );
       break;
-    case "inventory":
-      result = inventory(repo);
+    case "inventory": {
+      const state = inventory(repo);
+      for (const warning of state.warnings) console.error(`Warning: ${warning}`);
+      result = state;
       break;
+    }
     case "remote-state":
       result = freshRemoteState(
         repo,
@@ -6377,7 +6583,17 @@ async function main(argv) {
     }
     default: {
       const task = explicitTask ?? defaultTask(repo);
-      const store = new Store(repo, task);
+      const store = new Store(repo, task, command);
+      const ensureRecord = (goal, before, purpose) => {
+        if (store.exists()) return;
+        const open = store.openElsewhere();
+        if (open.length)
+          throw new WorkflowError(
+            `Task ${open.map((name) => `'${name}'`).join(", ")} still has uncertain work; resume and reconcile it before ${before} under a new task record`
+          );
+        store.start(goal, [], void 0, true);
+        console.error(`Started task record '${task}' for ${purpose}.`);
+      };
       if (command === "start") {
         const budget = args.budget === void 0 ? void 0 : Number(args.budget);
         if (budget !== void 0 && !Number.isInteger(budget))
@@ -6395,15 +6611,7 @@ async function main(argv) {
         const review = reviewFrom(args, repo, settings.base_branch);
         const resolved = permission();
         const problems2 = mergeProblems(resolved);
-        if (!store.exists()) {
-          const open = store.openElsewhere();
-          if (open.length)
-            throw new WorkflowError(
-              `Task ${open.map((name) => `'${name}'`).join(", ")} still has uncertain work; resume and reconcile it before merging under a new task record`
-            );
-          store.start(`Merge PR ${positional(0)}`, []);
-          console.error(`Started task record '${task}' for this merge.`);
-        }
+        ensureRecord(`Merge PR ${positional(0)}`, "merging", "this merge");
         result = merge(
           store,
           positional(0),
@@ -6414,9 +6622,18 @@ async function main(argv) {
           problems2,
           settings.base_branch
         );
-      } else if (command === "worktree")
-        result = createWorktree(store, positional(0), args.ref ?? "HEAD");
-      else result = cleanupWorktree(store, positional(0), args["preserved-ref"]);
+      } else if (command === "worktree") {
+        if (args.adopt && args.ref !== void 0)
+          throw new WorkflowError("worktree: --adopt records an existing worktree; drop --ref");
+        ensureRecord(`Work in ${resolve6(positional(0))}`, "adding a worktree", "this worktree");
+        result = args.adopt ? adoptWorktree(store, positional(0)) : createWorktree(store, positional(0), args.ref ?? "HEAD");
+      } else
+        result = cleanupWorktree(
+          store,
+          positional(0),
+          args["preserved-ref"],
+          explicitTask
+        );
     }
   }
   console.log(JSON.stringify(result, null, 2));
