@@ -41,24 +41,72 @@ const PROVEN = ['ancestor', 'squash-merged', 'content-in-target', 'pr-merged', '
 const SHA = /^[0-9a-f]{40}$/;
 const GITHUB_REPO = /^[\w.-]+\/[\w.-]+$/;
 
-/** A remote's URL as configured, before any `insteadOf` rewrite, or '' when it has none. */
-function remoteUrl(repo: string, remote: string): string {
-  return gitRun(repo, ['config', '--get', `remote.${remote}.url`]).stdout.trim();
+/** `text` as one shell word in sh and zsh, so a pasted name can't run anything. */
+function quote(text: string): string {
+  return `'${text.replaceAll("'", `'\\''`)}'`;
 }
 
 /**
- * Where to fetch `pull/N/head` from: the local remote whose URL names the GitHub repo the PR
- * came from, else that repo's HTTPS URL, else `fallback` when the PR's repo is unknown.
+ * A remote's URLs: after `insteadOf` rewrites (`git remote get-url`) and as configured, since
+ * either can be the one that names the GitHub repo.
+ */
+function remoteUrls(repo: string, remote: string): string[] {
+  return [
+    gitRun(repo, ['remote', 'get-url', remote]).stdout.trim(),
+    gitRun(repo, ['config', '--get', `remote.${remote}.url`]).stdout.trim(),
+  ].filter(Boolean);
+}
+
+/** The repo GitHub CLI resolves for this checkout, read without a prompt, or null. */
+function ghRepo(repo: string): string | null {
+  try {
+    const view = gh(repo, ['repo', 'view', '--json', 'nameWithOwner,url'], [0], 30_000);
+    const name = String(view?.nameWithOwner ?? '');
+    return githubRepo(String(view?.url ?? ''))?.toLowerCase() === name.toLowerCase() ? name : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * `owner/name` of the GitHub repo `remote` points at, or null when that can't be worked out.
+ * An SSH host alias (a `Host` entry in ~/.ssh/config) hides github.com, so for one GitHub CLI,
+ * which reads the same SSH config, says which repo the checkout is, and it counts only when its
+ * owner and name match the alias URL's path. Exported for tests.
+ */
+export function remoteGithubRepo(repo: string, remote: string): string | null {
+  const urls = remoteUrls(repo, remote);
+  for (const url of urls) {
+    const found = githubRepo(url);
+    if (found) return found;
+  }
+  const aliased = urls
+    .map(remoteAddress)
+    .find((address) => address && address.host !== 'github.com');
+  if (!aliased) return null;
+  const resolved = ghRepo(repo);
+  return resolved?.toLowerCase() === aliased.repo.toLowerCase() ? resolved : null;
+}
+
+/**
+ * Where to fetch `pull/N/head` from: the local remote that points at the PR's repo (by GitHub URL
+ * first, else by owner and name in any URL, as with an SSH host alias), else that repo's HTTPS
+ * URL, else `fallback` when the PR's repo is unknown.
  */
 function prSource(repo: string, prRepo: string | undefined, fallback: string): string {
   if (!prRepo || !GITHUB_REPO.test(prRepo)) return fallback;
-  const remotes = git(repo, ['remote']).split('\n').filter(Boolean);
-  const named = remotes.find(
-    (name) =>
-      REMOTE_NAME.test(name) &&
-      githubRepo(remoteUrl(repo, name))?.toLowerCase() === prRepo.toLowerCase(),
+  const wanted = prRepo.toLowerCase();
+  const remotes = git(repo, ['remote'])
+    .split('\n')
+    .filter((name) => REMOTE_NAME.test(name));
+  const urls = new Map(remotes.map((name) => [name, remoteUrls(repo, name)]));
+  const byGithub = remotes.find((name) =>
+    urls.get(name)?.some((url) => githubRepo(url)?.toLowerCase() === wanted),
   );
-  return named ?? `https://github.com/${prRepo}.git`;
+  const byPath = remotes.find((name) =>
+    urls.get(name)?.some((url) => remoteAddress(url)?.repo.toLowerCase() === wanted),
+  );
+  return byGithub ?? byPath ?? `https://github.com/${prRepo}.git`;
 }
 
 /**
@@ -75,7 +123,7 @@ function restoreCommand(
   const sha = row.pr_commit ?? row.tip;
   const source = prSource(repo, row.pr_repo, fallback);
   // Quoted so zsh doesn't read ^ as a glob; braces group the fetch in sh and zsh alike.
-  return `{ git cat-file -e '${sha}^{commit}' 2>/dev/null || git fetch ${source} pull/${row.pr}/head; } && ${recreate(sha)}`;
+  return `{ git cat-file -e '${sha}^{commit}' 2>/dev/null || git fetch ${quote(source)} pull/${row.pr}/head; } && ${recreate(sha)}`;
 }
 
 // biome-ignore lint/suspicious/noExplicitAny: gh JSON is checked field by field by its callers.
@@ -296,7 +344,9 @@ export function deleteMerged(repo: string, into: string, names: string[]) {
   if (completed.code) {
     throw new WorkflowError(`Deleted nothing. Ref transaction failed: ${completed.stderr.trim()}`);
   }
-  const remotes = git(repo, ['remote']).split('\n').filter(Boolean);
+  const remotes = git(repo, ['remote'])
+    .split('\n')
+    .filter((each) => REMOTE_NAME.test(each));
   const deleted = [];
   const cleanupErrors = [];
   for (const name of selected) {
@@ -313,7 +363,7 @@ export function deleteMerged(repo: string, into: string, names: string[]) {
       status: row.status,
       ...(row.pr ? { pr: row.pr } : {}),
       ...(row.pr_commit ? { pr_commit: row.pr_commit } : {}),
-      restore: restoreCommand(repo, row, fallback, (sha) => `git branch ${name} ${sha}`),
+      restore: restoreCommand(repo, row, fallback, (sha) => `git branch ${quote(name)} ${sha}`),
     });
   }
   return { into, deleted, kept, cleanup_errors: cleanupErrors, pr_lookup: result.pr_lookup };
@@ -379,13 +429,27 @@ export function fetchRemote(repo: string, remote = 'origin') {
   };
 }
 
-/** `owner/name` for a GitHub remote URL (HTTPS or SSH), else null. Exported for tests. */
+// A remote URL's host and `owner/name` path: `scheme://[user@]host[:port]/owner/name` or the
+// scp-like `[user@]host:owner/name`, with or without `.git`.
+const URL_FORMS = [
+  /^(?:https?|ssh|git|git\+ssh|ssh\+git):\/\/(?:[^@/]+@)?([^/:@]+)(?::\d*)?\/+(.+)$/i,
+  /^(?:[^@/:]+@)?([^/:@]+):(?!\/)(.+)$/,
+];
+
+function remoteAddress(url: string): { host: string; repo: string } | null {
+  for (const form of URL_FORMS) {
+    const match = form.exec(url.trim());
+    if (!match) continue;
+    const path = (match[2] ?? '').replace(/\/+$/, '').replace(/\.git$/, '');
+    return GITHUB_REPO.test(path) ? { host: (match[1] ?? '').toLowerCase(), repo: path } : null;
+  }
+  return null;
+}
+
+/** `owner/name` for a github.com remote URL (HTTPS or SSH, any user or port), else null. Exported for tests. */
 export function githubRepo(url: string): string | null {
-  const match =
-    /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(
-      url.trim(),
-    );
-  return match ? `${match[1]}/${match[2]}` : null;
+  const address = remoteAddress(url);
+  return address?.host === 'github.com' ? address.repo : null;
 }
 
 /**
@@ -396,7 +460,8 @@ export function githubRepo(url: string): string | null {
  * also keeps a branch while an open PR is based on it, since GitHub closes that PR. It keeps an
  * `in-merged-pr` branch that is an open PR's head too: that PR may hold work the target lacks,
  * and the delete would close it. A branch in the target leaves its open PR nothing to merge.
- * Refuses outright when none can go.
+ * When it can't tell which GitHub repo the remote is, it keeps every `in-merged-pr` branch rather
+ * than skip that check. Refuses outright when none can go.
  */
 export function deleteRemoteMerged(repo: string, into: string, names: string[], remote = 'origin') {
   if (!names.length) throw new WorkflowError('Name the branches to delete');
@@ -437,9 +502,18 @@ export function deleteRemoteMerged(repo: string, into: string, names: string[], 
     keep(row.branch, `${row.status}, not proven to be in ${into}`);
     return false;
   });
-  // The URL as configured: an insteadOf rewrite doesn't change which GitHub repo it names.
-  const github = githubRepo(remoteUrl(repo, remote));
-  if (github) {
+  const github = remoteGithubRepo(repo, remote);
+  if (!github) {
+    // An in-merged-pr branch is only known through GitHub, so it may be an open PR's head there.
+    proven = proven.filter((row) => {
+      if (row.status !== 'in-merged-pr') return true;
+      keep(
+        row.branch,
+        `couldn't check for open PRs on it: can't tell which GitHub repository ${remote} is`,
+      );
+      return false;
+    });
+  } else {
     const owner = github.split('/')[0];
     proven = proven.filter((row) => {
       const branch = encodeURIComponent(row.branch);
@@ -514,7 +588,7 @@ export function deleteRemoteMerged(repo: string, into: string, names: string[], 
         repo,
         row,
         remote,
-        (sha) => `git push ${remote} ${sha}:refs/heads/${row.branch}`,
+        (sha) => `git push ${quote(remote)} ${quote(`${sha}:refs/heads/${row.branch}`)}`,
       ),
     })),
     kept,

@@ -162,7 +162,9 @@ test('fetch_remote and delete_remote_branches clean up a merged branch and keep 
     deleted: { branch: string; restore: string }[];
   };
   expect(result.deleted.map((row) => row.branch)).toEqual(['done']);
-  expect(result.deleted[0]?.restore).toMatch(/^git push origin [0-9a-f]{40}:refs\/heads\/done$/);
+  expect(result.deleted[0]?.restore).toMatch(
+    /^git push 'origin' '[0-9a-f]{40}:refs\/heads\/done'$/,
+  );
   const listed = runCommand(['git', '-C', remote, 'branch', '--list']).stdout.toString();
   expect(listed).toContain('feature');
   expect(listed).not.toContain('done');

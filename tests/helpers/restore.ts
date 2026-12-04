@@ -5,7 +5,17 @@ import { runCommand } from '../process.ts';
 
 /** The restore line for an `in-merged-pr` branch: fetch the PR head only when `sha` isn't here. */
 export function fetchFirst(sha: string, source: string, pr: number, recreate: string): string {
-  return `{ git cat-file -e '${sha}^{commit}' 2>/dev/null || git fetch ${source} pull/${pr}/head; } && ${recreate}`;
+  return `{ git cat-file -e '${sha}^{commit}' 2>/dev/null || git fetch '${source}' pull/${pr}/head; } && ${recreate}`;
+}
+
+/** The local restore line for `name` at `sha`, with the name quoted as one shell word. */
+export function branchLine(name: string, sha: string): string {
+  return `git branch '${name}' ${sha}`;
+}
+
+/** The remote restore line for `branch` at `sha` on `remote`. */
+export function pushLine(remote: string, branch: string, sha: string): string {
+  return `git push '${remote}' '${sha}:refs/heads/${branch}'`;
 }
 
 /** Runs `command` with `shell` in `repo`, with no GIT_* variable that could point git elsewhere. */

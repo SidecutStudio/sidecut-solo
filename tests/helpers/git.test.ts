@@ -12,7 +12,7 @@ import {
 } from '../../src/helper/lib/git.ts';
 import { runCommand } from '../process.ts';
 import { cli, commit, fakeGh, makeRepo, scratch } from './fixture.ts';
-import { fetchFirst, runRestore } from './restore.ts';
+import { branchLine, fetchFirst, runRestore } from './restore.ts';
 
 afterEach(() => {
   forceGitVersion(undefined);
@@ -522,7 +522,7 @@ describe('in-merged-pr', () => {
       tip,
       status: 'in-merged-pr',
       pr: 7,
-      restore: fetchFirst(tip, 'origin', 7, `git branch early ${tip}`),
+      restore: fetchFirst(tip, 'origin', 7, branchLine('early', tip)),
     });
     expect(localBranches(repo).has('early')).toBe(false);
   });
@@ -551,7 +551,7 @@ describe('in-merged-pr', () => {
     const result = deleteMerged(repo, 'main', ['early']);
     const restore = result.deleted[0]?.restore as string;
     expect(result.deleted[0]).toMatchObject({ status: 'in-merged-pr', pr: 7 });
-    expect(restore).toBe(fetchFirst(tip, 'origin', 7, `git branch early ${tip}`));
+    expect(restore).toBe(fetchFirst(tip, 'origin', 7, branchLine('early', tip)));
     // No remote here at all: with the tip still on disk the restore needs no fetch.
     expect(runRestore(repo, restore)).toMatchObject({ code: 0 });
     expect(git(repo, ['show', 'early:notes.txt'])).toBe('only in the tip');
@@ -573,8 +573,22 @@ describe('delete-merged', () => {
     expect(localBranches(repo)).toEqual(new Set(['main', 'unique']));
     expect(result.deleted.map((row) => row.branch)).toEqual(['squashed', 'behind']);
     expect(result.deleted[0]?.status).toBe('squash-merged');
-    expect(result.deleted[0]?.restore).toBe(`git branch squashed ${tip}`);
+    expect(result.deleted[0]?.restore).toBe(branchLine('squashed', tip));
     expect(gitRun(repo, ['config', '--get', 'branch.squashed.remote']).code).not.toBe(0);
+  });
+
+  test('quotes a branch name in its restore line, so pasting it runs nothing else', () => {
+    const { repo } = makeRepo();
+    // x$(touch${IFS}pwned): a valid branch name that runs `touch` when pasted unquoted.
+    const name = ['x$(touch$', '{IFS}pwned)'].join('');
+    git(repo, ['branch', name]);
+    const tip = git(repo, ['rev-parse', name]);
+    const result = deleteMerged(repo, 'main', [name]);
+    const restore = result.deleted[0]?.restore as string;
+    expect(restore).toBe(branchLine(name, tip));
+    expect(runRestore(repo, restore)).toMatchObject({ code: 0 });
+    expect(existsSync(join(repo, 'pwned'))).toBe(false);
+    expect(git(repo, ['rev-parse', `refs/heads/${name}`])).toBe(tip);
   });
 
   test('deletes the proven branches and keeps the rest with a reason', () => {

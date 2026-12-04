@@ -2241,22 +2241,53 @@ function unreviewedCommits(reviewed, after, head) {
 var PROVEN = ["ancestor", "squash-merged", "content-in-target", "pr-merged", "in-merged-pr"];
 var SHA = /^[0-9a-f]{40}$/;
 var GITHUB_REPO = /^[\w.-]+\/[\w.-]+$/;
-function remoteUrl(repo, remote) {
-  return gitRun(repo, ["config", "--get", `remote.${remote}.url`]).stdout.trim();
+function quote(text) {
+  return `'${text.replaceAll("'", `'\\''`)}'`;
+}
+function remoteUrls(repo, remote) {
+  return [
+    gitRun(repo, ["remote", "get-url", remote]).stdout.trim(),
+    gitRun(repo, ["config", "--get", `remote.${remote}.url`]).stdout.trim()
+  ].filter(Boolean);
+}
+function ghRepo(repo) {
+  try {
+    const view = gh(repo, ["repo", "view", "--json", "nameWithOwner,url"], [0], 3e4);
+    const name = String(view?.nameWithOwner ?? "");
+    return githubRepo(String(view?.url ?? ""))?.toLowerCase() === name.toLowerCase() ? name : null;
+  } catch {
+    return null;
+  }
+}
+function remoteGithubRepo(repo, remote) {
+  const urls = remoteUrls(repo, remote);
+  for (const url of urls) {
+    const found = githubRepo(url);
+    if (found) return found;
+  }
+  const aliased = urls.map(remoteAddress).find((address) => address && address.host !== "github.com");
+  if (!aliased) return null;
+  const resolved = ghRepo(repo);
+  return resolved?.toLowerCase() === aliased.repo.toLowerCase() ? resolved : null;
 }
 function prSource(repo, prRepo, fallback) {
   if (!prRepo || !GITHUB_REPO.test(prRepo)) return fallback;
-  const remotes = git(repo, ["remote"]).split("\n").filter(Boolean);
-  const named = remotes.find(
-    (name) => REMOTE_NAME.test(name) && githubRepo(remoteUrl(repo, name))?.toLowerCase() === prRepo.toLowerCase()
+  const wanted = prRepo.toLowerCase();
+  const remotes = git(repo, ["remote"]).split("\n").filter((name) => REMOTE_NAME.test(name));
+  const urls = new Map(remotes.map((name) => [name, remoteUrls(repo, name)]));
+  const byGithub = remotes.find(
+    (name) => urls.get(name)?.some((url) => githubRepo(url)?.toLowerCase() === wanted)
   );
-  return named ?? `https://github.com/${prRepo}.git`;
+  const byPath = remotes.find(
+    (name) => urls.get(name)?.some((url) => remoteAddress(url)?.repo.toLowerCase() === wanted)
+  );
+  return byGithub ?? byPath ?? `https://github.com/${prRepo}.git`;
 }
 function restoreCommand(repo, row, fallback, recreate) {
   if (row.status !== "in-merged-pr" || !row.pr) return recreate(row.tip);
   const sha = row.pr_commit ?? row.tip;
   const source = prSource(repo, row.pr_repo, fallback);
-  return `{ git cat-file -e '${sha}^{commit}' 2>/dev/null || git fetch ${source} pull/${row.pr}/head; } && ${recreate(sha)}`;
+  return `{ git cat-file -e '${sha}^{commit}' 2>/dev/null || git fetch ${quote(source)} pull/${row.pr}/head; } && ${recreate(sha)}`;
 }
 var BUCKETS = {
   success: "pass",
@@ -2423,7 +2454,7 @@ function deleteMerged(repo, into, names) {
   if (completed.code) {
     throw new WorkflowError(`Deleted nothing. Ref transaction failed: ${completed.stderr.trim()}`);
   }
-  const remotes = git(repo, ["remote"]).split("\n").filter(Boolean);
+  const remotes = git(repo, ["remote"]).split("\n").filter((each) => REMOTE_NAME.test(each));
   const deleted = [];
   const cleanupErrors = [];
   for (const name of selected) {
@@ -2439,7 +2470,7 @@ function deleteMerged(repo, into, names) {
       status: row.status,
       ...row.pr ? { pr: row.pr } : {},
       ...row.pr_commit ? { pr_commit: row.pr_commit } : {},
-      restore: restoreCommand(repo, row, fallback, (sha) => `git branch ${name} ${sha}`)
+      restore: restoreCommand(repo, row, fallback, (sha) => `git branch ${quote(name)} ${sha}`)
     });
   }
   return { into, deleted, kept, cleanup_errors: cleanupErrors, pr_lookup: result.pr_lookup };
@@ -2487,11 +2518,22 @@ function fetchRemote(repo, remote = "origin") {
     moved: [...after.keys()].filter((name) => before.has(name) && before.get(name) !== after.get(name)).sort()
   };
 }
+var URL_FORMS = [
+  /^(?:https?|ssh|git|git\+ssh|ssh\+git):\/\/(?:[^@/]+@)?([^/:@]+)(?::\d*)?\/+(.+)$/i,
+  /^(?:[^@/:]+@)?([^/:@]+):(?!\/)(.+)$/
+];
+function remoteAddress(url) {
+  for (const form of URL_FORMS) {
+    const match = form.exec(url.trim());
+    if (!match) continue;
+    const path = (match[2] ?? "").replace(/\/+$/, "").replace(/\.git$/, "");
+    return GITHUB_REPO.test(path) ? { host: (match[1] ?? "").toLowerCase(), repo: path } : null;
+  }
+  return null;
+}
 function githubRepo(url) {
-  const match = /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(
-    url.trim()
-  );
-  return match ? `${match[1]}/${match[2]}` : null;
+  const address = remoteAddress(url);
+  return address?.host === "github.com" ? address.repo : null;
 }
 function deleteRemoteMerged(repo, into, names, remote = "origin") {
   if (!names.length) throw new WorkflowError("Name the branches to delete");
@@ -2531,8 +2573,17 @@ function deleteRemoteMerged(repo, into, names, remote = "origin") {
     keep(row.branch, `${row.status}, not proven to be in ${into}`);
     return false;
   });
-  const github = githubRepo(remoteUrl(repo, remote));
-  if (github) {
+  const github = remoteGithubRepo(repo, remote);
+  if (!github) {
+    proven = proven.filter((row) => {
+      if (row.status !== "in-merged-pr") return true;
+      keep(
+        row.branch,
+        `couldn't check for open PRs on it: can't tell which GitHub repository ${remote} is`
+      );
+      return false;
+    });
+  } else {
     const owner = github.split("/")[0];
     proven = proven.filter((row) => {
       const branch = encodeURIComponent(row.branch);
@@ -2605,7 +2656,7 @@ function deleteRemoteMerged(repo, into, names, remote = "origin") {
         repo,
         row,
         remote,
-        (sha) => `git push ${remote} ${sha}:refs/heads/${row.branch}`
+        (sha) => `git push ${quote(remote)} ${quote(`${sha}:refs/heads/${row.branch}`)}`
       )
     })),
     kept,
@@ -4850,13 +4901,13 @@ var isComment = (line) => /^\s*#/.test(line);
 var isBlank = (line) => !line.trim();
 function depthChange(line) {
   let depth = 0;
-  let quote;
+  let quote2;
   for (let i = 0; i < line.length; i++) {
     const c = line[i];
-    if (quote) {
-      if (c === "\\" && quote === '"') i++;
-      else if (c === quote) quote = void 0;
-    } else if (c === '"' || c === "'") quote = c;
+    if (quote2) {
+      if (c === "\\" && quote2 === '"') i++;
+      else if (c === quote2) quote2 = void 0;
+    } else if (c === '"' || c === "'") quote2 = c;
     else if (c === "#") break;
     else if (c === "[" || c === "{") depth++;
     else if (c === "]" || c === "}") depth--;
@@ -4880,13 +4931,13 @@ function templateKeys() {
   return { lines, keys };
 }
 function commentAt(line) {
-  let quote;
+  let quote2;
   for (let i = 0; i < line.length; i++) {
     const c = line[i];
-    if (quote) {
-      if (c === "\\" && quote === '"') i++;
-      else if (c === quote) quote = void 0;
-    } else if (c === '"' || c === "'") quote = c;
+    if (quote2) {
+      if (c === "\\" && quote2 === '"') i++;
+      else if (c === quote2) quote2 = void 0;
+    } else if (c === '"' || c === "'") quote2 = c;
     else if (c === "#") return i;
   }
   return -1;

@@ -5,10 +5,11 @@ import {
   deleteRemoteMerged,
   fetchRemote,
   githubRepo,
+  remoteGithubRepo,
 } from '../../src/helper/lib/delivery.ts';
 import { git, gitRun } from '../../src/helper/lib/git.ts';
 import { cli, commit, fakeGh, makeRepo } from './fixture.ts';
-import { fetchFirst, githubRemote, prune, runRestore } from './restore.ts';
+import { branchLine, fetchFirst, githubRemote, prune, pushLine, runRestore } from './restore.ts';
 
 /** A repo whose main is pushed to a bare origin. */
 function withRemote() {
@@ -55,6 +56,39 @@ function prBranch(repo: string, name: string) {
   return { tip, head, squash };
 }
 
+/**
+ * Adds remote `origin` at `url`, served by a new bare repo under `tmp` through an `insteadOf` on
+ * that exact URL, so Git reaches the bare repo while the configured URL stays `url`.
+ */
+function remoteAt(repo: string, tmp: string, url: string, config: string[][] = []): string {
+  const bare = join(tmp, 'origin.git');
+  git(tmp, ['init', '--bare', '-q', '-b', 'main', bare]);
+  git(repo, ['remote', 'add', 'origin', url]);
+  for (const [key = '', value = ''] of config) git(repo, ['config', key, value]);
+  git(repo, ['config', `url.${bare}.insteadOf`, url]);
+  git(repo, ['push', '-q', 'origin', 'main']);
+  return bare;
+}
+
+/** A merged PR #7 from `early`, with `early` and the PR head on the remote. */
+function earlyOnRemote(repo: string) {
+  const early = prBranch(repo, 'early');
+  git(repo, [
+    'push',
+    '-q',
+    'origin',
+    `${early.tip}:refs/heads/early`,
+    `${early.head}:refs/pull/7/head`,
+    'main',
+  ]);
+  return early;
+}
+
+const VIEW = { nameWithOwner: 'acme/app', url: 'https://github.com/acme/app' };
+
+// Spliced into URLs with a user name, which otherwise read as email addresses.
+const GITHUB = 'github.com';
+
 /** A branch on the remote whose tip is already in main, and one with a commit main lacks. */
 function withBranches() {
   const setup = withRemote();
@@ -94,7 +128,7 @@ describe('delete-remote-merged', () => {
         branch: 'done',
         tip,
         status: 'ancestor',
-        restore: `git push origin ${tip}:refs/heads/done`,
+        restore: pushLine('origin', 'done', String(tip)),
       },
     ]);
     expect(remoteTip(remote, 'done')).toBeNull();
@@ -142,7 +176,9 @@ describe('delete-remote-merged', () => {
   });
 
   test('a branch kept in a merged PR is restored from the PR head', () => {
-    const { repo, remote } = withRemote();
+    const { repo, tmp } = makeRepo();
+    const remote = githubRemote(repo, tmp, 'origin', 'acme/app');
+    git(repo, ['push', '-q', 'origin', 'main']);
     git(repo, ['checkout', '-b', 'early']);
     commit(repo, 'notes.txt', 'only in the tip\n', 'add notes');
     const tip = git(repo, ['rev-parse', 'HEAD']);
@@ -175,11 +211,13 @@ describe('delete-remote-merged', () => {
           },
         ],
       },
+      // No open PR is based on it or comes from it.
+      { args: ['api'], replies: [{ stdout: [] }] },
     ]);
     const result = deleteRemoteMerged(repo, 'origin/main', ['early']);
     const restore = result.deleted[0]?.restore as string;
     expect(result.deleted[0]).toMatchObject({ branch: 'early', status: 'in-merged-pr', pr: 7 });
-    expect(restore).toBe(fetchFirst(tip, 'origin', 7, `git push origin ${tip}:refs/heads/early`));
+    expect(restore).toBe(fetchFirst(tip, 'origin', 7, pushLine('origin', 'early', tip)));
     expect(remoteTip(remote, 'early')).toBeNull();
     prune(repo);
     expect(gitRun(repo, ['cat-file', '-e', `${tip}^{commit}`]).code).not.toBe(0);
@@ -213,7 +251,7 @@ describe('delete-remote-merged', () => {
     const result = deleteMerged(repo, 'main', ['early']);
     const restore = result.deleted[0]?.restore as string;
     expect(result.deleted[0]).toMatchObject({ status: 'in-merged-pr', pr: 7, pr_commit: copy });
-    expect(restore).toBe(fetchFirst(copy, 'origin', 7, `git branch early ${copy}`));
+    expect(restore).toBe(fetchFirst(copy, 'origin', 7, branchLine('early', copy)));
     prune(repo);
     expect(gitRun(repo, ['cat-file', '-e', `${tip}^{commit}`]).code).not.toBe(0);
     expect(gitRun(repo, ['cat-file', '-e', `${copy}^{commit}`]).code).not.toBe(0);
@@ -241,7 +279,7 @@ describe('delete-remote-merged', () => {
     ]);
     const result = deleteMerged(repo, 'main', ['early']);
     const restore = result.deleted[0]?.restore as string;
-    expect(restore).toBe(fetchFirst(tip, 'upstream', 7, `git branch early ${tip}`));
+    expect(restore).toBe(fetchFirst(tip, 'upstream', 7, branchLine('early', tip)));
     prune(repo);
     expect(gitRun(repo, ['cat-file', '-e', `${tip}^{commit}`]).code).not.toBe(0);
     expect(runRestore(repo, restore)).toMatchObject({ code: 0 });
@@ -294,13 +332,91 @@ describe('delete-remote-merged', () => {
     const restore = result.deleted[0]?.restore as string;
     expect(result.deleted[0]).toMatchObject({ branch: 'later', status: 'in-merged-pr', pr: 8 });
     expect(restore).toBe(
-      fetchFirst(later.tip, 'origin', 8, `git push origin ${later.tip}:refs/heads/later`),
+      fetchFirst(later.tip, 'origin', 8, pushLine('origin', 'later', later.tip)),
     );
     expect(remoteTip(bare, 'later')).toBeNull();
     prune(repo);
     expect(gitRun(repo, ['cat-file', '-e', `${later.tip}^{commit}`]).code).not.toBe(0);
     expect(runRestore(repo, restore)).toMatchObject({ code: 0 });
     expect(remoteTip(bare, 'later')).toBe(later.tip);
+  });
+
+  // An SSH host alias, a URL GitHub CLI shortens through insteadOf, and HTTPS with a user name.
+  test.each([
+    ['git@github-work:acme/app.git', []],
+    ['gh:acme/app', [['url.https://github.com/.insteadOf', 'gh:']]],
+    [`https://user@${GITHUB}/acme/app.git`, []],
+  ])('keeps an open PR on a branch of a remote at %s', (url, config) => {
+    const { repo, tmp } = makeRepo();
+    const bare = remoteAt(repo, tmp, url, config);
+    const early = earlyOnRemote(repo);
+    fakeGh([
+      {
+        args: ['api', '--paginate', '--slurp'],
+        replies: [{ stdout: [[pr(7, early.head, 'early', early.squash)]] }],
+      },
+      { args: ['repo', 'view'], replies: [{ stdout: VIEW }] },
+      { args: ['api'], replies: [{ stdout: [{ number: 9 }] }] },
+    ]);
+    expect(() => deleteRemoteMerged(repo, 'origin/main', ['early'])).toThrow(
+      'Deleted nothing. early: open PR #9 is based on it; retarget it first',
+    );
+    expect(remoteTip(bare, 'early')).toBe(early.tip);
+  });
+
+  test("keeps a branch kept in a merged PR when it can't tell the remote's GitHub repo", () => {
+    const { repo, tmp } = makeRepo();
+    const bare = remoteAt(repo, tmp, 'git@github-work:acme/app.git');
+    const early = earlyOnRemote(repo);
+    git(repo, ['push', '-q', 'origin', 'main:refs/heads/done']);
+    fakeGh([
+      {
+        args: ['api', '--paginate', '--slurp'],
+        replies: [{ stdout: [[pr(7, early.head, 'early', early.squash)]] }],
+      },
+      { args: ['repo', 'view'], replies: [{ code: 1, stderr: 'no default repository' }] },
+      { args: ['api'], replies: [{ stdout: [{ number: 9 }] }] },
+    ]);
+    const result = deleteRemoteMerged(repo, 'origin/main', ['early', 'done']);
+    expect(result.kept).toEqual([
+      {
+        branch: 'early',
+        reason: "couldn't check for open PRs on it: can't tell which GitHub repository origin is",
+      },
+    ]);
+    expect(result.deleted.map((row) => row.branch)).toEqual(['done']);
+    expect(remoteTip(bare, 'early')).toBe(early.tip);
+    expect(remoteTip(bare, 'done')).toBeNull();
+  });
+
+  test('restores a branch through a remote at an SSH host alias, by its name', () => {
+    const { repo, tmp } = makeRepo();
+    const bare = remoteAt(repo, tmp, 'git@github-work:acme/app.git');
+    const { tip, head, squash } = prBranch(repo, 'early');
+    git(repo, ['push', '-q', 'origin', `${head}:refs/pull/7/head`]);
+    expect(gitRun(bare, ['rev-parse', '--verify', 'refs/pull/7/head']).code).toBe(0);
+    git(repo, ['branch', '-q', 'early', tip]);
+    fakeGh([
+      {
+        args: ['api', '--paginate', '--slurp'],
+        replies: [{ stdout: [[pr(7, head, 'early', squash)]] }],
+      },
+    ]);
+    const restore = deleteMerged(repo, 'main', ['early']).deleted[0]?.restore as string;
+    expect(restore).toBe(fetchFirst(tip, 'origin', 7, branchLine('early', tip)));
+    prune(repo);
+    expect(gitRun(repo, ['cat-file', '-e', `${tip}^{commit}`]).code).not.toBe(0);
+    expect(runRestore(repo, restore)).toMatchObject({ code: 0 });
+    expect(git(repo, ['rev-parse', 'early'])).toBe(tip);
+  });
+
+  test('reads the GitHub repo through insteadOf without asking GitHub CLI', () => {
+    const { repo } = makeRepo();
+    git(repo, ['remote', 'add', 'origin', 'gh:acme/app']);
+    git(repo, ['config', 'url.https://github.com/.insteadOf', 'gh:']);
+    const calls = fakeGh([]);
+    expect(remoteGithubRepo(repo, 'origin')).toBe('acme/app');
+    expect(calls()).toEqual([]);
   });
 
   test('works from the CLI, with the remote named', () => {
@@ -329,5 +445,14 @@ describe('githubRepo', () => {
     expect(githubRepo('https://github.com/a/b')).toBe('a/b');
     expect(githubRepo('/tmp/remote.git')).toBeNull();
     expect(githubRepo('https://example.com/a/b.git')).toBeNull();
+    expect(githubRepo('https://github.com.example.com/a/b.git')).toBeNull();
+    expect(githubRepo('git@github-work:a/b.git')).toBeNull();
+  });
+
+  test('accepts a user name, a token and an SSH port', () => {
+    expect(githubRepo(`https://user@${GITHUB}/a/b.git`)).toBe('a/b');
+    expect(githubRepo(`https://user:token@${GITHUB}/a/b`)).toBe('a/b');
+    expect(githubRepo(`ssh://git@${GITHUB}:22/a/b.git`)).toBe('a/b');
+    expect(githubRepo(`me@${GITHUB}:a/b.git`)).toBe('a/b');
   });
 });
