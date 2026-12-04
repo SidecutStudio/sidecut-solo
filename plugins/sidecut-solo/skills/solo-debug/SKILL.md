@@ -38,6 +38,8 @@ Use a disposable clone for instrumentation, bisecting or changes needed only for
 
 ## Rules
 
+`solo COMMAND` means `sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" COMMAND`. When a plugin path in this skill isn't absolute, follow `references/helper-launcher.md` from the loaded plugin root.
+
 Run existing tests, linters and builds when they write only ignored build output.
 
 Do not install tools, edit source, change Git state or write elsewhere during diagnosis alone; `solo packs` filling Solo's pack cache is allowed.
