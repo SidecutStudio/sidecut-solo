@@ -83,9 +83,14 @@ function offCommand(pr: string, via: string): string[] {
   ];
 }
 
-/** One shell word, quoted only when it has to be. */
+/**
+ * One shell word, quoted only when it has to be. Braces, commas and `=` expand in bash or zsh, so
+ * only gh's own `{owner}` and `{repo}` placeholders, which neither shell expands, stay bare.
+ */
 const shellWord = (word: string) =>
-  /^[\w@%+=:,./{}-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`;
+  /^[\w@%+:./-]+$/.test(word.replaceAll(/\{(owner|repo)\}/g, 'x'))
+    ? word
+    : `'${word.replaceAll("'", "'\\''")}'`;
 const shellLine = (argv: string[]) => argv.map(shellWord).join(' ');
 
 /**
@@ -124,6 +129,8 @@ export function failedCheckSteps(
         ...(label ? ['--label', label] : method ? ['--method', method] : []),
       ]),
     },
+    /** GitHub reruns failed jobs only once their whole run has finished; these wait for it. */
+    watch: [...runIds].map((id) => shellLine(['gh', 'run', 'watch', id, ...repoFlag])),
     elsewhere,
   };
 }
@@ -237,7 +244,7 @@ export async function waitMerge(
           // Still handed off, the record keeps the turn guard's hold.
           if (!off.code) done();
           const method = typeof handed.method === 'string' ? handed.method : undefined;
-          const { commands, elsewhere } = failedCheckSteps(pr, via, method, failed);
+          const { commands, watch, elsewhere } = failedCheckSteps(pr, via, method, failed);
           const names = failed.map((check) => check.name);
           const several = elsewhere.length > 1;
           result = {
@@ -251,7 +258,7 @@ export async function waitMerge(
                 : `Required check failed: ${names.join(', ')}. The PR was taken off automerge, so nothing merges until you hand it back.`,
               ...(commands.rerun_failed.length
                 ? [
-                    `Only for a flaky or infrastructure failure (a known flaky test, a runner or network error), rerun it once per delivery: ${commands.rerun_failed.join(' and ')}; once the rerun is running, run ${commands.hand_back}.`,
+                    `Only for a flaky or infrastructure failure (a known flaky test, a runner or network error), rerun it once per delivery after its run has finished (${watch.join(' and ')} waits for that): ${commands.rerun_failed.join(' and ')}; once the rerun is running, run ${commands.hand_back}.`,
                   ]
                 : []),
               ...(elsewhere.length

@@ -732,6 +732,8 @@ describe('solo automerge and wait-merge', () => {
     expect(result.next).toContain('taken off automerge');
     expect(result.next).toContain('gh run rerun 987 --failed');
     expect(result.next).toContain('once per delivery');
+    // GitHub reruns failed jobs only once the whole run has finished.
+    expect(result.next).toContain('gh run watch 987');
     expect(result.next).toContain('deploy');
     // Off automerge, nothing is left to wait on, so the turn guard lets the turn end.
     expect(readdirSync(handoffs(repo))).toEqual([]);

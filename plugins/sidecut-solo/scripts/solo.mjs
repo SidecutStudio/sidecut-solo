@@ -3683,7 +3683,7 @@ function offCommand(pr, via) {
     `${api.repoPath}/issues/${prNumber(pr)}/labels/${encodeURIComponent(via.slice(6))}`
   ];
 }
-var shellWord = (word) => /^[\w@%+=:,./{}-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`;
+var shellWord = (word) => /^[\w@%+:./-]+$/.test(word.replaceAll(/\{(owner|repo)\}/g, "x")) ? word : `'${word.replaceAll("'", "'\\''")}'`;
 var shellLine = (argv) => argv.map(shellWord).join(" ");
 function failedCheckSteps(pr, via, method, failed) {
   const url = /^https:\/\/([^/]+)\/([\w.-]+)\/([\w.-]+)\/pull\/\d+$/.exec(pr);
@@ -3709,6 +3709,8 @@ function failedCheckSteps(pr, via, method, failed) {
         ...label ? ["--label", label] : method ? ["--method", method] : []
       ])
     },
+    /** GitHub reruns failed jobs only once their whole run has finished; these wait for it. */
+    watch: [...runIds].map((id) => shellLine(["gh", "run", "watch", id, ...repoFlag])),
     elsewhere
   };
 }
@@ -3779,7 +3781,7 @@ async function waitMerge(repo, pr, require2, timeoutS, intervalS) {
           const off = spawn(offCommand(pr, via), repo);
           if (!off.code) done();
           const method = typeof handed.method === "string" ? handed.method : void 0;
-          const { commands, elsewhere } = failedCheckSteps(pr, via, method, failed);
+          const { commands, watch, elsewhere } = failedCheckSteps(pr, via, method, failed);
           const names = failed.map((check) => check.name);
           const several = elsewhere.length > 1;
           result = {
@@ -3790,7 +3792,7 @@ async function waitMerge(repo, pr, require2, timeoutS, intervalS) {
             next: [
               off.code ? `Required check failed: ${names.join(", ")}, and taking it off automerge failed (${(off.stderr || off.stdout).trim().slice(0, 200)}). Run ${commands.off_automerge} now, before rerunning or pushing anything.` : `Required check failed: ${names.join(", ")}. The PR was taken off automerge, so nothing merges until you hand it back.`,
               ...commands.rerun_failed.length ? [
-                `Only for a flaky or infrastructure failure (a known flaky test, a runner or network error), rerun it once per delivery: ${commands.rerun_failed.join(" and ")}; once the rerun is running, run ${commands.hand_back}.`
+                `Only for a flaky or infrastructure failure (a known flaky test, a runner or network error), rerun it once per delivery after its run has finished (${watch.join(" and ")} waits for that): ${commands.rerun_failed.join(" and ")}; once the rerun is running, run ${commands.hand_back}.`
               ] : [],
               ...elsewhere.length ? [
                 `${elsewhere.join(", ")} ${several ? "aren't GitHub Actions checks" : "isn't a GitHub Actions check"}: rerun ${several ? "them from their" : "it from its"} own service.`

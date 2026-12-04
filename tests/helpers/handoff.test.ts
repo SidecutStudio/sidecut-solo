@@ -15,6 +15,18 @@ describe('steps after a failed check', () => {
       hand_back: 'solo automerge https://github.com/o/r/pull/7 --method squash',
     });
     expect(steps.elsewhere).toEqual(['deploy']);
+    expect(steps.watch).toEqual(['gh run watch 11 -R o/r', 'gh run watch 12 -R o/r']);
+  });
+
+  test('a label a shell would expand is quoted, and only the gh placeholders stay bare', () => {
+    const braces = failedCheckSteps('7', 'label auto-merge{a,b}', undefined, []);
+    expect(braces.commands.hand_back).toBe("solo automerge 7 --label 'auto-merge{a,b}'");
+    expect(braces.commands.off_automerge).toBe(
+      'gh api --method DELETE repos/{owner}/{repo}/issues/7/labels/auto-merge%7Ba%2Cb%7D',
+    );
+    expect(failedCheckSteps('7', 'label =automerge', undefined, []).commands.hand_back).toBe(
+      "solo automerge 7 --label '=automerge'",
+    );
   });
 
   test('an Enterprise host is named, and a label with a space is quoted', () => {
