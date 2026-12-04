@@ -116,6 +116,66 @@ describe('saved reviews and stacked PRs', () => {
     expect(record.owner_approval.words).toBe(words);
   }, 30_000);
 
+  const inlineMerge = (repo: string) => {
+    const head = inventory(repo).head;
+    fakeGh(provider(head));
+    return cli([
+      ...['--repo', repo, 'merge', '1', '--reviewed-head', head, '--reviewer', 'independent'],
+      ...['--review-notes', 'x', '--blocking-findings', '0', ...flags],
+    ]);
+  };
+  const saveAt = (repo: string, level: string, count: string, extra: string[] = []) =>
+    cli([
+      ...['--repo', repo, 'review', '--reviewed-head', inventory(repo).head],
+      ...['--reviewer', 'independent', '--level', level, '--review-notes', 'Read it'],
+      ...['--blocking-findings', count, ...extra],
+    ]);
+  const featureRepo = () => {
+    const { repo } = makeRepo();
+    git(repo, ['checkout', '-q', '-b', 'feature']);
+    commit(repo, 'a.ts', 'a\n', 'the change');
+    return repo;
+  };
+
+  test("an inline merge review takes the deep level of the head's saved record", () => {
+    const repo = featureRepo();
+    expect(saveAt(repo, 'deep', '2').code).toBe(0);
+    commit(repo, 'b.ts', 'b\n', 'fix');
+    expect(saveAt(repo, 'deep', '0').code).toBe(0);
+    const merged = inlineMerge(repo);
+    expect(merged.stderr).not.toContain('Blocked');
+    expect(merged.code).toBe(0);
+  }, 30_000);
+
+  test("an inline merge review after a fix-diff review with a major takes the head's saved level", () => {
+    const repo = featureRepo();
+    expect(saveAt(repo, 'standard', '0').code).toBe(0);
+    commit(repo, 'b.ts', 'b\n', 'fix');
+    expect(saveAt(repo, 'standard', '1', ['--scope', 'fix-diff']).code).toBe(0);
+    commit(repo, 'c.ts', 'c\n', 'fix again');
+    expect(saveAt(repo, 'standard', '0').code).toBe(0);
+    const merged = inlineMerge(repo);
+    expect(merged.stderr).not.toContain('Blocked');
+    expect(merged.code).toBe(0);
+  }, 30_000);
+
+  test('an inline merge review of an owner-approved extra deep round merges', () => {
+    const repo = featureRepo();
+    for (let i = 0; i < 3; i++) {
+      commit(repo, `r${i}.ts`, `${i}\n`, `round ${i}`);
+      expect(saveAt(repo, 'deep', '0').code).toBe(0);
+    }
+    commit(repo, 'r3.ts', '3\n', 'round 3');
+    expect(saveAt(repo, 'deep', '0', ['--owner-approved', 'One more full round']).code).toBe(0);
+    expect(inlineMerge(repo).code).toBe(0);
+  }, 30_000);
+
+  test('an inline merge review with fewer findings than the saved record is refused', () => {
+    const repo = featureRepo();
+    expect(saveAt(repo, 'standard', '1').code).toBe(0);
+    expect(inlineMerge(repo).stderr).toContain('fewer findings');
+  }, 30_000);
+
   test("a review file's owner_approval is never written into the saved record", () => {
     const { repo } = makeRepo();
     const head = inventory(repo).head;
@@ -564,6 +624,45 @@ describe('deep review rounds', () => {
     // A deep review that left only minors doesn't hold the next one at deep.
     fix(repo);
     expect(save(repo, 'deep', '0').code).toBe(0);
+    fix(repo);
+    expect(save(repo, 'standard', '0').code).toBe(0);
+  }, 30_000);
+
+  const stacked = (squashed: boolean) => {
+    const { repo } = makeRepo();
+    writeFileSync(settingsPath(repo, 'config.local.toml'), 'base_branch = "main"\n');
+    git(repo, ['checkout', '-q', '-b', 'p1']);
+    for (let i = 0; i < 3; i++) {
+      fix(repo);
+      expect(save(repo, 'deep', '0').code).toBe(0);
+    }
+    git(repo, ['checkout', '-q', '-b', 'p2']);
+    fix(repo);
+    if (squashed) {
+      git(repo, ['checkout', '-q', 'main']);
+      commit(repo, 'other.txt', 'other\n', 'other work');
+      git(repo, ['merge', '-q', '--squash', 'p1']);
+      git(repo, ['commit', '-q', '-m', 'p1, squashed']);
+      git(repo, ['checkout', '-q', 'p2']);
+      git(repo, ['merge', '-q', '--no-edit', 'main']);
+    }
+    return JSON.parse(save(repo, 'deep', '0').stdout).deep_rounds.used;
+  };
+
+  test("a PR stacked on another doesn't inherit the lower PR's deep rounds", () => {
+    expect(stacked(false)).toBe(1);
+  }, 30_000);
+
+  test('a stacked PR keeps its own rounds after the PR below is squash-merged and main merged in', () => {
+    expect(stacked(true)).toBe(1);
+  }, 30_000);
+
+  test("a deep review with majors on the PR below doesn't hold the stacked PR at deep", () => {
+    const { repo } = makeRepo();
+    git(repo, ['checkout', '-q', '-b', 'p1']);
+    fix(repo);
+    expect(save(repo, 'deep', '2').code).toBe(0);
+    git(repo, ['checkout', '-q', '-b', 'p2']);
     fix(repo);
     expect(save(repo, 'standard', '0').code).toBe(0);
   }, 30_000);

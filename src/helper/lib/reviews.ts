@@ -22,6 +22,7 @@ export type Review = {
   level?: string;
   scope?: string;
   deep_round?: number;
+  branch?: string;
   owner_approval?: { words: string; at: string; decision?: string };
   earlier_approvals?: { words: string; at: string; decision?: string }[];
   at?: string;
@@ -91,7 +92,7 @@ const short = (sha: string) => sha.slice(0, 12);
 function judge(repo: string, head: string, review: Review, cap: number, base?: string) {
   const scope = review.scope ?? 'whole';
   const level = review.level;
-  const { target, records: linked } = changeReviews(repo, head, base);
+  const { target, branch, records: linked } = changeReviews(repo, head, base);
   const saved = loadReview(repo, head);
   const fatal: string[] = [];
   const refusals: Refusal[] = [];
@@ -167,19 +168,30 @@ function judge(repo: string, head: string, review: Review, cap: number, base?: s
         overrode: `replacing the ${old} saved for this head`,
       });
   }
-  return { linked, saved, fatal, refusals, round, target };
+  return { linked, saved, fatal, refusals, round, target, branch };
 }
 
 /**
  * Why `solo merge` can't rely on a review given inline or in a file: the same rules `solo review`
- * applies against the change's saved records. The owner's approval is recorded only by
- * `solo review`, so here every refusal stands.
+ * applies against the change's saved records. A level or scope it leaves out comes from the record
+ * saved for its head, whose fewer findings it may not undercut. The owner's approval is recorded
+ * only by `solo review`, so the refusals stand unless that record's approval covers the same
+ * decision.
  */
 export function unsavedReviewProblems(repo: string, review: Review, cap = 3, base?: string) {
   const head = review.head ?? '';
   if (!FULL_SHA.test(head) || gitRun(repo, ['cat-file', '-e', `${head}^{commit}`]).code) return [];
-  const judged = judge(repo, head, review, cap, base);
-  const reasons = [...judged.fatal, ...judged.refusals.map((item) => item.reason)];
+  const kept = loadReview(repo, head);
+  const filled = kept
+    ? { ...review, level: review.level ?? kept.level, scope: review.scope ?? kept.scope }
+    : review;
+  const judged = judge(repo, head, filled, cap, base);
+  const decision = judged.refusals.map((item) => item.overrode).join('; ');
+  const approved = kept && approvals(kept).some((given) => decision && given.decision === decision);
+  const reasons = [
+    ...judged.fatal,
+    ...(approved ? [] : judged.refusals.map((item) => item.reason)),
+  ];
   return reasons.length
     ? [
         `${reasons.join('; ')}. Record the review with \`solo review\` (with --owner-approved if the owner chose it), then merge with the saved review`,
@@ -243,6 +255,7 @@ export function saveReview(
       'review: --owner-approved: these words already approved the same decision on another head of this change. Ask the owner and quote their reply to this decision exactly',
     );
   const saved = judged?.saved;
+  const branch = judged ? judged.branch : branchFor(repo, head, landing(repo, base));
   // Only `solo review --owner-approved` records an approval; a merge's review file never does.
   const approval = words ? { words, at: now(), decision } : undefined;
   const history = saved ? approvals(saved) : [];
@@ -252,6 +265,7 @@ export function saveReview(
     blocking_findings: review.blocking_findings,
     notes: review.notes,
     ...(review.level ? { level: review.level, scope } : {}),
+    ...(branch ? { branch } : {}),
     ...(judged?.round ? { deep_round: judged.round } : {}),
     ...(approval ? { owner_approval: approval } : {}),
     ...(history.length ? { earlier_approvals: history } : {}),
@@ -310,6 +324,33 @@ function landing(repo: string, base?: string): string | undefined {
   ].find((ref) => !gitRun(repo, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]).code);
 }
 
+/**
+ * The branch a review of `head` belongs to, other than the merge target's: one ending at `head`
+ * (the checked-out one first), else the checked-out one when it holds `head`, else any holding it.
+ * Empty when no local branch holds it.
+ */
+function branchFor(repo: string, head: string, target?: string): string {
+  const skip = target?.replace(/^refs\/(remotes\/origin|heads)\//, '');
+  const holding = gitRun(repo, [
+    'for-each-ref',
+    '--format=%(refname:short) %(objectname)',
+    '--contains',
+    head,
+    'refs/heads/',
+  ])
+    .stdout.split('\n')
+    .map((line) => line.trim().split(' '))
+    .filter(([name]) => name && name !== skip);
+  const current = gitRun(repo, ['symbolic-ref', '--short', '-q', 'HEAD']).stdout.trim();
+  const ending = holding.filter(([, sha]) => sha === head);
+  const pick =
+    ending.find(([name]) => name === current) ??
+    ending[0] ??
+    holding.find(([name]) => name === current) ??
+    holding[0];
+  return pick?.[0] ?? '';
+}
+
 /** Saved reviews of the commits `wanted` names, skipping `except`. */
 function savedReviews(repo: string, wanted: Set<string>, except?: string): Saved[] {
   const dir = reviewDir(repo);
@@ -326,12 +367,14 @@ function savedReviews(repo: string, wanted: Set<string>, except?: string): Saved
 
 /**
  * The saved reviews of `head`'s change, oldest first by ancestry: records of `head`'s commits that
- * aren't on the merge target. A record whose tree is on the target (a squash merge) has landed, and
- * so have the records below it. With no merge target, no earlier records count.
+ * aren't on the merge target and were saved on the same branch. A change is its branch, so a PR
+ * stacked below keeps its own records. A record whose tree is on the target (a squash merge) has
+ * landed, and so have the records below it. With no merge target, no earlier records count.
  */
 function changeReviews(repo: string, head: string, base?: string) {
   const target = landing(repo, base);
-  if (!target) return { target, records: [] as Saved[] };
+  const branch = branchFor(repo, head, target);
+  if (!target) return { target, branch, records: [] as Saved[] };
   // Newest first, every commit before its parents.
   const listed = gitRun(repo, ['log', '--topo-order', '--format=%H %T', head, '--not', target]);
   const order = new Map<string, number>();
@@ -350,10 +393,12 @@ function changeReviews(repo: string, head: string, base?: string) {
   const records = mine
     .filter(
       (item) =>
-        !landed.includes(item) && !landed.some((done) => isAncestor(repo, item.head, done.head)),
+        (item.review.branch ?? '') === branch &&
+        !landed.includes(item) &&
+        !landed.some((done) => isAncestor(repo, item.head, done.head)),
     )
     .sort((a, b) => (order.get(b.head) ?? 0) - (order.get(a.head) ?? 0));
-  return { target, records };
+  return { target, branch, records };
 }
 
 /** Saved reviews of this change's commits below `head`, nearest first. */
