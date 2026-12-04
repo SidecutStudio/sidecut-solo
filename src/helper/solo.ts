@@ -17,6 +17,7 @@ import {
   gate,
   listMerged,
   merge,
+  missingRunsNext,
   push,
 } from './lib/delivery.ts';
 import { docsCheck } from './lib/docs.ts';
@@ -248,6 +249,11 @@ const COMMANDS: Record<string, Spec> = {
       'no-wait': { kind: 'flag', about: 'hand off and return; run wait-merge next' },
       timeout: { kind: 'string', about: 'seconds to wait before giving up (default 540)' },
       interval: { kind: 'string', about: 'seconds between reads (default 30)' },
+      'runs-due': {
+        kind: 'string',
+        about:
+          'seconds GitHub gets to start workflow runs for the head before the PR is closed and reopened once (default 180)',
+      },
       ...AUTHORIZATION,
       ...REQUIRE,
     },
@@ -738,14 +744,17 @@ async function main(argv: string[]): Promise<number> {
     case 'brief':
       process.stdout.write(`${brief(repo, settings)}\n`);
       return 0;
-    case 'checks':
-      result = collectChecks(
+    case 'checks': {
+      const seen = collectChecks(
         repo,
         positional(0),
         required,
         args['reviewed-head'] as string | undefined,
       );
+      const next = missingRunsNext(repo, positional(0), seen);
+      result = next ? { ...seen, next } : seen;
       break;
+    }
     case 'automerge':
       result = await automerge(repo, positional(0), {
         label: args.label as string | undefined,
@@ -756,6 +765,7 @@ async function main(argv: string[]): Promise<number> {
         wait: !args['no-wait'],
         timeoutS: Number(args.timeout ?? 540),
         intervalS: Number(args.interval ?? 30),
+        runsDueS: Number(args['runs-due'] ?? 180),
       });
       break;
     case 'wait-merge':

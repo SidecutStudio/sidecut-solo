@@ -3,7 +3,9 @@
 // required checks, makes the handoff, writes solo-handoffs/pr-<n>.json under the Git common
 // directory for this worktree, and waits. A required check GitHub hasn't created yet, such as a job
 // waiting on the jobs it needs, is waited for before the handoff: GitHub counts a skipped job as
-// passed, so nothing is handed off until the check is there to be judged. `solo wait-merge` waits on its own: it marks itself as the
+// passed, so nothing is handed off until the check is there to be judged. When GitHub never started
+// a workflow run for the head, the wait closes and reopens the PR once to start them. `solo
+// wait-merge` waits on its own: it marks itself as the
 // record's waiter until the end of the wait it announces, polls the PR, and returns when it merges,
 // closes, stops being handed off, a required check fails or the wait runs out. A failed check takes
 // the PR off automerge and returns the commands to rerun it or hand it back. The Stop hook trusts
@@ -12,11 +14,13 @@ import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   collectChecks,
+  noRunsText,
   openPrs,
   prApi,
   protectedChecks,
-  runsUnfinished,
+  reopenCommands,
   validatePr,
+  workflowRuns,
 } from './delivery.ts';
 import { commonDir, git, spawn, WorkflowError } from './git.ts';
 import { lastReviewedBefore, loadReview, reviewProblems, unreviewedCommits } from './reviews.ts';
@@ -292,7 +296,8 @@ export async function waitMerge(
 }
 
 /**
- * The PR's required checks, and the missing ones a workflow run on the head can still report.
+ * The PR's required checks, the missing ones a workflow run on the head can still report, and
+ * whether every one is missing with no workflow run at all for the head (`noRuns`).
  */
 function readChecks(repo: string, pr: string, require: string[]) {
   const missing = (read: ReturnType<typeof collectChecks>) =>
@@ -300,10 +305,70 @@ function readChecks(repo: string, pr: string, require: string[]) {
       .filter((check) => check.bucket === 'missing')
       .map((check) => String(check.name));
   const seen = collectChecks(repo, pr, require);
-  if (!missing(seen).length) return { seen, awaited: [] };
-  if (runsUnfinished(repo, pr, seen.head)) return { seen, awaited: missing(seen) };
+  if (!missing(seen).length) return { seen, awaited: [], noRuns: false };
+  const runs = workflowRuns(repo, pr, seen.head);
+  if (runs.unfinished) return { seen, awaited: missing(seen), noRuns: false };
+  const noRuns = !runs.total && missing(seen).length === seen.required_checks.length;
+  if (noRuns) return { seen, awaited: [], noRuns };
   // A run that finished between the two reads reported after the first one: read again.
-  return { seen: collectChecks(repo, pr, require), awaited: [] };
+  return { seen: collectChecks(repo, pr, require), awaited: [], noRuns: false };
+}
+
+/**
+ * The step while every required check is missing and GitHub lists no workflow run for the head.
+ * The runs are overdue `dueMs` after the latest of the push, the PR's opening and the first time
+ * this wait saw none: then close and reopen the PR, once per wait and head, and give up if
+ * nothing starts within `dueMs` of that.
+ */
+export function missingRunsStep(state: {
+  now: number;
+  dueMs: number;
+  firstSeen: number;
+  pushedAt?: number;
+  createdAt?: number;
+  reopenedAt?: number;
+}): 'wait' | 'reopen' | 'give-up' {
+  if (state.reopenedAt !== undefined)
+    return state.now - state.reopenedAt >= state.dueMs ? 'give-up' : 'wait';
+  const since = Math.max(
+    state.firstSeen,
+    state.pushedAt ?? Number.NEGATIVE_INFINITY,
+    state.createdAt ?? Number.NEGATIVE_INFINITY,
+  );
+  return state.now - since >= state.dueMs ? 'reopen' : 'wait';
+}
+
+/** When GitHub recorded the push that made `head` the tip of the PR's branch, if it can say. */
+function pushedAt(repo: string, pr: string, view: Record<string, unknown>, head: string) {
+  // A fork's pushes are in the fork's activity, not this repository's.
+  if (!view.headRefName || view.headRepo !== view.baseRepo) return undefined;
+  const api = prApi(pr);
+  const ref = encodeURIComponent(`refs/heads/${String(view.headRefName)}`);
+  const run = spawn(
+    ['gh', 'api', ...api.host, `${api.repoPath}/activity?ref=${ref}&per_page=100`],
+    repo,
+  );
+  if (run.code) return undefined;
+  try {
+    const listed = JSON.parse(run.stdout) as { after?: string; timestamp?: string }[];
+    const stamp = Date.parse(listed.find((item) => item.after === head)?.timestamp ?? '');
+    return Number.isNaN(stamp) ? undefined : stamp;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Closes and reopens the PR so GitHub starts its pull_request runs; says why closing failed. */
+function reopen(repo: string, pr: string): string | undefined {
+  const { close, reopen: open } = reopenCommands(pr);
+  const closed = spawn(close, repo);
+  if (closed.code) return (closed.stderr || closed.stdout).trim().slice(0, 200) || 'exit 1';
+  const opened = spawn(open, repo);
+  if (opened.code)
+    throw new WorkflowError(
+      `Closed PR ${prNumber(pr)} to start its workflow runs, but reopening it failed (${(opened.stderr || opened.stdout).trim().slice(0, 200)}): reopen it now with ${open.join(' ')}`,
+    );
+  return undefined;
 }
 
 /**
@@ -313,21 +378,56 @@ function readChecks(repo: string, pr: string, require: string[]) {
 async function createdChecks(repo: string, pr: string, options: AutomergeOptions, until: number) {
   const interval = options.intervalS * 1000;
   let failures = 0;
+  // Per head: when this wait first saw no runs, the push time GitHub gives, and this wait's reopen.
+  const firstSeen = new Map<string, number>();
+  const pushed = new Map<string, number | undefined>();
+  const reopened = new Map<string, number>();
+  const notes: string[] = [];
   for (;;) {
     try {
-      const read = readChecks(repo, pr, options.require);
+      const got = readChecks(repo, pr, options.require);
       failures = 0;
-      const view = read.seen.pr as { state?: string; mergeStateStatus?: string };
+      const view = got.seen.pr as { state?: string; mergeStateStatus?: string; createdAt?: string };
+      const head = got.seen.head;
       const blocked =
         options.problems.length > 0 ||
         view.state !== 'OPEN' ||
         view.mergeStateStatus === 'DIRTY' ||
-        !loadReview(repo, read.seen.head) ||
-        read.seen.required_checks.some((check) =>
+        !loadReview(repo, head) ||
+        got.seen.required_checks.some((check) =>
           ['fail', 'cancel', 'skipping'].includes(String(check.bucket)),
         );
-      if (blocked || !read.awaited.length || !options.wait || Date.now() + interval > until)
-        return read;
+      const done = (end: { gaveUp?: boolean; reopenFailed?: string } = {}) => ({
+        ...got,
+        notes,
+        reopened: reopened.has(head),
+        gaveUp: Boolean(end.gaveUp),
+        reopenFailed: end.reopenFailed,
+      });
+      if (blocked || !options.wait || Date.now() + interval > until) return done();
+      if (!got.awaited.length && !got.noRuns) return done();
+      if (got.noRuns) {
+        if (!firstSeen.has(head)) firstSeen.set(head, Date.now());
+        if (!pushed.has(head)) pushed.set(head, pushedAt(repo, pr, got.seen.pr, head));
+        const created = Date.parse(view.createdAt ?? '');
+        const step = missingRunsStep({
+          now: Date.now(),
+          dueMs: options.runsDueS * 1000,
+          firstSeen: firstSeen.get(head) as number,
+          pushedAt: pushed.get(head),
+          createdAt: Number.isNaN(created) ? undefined : created,
+          reopenedAt: reopened.get(head),
+        });
+        if (step === 'give-up') return done({ gaveUp: true });
+        if (step === 'reopen') {
+          const failed = reopen(repo, pr);
+          if (failed) return done({ reopenFailed: failed });
+          reopened.set(head, Date.now());
+          notes.push(
+            `GitHub had started no workflow run for head ${head.slice(0, 12)}, so Solo closed and reopened PR ${prNumber(pr)} to start them.`,
+          );
+        }
+      }
     } catch (error) {
       // One bad answer mustn't lose a long wait. A push mid-read is read again; the new head then
       // has no review and is refused.
@@ -351,6 +451,8 @@ export type AutomergeOptions = {
   wait: boolean;
   timeoutS: number;
   intervalS: number;
+  /** Seconds GitHub gets to start workflow runs for the head before the PR is closed and reopened. */
+  runsDueS: number;
 };
 
 /**
@@ -360,15 +462,23 @@ export type AutomergeOptions = {
  */
 export async function automerge(repo: string, pr: string, options: AutomergeOptions) {
   validatePr(pr);
-  if (!(options.timeoutS > 0) || !(options.intervalS > 0))
-    throw new WorkflowError('--timeout and --interval must be positive numbers of seconds');
+  if (!(options.timeoutS > 0) || !(options.intervalS > 0) || !(options.runsDueS >= 0))
+    throw new WorkflowError(
+      '--timeout and --interval must be positive numbers of seconds, and --runs-due zero or more',
+    );
   if (options.label !== undefined && !MERGE_LABEL.test(options.label))
     throw new WorkflowError(
       `automerge: ${options.label} doesn't look like a merge label (automerge, auto-merge); the turn guard reads only those`,
     );
   const reasons = [...options.problems];
   const until = Date.now() + options.timeoutS * 1000;
-  const { seen, awaited } = await createdChecks(repo, pr, options, until);
+  const { seen, awaited, noRuns, notes, reopened, gaveUp, reopenFailed } = await createdChecks(
+    repo,
+    pr,
+    options,
+    until,
+  );
+  const note = notes.length ? { note: notes.join(' ') } : {};
   const view = seen.pr as { state?: string };
   if (view.state !== 'OPEN') reasons.push(`PR ${pr} is ${String(view.state).toLowerCase()}`);
   const review = loadReview(repo, seen.head);
@@ -386,6 +496,21 @@ export async function automerge(repo: string, pr: string, options: AutomergeOpti
     .filter((check) => !['pass', 'pending'].includes(String(check.bucket)))
     .map((check) => `${String(check.name)} (${String(check.bucket)})`);
   if (unfit.length) reasons.push(`required checks not passed or running: ${unfit.join(', ')}`);
+  if (noRuns) {
+    const missing = seen.required_checks.map((check) => String(check.name));
+    const { close, reopen: open } = reopenCommands(pr);
+    const by = `${close.join(' ')} && ${open.join(' ')}`;
+    const head = seen.head.slice(0, 12);
+    reasons.push(
+      reopenFailed
+        ? `GitHub lists no workflow run for head ${head}, and closing PR ${prNumber(pr)} to start them failed (${reopenFailed}): close and reopen it by hand (${by}), then run solo automerge again`
+        : reopened && gaveUp
+          ? `GitHub still lists no workflow run for head ${head} ${options.runsDueS} seconds after Solo closed and reopened PR ${prNumber(pr)} to start them, so ${missing.join(', ')} will never report: check that the workflow runs on pull_request and that GitHub Actions is up, then close and reopen it by hand (${by}) and run solo automerge again`
+          : reopened
+            ? `Solo closed and reopened PR ${prNumber(pr)} to start the workflow runs for head ${head}, and the wait ran out before any started: run solo automerge again, with a --timeout of at least ${options.runsDueS} seconds, to keep waiting for them`
+            : noRunsText(pr, seen.head, missing),
+    );
+  }
   if (awaited.length)
     reasons.push(
       `${awaited.join(', ')} ${awaited.length > 1 ? "aren't" : "isn't"} created yet while a workflow run on this head is still going: run solo automerge again without --no-wait, with a --timeout long enough for the run, and it hands off once there`,
@@ -437,6 +562,7 @@ export async function automerge(repo: string, pr: string, options: AutomergeOpti
     return {
       pr: number,
       head: seen.head,
+      ...note,
       status: 'ready-to-merge' as const,
       next: `Nothing to hand off: every required check passed on this head and GitHub reports it clean. Run solo merge ${number} now; the same permission covers it, so don't ask again.`,
     };
@@ -486,7 +612,7 @@ export async function automerge(repo: string, pr: string, options: AutomergeOpti
     at: now(),
     blocks: 0,
   });
-  const handed = { pr: number, head: seen.head, via };
+  const handed = { pr: number, head: seen.head, via, ...note };
   if (!options.wait)
     return {
       ...handed,

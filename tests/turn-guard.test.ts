@@ -603,6 +603,174 @@ describe('solo automerge and wait-merge', () => {
     const done = automerge(repo, '--label', 'automerge', '--timeout', '30');
     expect(done.stderr).toContain('gate (missing)');
     expect(posted(calls())).toBe(false);
+    expect(reopenCalls(calls())).toEqual([]);
+  });
+
+  // GitHub sometimes starts no pull_request run for a new head; reopening the PR starts them.
+  const noRuns = (head: string, ...later: { status: string }[][]): Rule => ({
+    args: ['api', `repos/{owner}/{repo}/actions/runs?head_sha=${head}&per_page=100`],
+    replies: [
+      { workflow_runs: [], total_count: 0 },
+      ...later.map((runs) => ({ workflow_runs: runs })),
+    ].map((stdout) => ({ stdout })),
+  });
+  const activity = (head: string, minutesAgo: number): Rule => ({
+    args: ['api', 'repos/{owner}/{repo}/activity?ref=refs%2Fheads%2Ffeature&per_page=100'],
+    replies: [
+      {
+        stdout: [
+          {
+            after: head,
+            activity_type: 'branch_creation',
+            timestamp: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
+          },
+        ],
+      },
+    ],
+  });
+  const patch: Rule = { args: ['api', '--method', 'PATCH'], replies: [{ stdout: {} }] };
+  const reopenCalls = (calls: string[][]) =>
+    calls.filter((call) => call.includes('PATCH')).map((call) => call.at(-1));
+  const closeAndReopen =
+    'gh api --method PATCH repos/{owner}/{repo}/pulls/461 -f state=closed && gh api --method PATCH repos/{owner}/{repo}/pulls/461 -f state=open';
+
+  const openedAgo = (head: string, minutes: number) => ({
+    stdout: {
+      ...rest(head, false),
+      created_at: new Date(Date.now() - minutes * 60_000).toISOString(),
+    },
+  });
+  /** A reviewed PR whose head GitHub started no run for, opened and pushed that many minutes ago. */
+  const stalled = (head: string, opened: number, pushed = opened): Rule[] => [
+    { args: ['api', PR], replies: [openedAgo(head, opened)] },
+    gateRuns('absent'),
+    noRuns(head),
+    activity(head, pushed),
+    patch,
+    ...ruleset,
+    handOff,
+    statuses,
+  ];
+
+  test('closes and reopens a PR once when GitHub started no run for its head, then hands off', () => {
+    const repo = soloRepo();
+    const head = git(repo, ['rev-parse', 'HEAD']);
+    reviewed(repo, head);
+    const open = openedAgo(head, 10);
+    const calls = fakeGh([
+      {
+        args: ['api', PR],
+        replies: [open, open, open, open, open, open, { stdout: rest(head, true) }],
+      },
+      gateRuns('absent', 'absent', 'running'),
+      noRuns(head, [{ status: 'in_progress' }]),
+      activity(head, 10),
+      patch,
+      ...ruleset,
+      handOff,
+      statuses,
+      labels('automerge'),
+    ]);
+    const done = automerge(repo, '--timeout', '30', '--runs-due', '0');
+    expect(done.stderr).toBe('');
+    const output = JSON.parse(done.stdout);
+    expect(output.status).toBe('merged');
+    expect(output.note).toContain('closed and reopened PR 461');
+    expect(reopenCalls(calls())).toEqual(['state=closed', 'state=open']);
+    expect(posted(calls())).toBe(true);
+    expect(readdirSync(handoffs(repo))).toEqual([]);
+  });
+
+  test('a reopen that starts nothing within the due time is not repeated: it blocks and says so', () => {
+    const repo = soloRepo();
+    const head = git(repo, ['rev-parse', 'HEAD']);
+    reviewed(repo, head);
+    const calls = fakeGh(stalled(head, 10));
+    const done = automerge(repo, '--timeout', '30', '--runs-due', '0.3');
+    expect(done.code).toBe(2);
+    expect(done.stderr).toContain('still lists no workflow run');
+    expect(done.stderr).toContain('after Solo closed and reopened PR 461');
+    expect(done.stderr).toContain(closeAndReopen);
+    expect(reopenCalls(calls())).toEqual(['state=closed', 'state=open']);
+    expect(posted(calls())).toBe(false);
+  });
+
+  test('a wait that runs out soon after its reopen says to wait again, not that runs never started', () => {
+    const repo = soloRepo();
+    const head = git(repo, ['rev-parse', 'HEAD']);
+    reviewed(repo, head);
+    // The reopen is due at once, and closing and reopening outlast the wait, so it ends first.
+    const slow: Rule = {
+      args: ['api', '--method', 'PATCH'],
+      replies: [{ stdout: {}, sleep: 2.5 }],
+    };
+    const calls = fakeGh([slow, ...stalled(head, 10)]);
+    const done = automerge(repo, '--timeout', '4', '--runs-due', '0');
+    expect(done.code).toBe(2);
+    expect(reopenCalls(calls())).toEqual(['state=closed', 'state=open']);
+    expect(done.stderr).toContain('the wait ran out before any started');
+    expect(done.stderr).toContain('run solo automerge again');
+    expect(done.stderr).not.toContain('still lists no workflow run');
+  });
+
+  test('a branch pushed long before its PR opened is not reopened on the first look', () => {
+    const repo = soloRepo();
+    const head = git(repo, ['rev-parse', 'HEAD']);
+    reviewed(repo, head);
+    const calls = fakeGh(stalled(head, 1, 30));
+    const done = automerge(repo, '--timeout', '1');
+    expect(done.code).toBe(2);
+    expect(reopenCalls(calls())).toEqual([]);
+    expect(done.stderr).toContain(closeAndReopen);
+  });
+
+  test("an earlier run's reopen doesn't count for a rerun, which waits the full time again", () => {
+    const repo = soloRepo();
+    const head = git(repo, ['rev-parse', 'HEAD']);
+    reviewed(repo, head);
+    // What an earlier build left after its own reopen of this head.
+    mkdirSync(handoffs(repo), { recursive: true });
+    writeFileSync(
+      join(handoffs(repo), 'reopened-pr-461.json'),
+      JSON.stringify({ head, at: new Date(Date.now() - 10 * 60_000).toISOString() }),
+    );
+    const calls = fakeGh(stalled(head, 20));
+    const done = automerge(repo, '--timeout', '1');
+    expect(done.code).toBe(2);
+    expect(done.stderr).not.toContain('after Solo closed and reopened');
+    expect(done.stderr).toContain(closeAndReopen);
+    expect(reopenCalls(calls())).toEqual([]);
+  });
+
+  test('without permission, or before the runs are overdue, nothing is reopened and the commands are given', () => {
+    const repo = soloRepo();
+    const head = git(repo, ['rev-parse', 'HEAD']);
+    reviewed(repo, head);
+    const rules = (minutesAgo: number): Rule[] => [
+      { args: ['api', PR], replies: [{ stdout: rest(head, false) }] },
+      gateRuns('absent'),
+      noRuns(head),
+      activity(head, minutesAgo),
+      patch,
+      ...ruleset,
+      handOff,
+      statuses,
+    ];
+    let calls = fakeGh(rules(10));
+    const unallowed = cli([
+      ...['--repo', repo, 'automerge', '461', '--require-check', 'gate', '--interval', '0.05'],
+      ...['--timeout', '5'],
+    ]);
+    expect(unallowed.code).toBe(2);
+    expect(unallowed.stderr).toContain('GitHub lists no workflow run for head');
+    expect(unallowed.stderr).toContain(closeAndReopen);
+    expect(reopenCalls(calls())).toEqual([]);
+    calls = fakeGh(rules(0));
+    const early = automerge(repo, '--timeout', '1');
+    expect(early.code).toBe(2);
+    expect(early.stderr).toContain(closeAndReopen);
+    expect(reopenCalls(calls())).toEqual([]);
+    expect(posted(calls())).toBe(false);
   });
 
   test('auto-merge counts the checks a ruleset requires', () => {

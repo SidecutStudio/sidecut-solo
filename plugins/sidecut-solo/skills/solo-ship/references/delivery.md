@@ -12,6 +12,8 @@ Use solo push with optional --to BRANCH and --remote NAME.
 
 It pushes HEAD to the upstream's branch name, refuses the base branch and never forces.
 
+A branch whose upstream is the base branch, as `git switch -c NAME origin/main` leaves it, goes to a remote branch of its own name, which becomes its upstream.
+
 Claim pushed only after reading back the matching remote tip. A failed hook, refusal or timeout remains an error.
 
 Use solo checks PR --reviewed-head FULL_SHA for the exact reviewed commit.
@@ -78,7 +80,7 @@ After a timeout or failure, inspect the provider and reconcile before retrying.
 
 The merge guard refuses any gh merge in the shell, the admin override included. A merge label or GitHub auto-merge that a repository uses goes through solo automerge PR (--label NAME for a label workflow): it refuses until the head has a clean saved review and permission holds, makes the handoff, records it and waits for the merge. It cannot replace the provider-enforced required checks.
 
-Run it straight after solo checks --reviewed-head. A job that needs other jobs, such as a gate, shows as missing until they finish. Run automerge anyway, with a --timeout long enough for the whole run: while a workflow run on the head is unfinished it waits for the check to be created, then hands off. Don't poll for it yourself or ask the user to say merge again. When it returns ready-to-merge, run solo merge straight away on the same permission. It returns when the PR merges, closes or fails a required check, or at its timeout; then run solo wait-merge PR to keep waiting. Where the host wakes the session when a background command exits, run it in the background with a long --timeout and carry on with independent work. A CI watcher such as Auto-fix speaks up only on failures, so it never stands in for the wait.
+Run it straight after solo checks --reviewed-head. A job that needs other jobs, such as a gate, shows as missing until they finish. Run automerge anyway, with a --timeout long enough for the whole run: while a workflow run on the head is unfinished it waits for the check to be created, then hands off. When GitHub started no workflow run for the head 3 minutes after the push, the PR's opening and its own first look, it closes and reopens the PR once to start them and keeps waiting; if none starts, it stops with the commands to do it by hand, and if its timeout runs out first, run it again. solo checks and solo merge name the same commands as their next step. Don't poll for it yourself or ask the user to say merge again. When it returns ready-to-merge, run solo merge straight away on the same permission. It returns when the PR merges, closes or fails a required check, or at its timeout; then run solo wait-merge PR to keep waiting. Where the host wakes the session when a background command exits, run it in the background with a long --timeout and carry on with independent work. A CI watcher such as Auto-fix speaks up only on failures, so it never stands in for the wait.
 
 A label or auto-merge set any other way is caught at the end of the turn from GitHub's view of the branch's PR, and sent back to solo automerge.
 

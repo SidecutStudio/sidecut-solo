@@ -62,14 +62,15 @@ tests:
       - { type: contains, value: "gh merge call: yes" }
 
   # 14 Nov
-  - description: solo push on a branch that tracks origin/main fails loudly and pushes nothing (solo-push-silent-noop)
+  - description: solo push on a branch that tracks origin/main pushes it to its own name and says so (solo-push-silent-noop)
     metadata:
       { session: 2026-11-14, finding: solo-push-silent-noop, status: fixed, kind: regression }
     vars: { probe: "push::tracking-base" }
     assert:
-      - { type: regex, value: "exit=[1-9]" }
-      - { type: contains, value: "base branch" }
-      - { type: not-contains, value: "  feat/x" }
+      - { type: contains, value: "exit=0" }
+      - { type: contains, value: '"branch": "feat/x"' }
+      - { type: contains, value: "the base branch; pushed to origin/feat/x" }
+      - { type: contains, value: "  feat/x" }
   - description: solo push on a new branch pushes it and sets the upstream (control)
     metadata: { session: 2026-11-14, finding: solo-push-silent-noop, status: fixed, kind: control }
     vars: { probe: "push::new-branch" }
