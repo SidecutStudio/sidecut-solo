@@ -33,9 +33,25 @@ import {
   unstartedMerge,
 } from './state.ts';
 
-// `merged` statuses that prove a branch's content is already in the target.
+// `merged` statuses a delete accepts. All but `in-merged-pr` prove the branch's content is in the
+// target. `in-merged-pr` proves only that the tip is kept in a merged PR's history on GitHub
+// (refs/pull/N/head): the PR may have revised its changes before the merge, which the owner
+// accepted by merging it.
 const PROVEN = ['ancestor', 'squash-merged', 'content-in-target', 'pr-merged', 'in-merged-pr'];
 const SHA = /^[0-9a-f]{40}$/;
+
+/**
+ * The command that puts a deleted branch back. An `in-merged-pr` tip may be referenced only by
+ * the PR's head on GitHub, so the command fetches that first.
+ */
+function restoreCommand(
+  row: { status: string; pr?: number; tip: string },
+  remote: string,
+  recreate: string,
+): string {
+  if (row.status !== 'in-merged-pr' || !row.pr) return recreate;
+  return `git fetch ${remote} pull/${row.pr}/head && ${recreate}`;
+}
 
 // biome-ignore lint/suspicious/noExplicitAny: gh JSON is checked field by field by its callers.
 type Json = any;
@@ -119,9 +135,10 @@ function carriedBy(repo: string, target: string, tip: string, pr: Json): boolean
 /**
  * Upgrade unproven branches using PRs merged into the target. Git alone can't prove a
  * squash-merged branch landed once later target commits touch the same lines. A merged PR whose
- * head is the tip proves it (`pr-merged`), and so does one from a branch of the same name whose
- * head descends from the tip or holds its tree, as when the PR got review fixes after it
- * (`in-merged-pr`). Without gh the rows stay unproven.
+ * head is the tip proves it is in the target (`pr-merged`). A merged PR from a branch of the same
+ * name whose head descends from the tip or holds its tree, as when the PR got review fixes after
+ * it, keeps the tip in its history on GitHub (`in-merged-pr`); the PR may have revised the tip's
+ * changes before the merge. Without gh the rows stay unproven.
  */
 export function markPrMerged(repo: string, result: Merged): Merged {
   const unproven = result.branches.filter((row) => row.status === 'unproven');
@@ -204,8 +221,8 @@ function nothingDeleted(kept: Kept[]): WorkflowError {
 }
 
 /**
- * Delete the named local branches that `merged` proves are in `into`, in one ref transaction,
- * and keep the rest with a reason. Never a branch checked out in any worktree or the target
+ * Delete the named local branches that `merged` proves are in `into` or kept in a merged PR's
+ * history, in one ref transaction, and keep the rest with a reason. Never a branch checked out in any worktree or the target
  * itself, and each ref only if its tip hasn't moved since it was checked. Refuses outright when
  * none can go.
  */
@@ -243,19 +260,23 @@ export function deleteMerged(repo: string, into: string, names: string[]) {
   if (completed.code) {
     throw new WorkflowError(`Deleted nothing. Ref transaction failed: ${completed.stderr.trim()}`);
   }
+  const remotes = git(repo, ['remote']).split('\n').filter(Boolean);
   const deleted = [];
   const cleanupErrors = [];
   for (const name of selected) {
-    const row = rows.get(name);
+    const row = rows.get(name) as Merged['branches'][number];
+    // The PR head is fetched from the branch's upstream remote, else origin.
+    const remote = remotes.find((each) => row.upstream?.startsWith(`${each}/`)) ?? 'origin';
     const cleanup = gitRun(repo, ['config', '--remove-section', `branch.${name}`]);
     if (!noSectionLeft(cleanup.code, cleanup.stderr)) {
       cleanupErrors.push({ branch: name, error: cleanup.stderr.trim() || `exit ${cleanup.code}` });
     }
     deleted.push({
       branch: name,
-      tip: row?.tip,
-      status: row?.status,
-      restore: `git branch ${name} ${row?.tip}`,
+      tip: row.tip,
+      status: row.status,
+      ...(row.pr ? { pr: row.pr } : {}),
+      restore: restoreCommand(row, remote, `git branch ${name} ${row.tip}`),
     });
   }
   return { into, deleted, kept, cleanup_errors: cleanupErrors, pr_lookup: result.pr_lookup };
@@ -331,8 +352,8 @@ export function githubRepo(url: string): string | null {
 }
 
 /**
- * Delete the named branches on a remote whose remote tip `merged` proves is in `into`, in one
- * atomic push, and keep the rest with a reason. Fetches first, asks the remote for its default
+ * Delete the named branches on a remote whose remote tip `merged` proves is in `into` or kept in
+ * a merged PR's history, in one atomic push, and keep the rest with a reason. Fetches first, asks the remote for its default
  * branch and never deletes it or the target, and leases each delete on the tip it checked, so a
  * push that finds a branch moved deletes nothing. On a GitHub remote it also keeps a branch while
  * an open PR is based on it, since GitHub closes that PR. An open PR whose head is the branch has
@@ -430,7 +451,11 @@ export function deleteRemoteMerged(repo: string, into: string, names: string[], 
       tip: row.tip,
       status: row.status,
       ...(row.pr ? { pr: row.pr } : {}),
-      restore: `git push ${remote} ${row.tip}:refs/heads/${row.branch}`,
+      restore: restoreCommand(
+        row,
+        remote,
+        `git push ${remote} ${row.tip}:refs/heads/${row.branch}`,
+      ),
     })),
     kept,
     fetched: { added: fetched.added, removed: fetched.removed, moved: fetched.moved },

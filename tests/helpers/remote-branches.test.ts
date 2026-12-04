@@ -104,6 +104,54 @@ describe('delete-remote-merged', () => {
     expect(remoteTip(remote, 'done')).not.toBeNull();
   });
 
+  test('a branch kept in a merged PR is restored from the PR head', () => {
+    const { repo, remote } = withRemote();
+    git(repo, ['checkout', '-b', 'early']);
+    commit(repo, 'notes.txt', 'only in the tip\n', 'add notes');
+    const tip = git(repo, ['rev-parse', 'HEAD']);
+    git(repo, ['push', 'origin', 'early']);
+    git(repo, ['rm', '-q', 'notes.txt']);
+    commit(repo, 'feature.txt', 'one\n', 'drop notes, add feature');
+    const head = git(repo, ['rev-parse', 'HEAD']);
+    git(repo, ['push', 'origin', `${head}:refs/pull/7/head`]);
+    git(repo, ['checkout', 'main']);
+    git(repo, ['merge', '--squash', head]);
+    git(repo, ['commit', '-m', 'feature (#7)']);
+    git(repo, ['push', 'origin', 'main']);
+    const squash = git(repo, ['rev-parse', 'HEAD']);
+    git(repo, ['branch', '-D', 'early']);
+    fakeGh([
+      {
+        args: ['api', '--paginate', '--slurp'],
+        replies: [
+          {
+            stdout: [
+              [
+                {
+                  number: 7,
+                  head: { sha: head, ref: 'early' },
+                  merged_at: '2026-01-01T00:00:00Z',
+                  merge_commit_sha: squash,
+                },
+              ],
+            ],
+          },
+        ],
+      },
+    ]);
+    const result = deleteRemoteMerged(repo, 'origin/main', ['early']);
+    expect(result.deleted[0]).toMatchObject({
+      branch: 'early',
+      status: 'in-merged-pr',
+      pr: 7,
+      restore: `git fetch origin pull/7/head && git push origin ${tip}:refs/heads/early`,
+    });
+    expect(remoteTip(remote, 'early')).toBeNull();
+    expect(gitRun(repo, ['fetch', 'origin', 'pull/7/head']).code).toBe(0);
+    expect(gitRun(repo, ['push', 'origin', `${tip}:refs/heads/early`]).code).toBe(0);
+    expect(remoteTip(remote, 'early')).toBe(tip);
+  });
+
   test('works from the CLI, with the remote named', () => {
     const { repo, remote } = withBranches();
     const result = cli([

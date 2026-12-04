@@ -496,9 +496,9 @@ describe('in-merged-pr', () => {
     expect(git(repo, ['rev-parse', 'early'])).toBe(tip);
   });
 
-  test('delete-merged deletes a branch proven this way', () => {
+  test('delete-merged deletes a branch proven this way and restores it from the PR head', () => {
     const { repo } = makeRepo();
-    const { head, squash } = squashedAfterTip(repo);
+    const { tip, head, squash } = squashedAfterTip(repo);
     fakeGh([
       {
         args: ['api', '--paginate', '--slurp'],
@@ -506,8 +506,45 @@ describe('in-merged-pr', () => {
       },
     ]);
     const result = deleteMerged(repo, 'main', ['early']);
-    expect(result.deleted[0]).toMatchObject({ branch: 'early', status: 'in-merged-pr' });
+    expect(result.deleted[0]).toEqual({
+      branch: 'early',
+      tip,
+      status: 'in-merged-pr',
+      pr: 7,
+      restore: `git fetch origin pull/7/head && git branch early ${tip}`,
+    });
     expect(localBranches(repo).has('early')).toBe(false);
+  });
+
+  test("a PR that deleted the tip's file still counts, and the restore brings the file back", () => {
+    const { repo } = makeRepo();
+    git(repo, ['checkout', '-b', 'early']);
+    commit(repo, 'notes.txt', 'only in the tip\n', 'add notes');
+    const tip = git(repo, ['rev-parse', 'HEAD']);
+    git(repo, ['rm', '-q', 'notes.txt']);
+    commit(repo, 'feature.txt', 'one\n', 'drop notes, add feature');
+    const head = git(repo, ['rev-parse', 'HEAD']);
+    git(repo, ['checkout', 'main']);
+    git(repo, ['merge', '--squash', 'early']);
+    git(repo, ['commit', '-m', 'feature (#7)']);
+    const squash = git(repo, ['rev-parse', 'HEAD']);
+    git(repo, ['branch', '--force', 'early', tip]);
+    expect(gitRun(repo, ['cat-file', '-e', 'main:notes.txt']).code).not.toBe(0);
+    expect(rows(mergedBranches(repo, 'main').branches).early?.status).toBe('unproven');
+    fakeGh([
+      {
+        args: ['api', '--paginate', '--slurp'],
+        replies: [{ stdout: [[mergedPr(7, head, 'early', squash)]] }],
+      },
+    ]);
+    const result = deleteMerged(repo, 'main', ['early']);
+    expect(result.deleted[0]).toMatchObject({
+      status: 'in-merged-pr',
+      pr: 7,
+      restore: `git fetch origin pull/7/head && git branch early ${tip}`,
+    });
+    git(repo, ['branch', 'early', tip]);
+    expect(git(repo, ['show', 'early:notes.txt'])).toBe('only in the tip');
   });
 });
 

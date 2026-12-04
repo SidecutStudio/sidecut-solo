@@ -2240,6 +2240,10 @@ function unreviewedCommits(reviewed, after, head) {
 // src/helper/lib/delivery.ts
 var PROVEN = ["ancestor", "squash-merged", "content-in-target", "pr-merged", "in-merged-pr"];
 var SHA = /^[0-9a-f]{40}$/;
+function restoreCommand(row, remote, recreate) {
+  if (row.status !== "in-merged-pr" || !row.pr) return recreate;
+  return `git fetch ${remote} pull/${row.pr}/head && ${recreate}`;
+}
 var BUCKETS = {
   success: "pass",
   failure: "fail",
@@ -2393,19 +2397,22 @@ function deleteMerged(repo, into, names) {
   if (completed.code) {
     throw new WorkflowError(`Deleted nothing. Ref transaction failed: ${completed.stderr.trim()}`);
   }
+  const remotes = git(repo, ["remote"]).split("\n").filter(Boolean);
   const deleted = [];
   const cleanupErrors = [];
   for (const name of selected) {
     const row = rows.get(name);
+    const remote = remotes.find((each) => row.upstream?.startsWith(`${each}/`)) ?? "origin";
     const cleanup = gitRun(repo, ["config", "--remove-section", `branch.${name}`]);
     if (!noSectionLeft(cleanup.code, cleanup.stderr)) {
       cleanupErrors.push({ branch: name, error: cleanup.stderr.trim() || `exit ${cleanup.code}` });
     }
     deleted.push({
       branch: name,
-      tip: row?.tip,
-      status: row?.status,
-      restore: `git branch ${name} ${row?.tip}`
+      tip: row.tip,
+      status: row.status,
+      ...row.pr ? { pr: row.pr } : {},
+      restore: restoreCommand(row, remote, `git branch ${name} ${row.tip}`)
     });
   }
   return { into, deleted, kept, cleanup_errors: cleanupErrors, pr_lookup: result.pr_lookup };
@@ -2549,7 +2556,11 @@ function deleteRemoteMerged(repo, into, names, remote = "origin") {
       tip: row.tip,
       status: row.status,
       ...row.pr ? { pr: row.pr } : {},
-      restore: `git push ${remote} ${row.tip}:refs/heads/${row.branch}`
+      restore: restoreCommand(
+        row,
+        remote,
+        `git push ${remote} ${row.tip}:refs/heads/${row.branch}`
+      )
     })),
     kept,
     fetched: { added: fetched.added, removed: fetched.removed, moved: fetched.moved },
