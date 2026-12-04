@@ -306,13 +306,14 @@ export function stalePins(
   sources: Record<string, string> = {},
 ): StalePin[] {
   const tier = (settings.review_tier ?? 'standard') as Tier;
+  const effort = settings.review_effort ?? TIER_TABLE[tier].effort;
   return HOSTS.flatMap((host) => {
     const pin = pinOf(settings, host);
     if (!pin) return [];
-    const { stale } = resolvePin(host, pin, TIER_TABLE[tier].effort, lister);
+    const { stale } = resolvePin(host, pin, effort, lister);
     if (!stale) return [];
     const key = PIN_KEYS[host];
-    const use = resolveTier(host, tier, TIER_TABLE[tier].effort, lister).model;
+    const use = resolveTier(host, tier, effort, lister).model;
     return [
       {
         key,

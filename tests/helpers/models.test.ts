@@ -159,6 +159,10 @@ describe('reviewer models', () => {
         `solo config --personal --answer 'agy_review_model=""' --write`,
       ],
     ]);
+    // The fix names the model the tier picks at the team's review_effort.
+    expect(
+      stalePins({ agy_review_model: 'flash', review_effort: 'high' }, fixtureLister)[0]?.fix,
+    ).toContain('picks gemini-4-neon-high');
     const hidden = cachedLister(() => ({
       models: parseCodexModels(
         JSON.stringify({
@@ -224,9 +228,9 @@ describe('new settings', () => {
     });
     expect(listed.find((s) => s.key === 'agy_review_model')?.default).toBe('');
 
-    // A key the file or its local override already sets isn't new.
+    // A local override doesn't answer for the team file, which every clone shares.
     write(repo, { '.solo/config.local.toml': 'review_tier = "fast"\n' });
-    expect(load(repo).new_settings?.map((s) => s.key)).not.toContain('review_tier');
+    expect(load(repo).new_settings?.map((s) => s.key)).toContain('review_tier');
 
     // A current file has none.
     write(repo, { '.solo/config.toml': `# solo-template-version: ${TEMPLATE_VERSION}\n` });
@@ -239,10 +243,10 @@ describe('new settings', () => {
       '.solo/config.toml': '# solo-template-version: 1\n# Ours.\nmerge = "when-green"\n',
     });
     commit(repo, 'settings.txt', 'x', 'settings');
-    run(repo, 'config', '--answer', 'review_tier="standard"', '--write');
+    run(repo, 'config', '--answer', 'review_tier="fast"', '--write');
     let text = readFileSync(join(repo, '.solo/config.toml'), 'utf8');
     expect(text.split('\n')[0]).toBe('# solo-template-version: 1');
-    expect(text).toMatch(/^review_tier = "standard" +# fast/m);
+    expect(text).toMatch(/^review_tier = "fast" +# fast/m);
     expect(text).toContain('# Ours.\nmerge = "when-green"');
     expect(load(repo).new_settings?.map((s) => s.key)).toEqual([
       'deep_review_tier',
@@ -270,10 +274,35 @@ describe('new settings', () => {
     );
     text = readFileSync(join(repo, '.solo/config.toml'), 'utf8');
     expect(text.split('\n')[0]).toBe(`# solo-template-version: ${TEMPLATE_VERSION}`);
+    // Kept defaults raise the version line without being written.
+    expect(text).not.toMatch(/^deep_review_tier =/m);
+    expect(text).not.toMatch(/^agy_review_model =/m);
     const after = run(repo, 'config');
     expect(after.new_settings).toBeUndefined();
     expect(after.problems).toEqual([]);
-    expect(after.config).toMatchObject({ review_tier: 'standard', deep_review_tier: 'deep' });
+    expect(after.config).toMatchObject({ review_tier: 'fast' });
+  });
+
+  test("a team's kept defaults leave the person's own tier in charge", () => {
+    const { repo } = makeRepo();
+    write(process.env.HOME as string, {
+      '.config/solo/preferences.toml': `# solo-template-version: ${TEMPLATE_VERSION}\nreview_tier = "deep"\n`,
+    });
+    write(repo, { '.solo/config.toml': 'merge = "when-green"\n' });
+    run(
+      repo,
+      'config',
+      '--answer',
+      'review_tier="standard"',
+      '--answer',
+      'deep_review_tier="deep"',
+      '--answer',
+      'agy_review_model=""',
+      '--write',
+    );
+    const after = load(repo);
+    expect(after.new_settings).toBeUndefined();
+    expect(after.config.review_tier).toBe('deep');
   });
 
   test("an answer changes a value and keeps the person's note on its line", () => {

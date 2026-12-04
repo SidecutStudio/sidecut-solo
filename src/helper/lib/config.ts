@@ -343,8 +343,8 @@ type NewSetting = {
 
 /**
  * Keys newer than a file's template version that it doesn't set: the team's .solo/config.toml
- * (a key its local override sets counts as answered) and the personal preferences file (personal
- * keys only). Each is asked once; answering raises the file's version line.
+ * and the personal preferences file (personal keys only). Each is asked once; answering raises
+ * the file's version line.
  */
 function newSettings(
   read: Map<string, { version: number; keys: Set<string> }>,
@@ -360,10 +360,8 @@ function newSettings(
   const out: NewSetting[] = [];
   const team = read.get(LAYERS[0]);
   if (team) {
-    const local = read.get(LAYERS[1])?.keys ?? new Set();
     for (const [key, { template }] of Object.entries(KEY_ARRIVALS))
-      if (template > team.version && !team.keys.has(key) && !local.has(key))
-        out.push(entry(key, LAYERS[0]));
+      if (template > team.version && !team.keys.has(key)) out.push(entry(key, LAYERS[0]));
   }
   const personal = read.get(preferences);
   if (personal) {

@@ -18,6 +18,7 @@ import { dirname, join, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { parse, stringify } from 'smol-toml';
 import {
+  DEFAULTS,
   KEY_ARRIVALS,
   PERSONAL_FILE,
   PERSONAL_KEYS,
@@ -308,7 +309,12 @@ function blockForm(parts: Parts, data: Record<string, unknown>) {
  * The template with each key and table the source sets written in place of its commented line,
  * the comments above it kept, and keys Solo doesn't read kept as written and reported.
  */
-function rebuild(source: string, known: Set<string>, fresh = false): Rebuilt {
+function rebuild(
+  source: string,
+  known: Set<string>,
+  fresh = false,
+  kept: Set<string> = new Set(),
+): Rebuilt {
   let data: Record<string, unknown>;
   try {
     data = parse(source) as Record<string, unknown>;
@@ -409,7 +415,9 @@ function rebuild(source: string, known: Set<string>, fresh = false): Rebuilt {
   if (parts.tail.length || leftover.length) out.push('', ...rename([...leftover, ...parts.tail]));
   const unread = [...unreadKeys, ...unreadTables];
   // A first write starts current; a rebuild keeps the file's version until its new keys are answered.
-  const settled = fresh ? TEMPLATE_VERSION : settledVersion(version, new Set(Object.keys(data)));
+  const settled = fresh
+    ? TEMPLATE_VERSION
+    : settledVersion(version, new Set([...Object.keys(data), ...kept]));
   const text = `${out
     .map((line) => (VERSION_LINE.test(line) ? `# solo-template-version: ${settled}` : line))
     .join('\n')
@@ -657,6 +665,21 @@ function withTemplateNote(key: string, line: string): string {
   return line;
 }
 
+/**
+ * Answers that keep the default for a key the file doesn't set. They are left out of the file, so
+ * a lower layer such as the personal preferences still shows through, and count as answered.
+ */
+function keptDefaults(lines: Map<string, string>, current: Record<string, unknown>): Set<string> {
+  const kept = new Set<string>();
+  for (const [key, line] of lines) {
+    const value = (parse(line) as Record<string, unknown>)[key];
+    if (key in current) continue;
+    if (isDeepStrictEqual(value, (DEFAULTS as Record<string, unknown>)[key] ?? '')) kept.add(key);
+  }
+  for (const key of kept) lines.delete(key);
+  return kept;
+}
+
 /** The text with each top-level key set: its value replaced in place, or a new line before the first table. */
 function setTopLevel(text: string, lines: Map<string, string>): string {
   const rows = text.replace(/\n+$/, '').split('\n');
@@ -696,7 +719,8 @@ export function planAnswer(
     const path = join(root, SETTINGS_FILE);
     if (!existsSync(path)) throw new WorkflowError(`no ${SETTINGS_FILE}; run --init first`);
     const text = readFileSync(path, 'utf8');
-    const rebuilt = rebuild(setTopLevel(text, lines), known);
+    const kept = keptDefaults(lines, parse(text));
+    const rebuilt = rebuild(setTopLevel(text, lines), known, false, kept);
     const changes: Change[] =
       rebuilt.text === text ? [] : [{ path: SETTINGS_FILE, action: 'edit', text: rebuilt.text }];
     return { changes, unread: rebuilt.unread, notes: [] };
@@ -709,6 +733,7 @@ export function planAnswer(
   } catch (error) {
     throw new WorkflowError(`can't read ${PERSONAL_FILE}: ${(error as Error).message}`);
   }
+  const kept = keptDefaults(lines, before);
   const body = setTopLevel(
     text
       .split('\n')
@@ -722,7 +747,7 @@ export function planAnswer(
       `${PERSONAL_FILE} was written on template version ${own}, newer than this Solo's ${TEMPLATE_VERSION}; update Solo first`,
     );
   const after = parse(body) as Record<string, unknown>;
-  const version = settledVersion(own, new Set(Object.keys(after)), true);
+  const version = settledVersion(own, new Set([...Object.keys(after), ...kept]), true);
   const next = `# solo-template-version: ${version}\n${body}`;
   const expected = { ...before };
   for (const line of lines.values()) Object.assign(expected, parse(line));

@@ -1541,13 +1541,14 @@ function dropPin(key, file = ".solo/config.toml") {
 }
 function stalePins(settings, lister, sources = {}) {
   const tier = settings.review_tier ?? "standard";
+  const effort = settings.review_effort ?? TIER_TABLE[tier].effort;
   return HOSTS.flatMap((host) => {
     const pin = pinOf(settings, host);
     if (!pin) return [];
-    const { stale } = resolvePin(host, pin, TIER_TABLE[tier].effort, lister);
+    const { stale } = resolvePin(host, pin, effort, lister);
     if (!stale) return [];
     const key = PIN_KEYS[host];
-    const use = resolveTier(host, tier, TIER_TABLE[tier].effort, lister).model;
+    const use = resolveTier(host, tier, effort, lister).model;
     return [
       {
         key,
@@ -1905,10 +1906,8 @@ function newSettings(read2, preferences) {
   const out = [];
   const team = read2.get(LAYERS[0]);
   if (team) {
-    const local = read2.get(LAYERS[1])?.keys ?? /* @__PURE__ */ new Set();
     for (const [key, { template: template2 }] of Object.entries(KEY_ARRIVALS))
-      if (template2 > team.version && !team.keys.has(key) && !local.has(key))
-        out.push(entry(key, LAYERS[0]));
+      if (template2 > team.version && !team.keys.has(key)) out.push(entry(key, LAYERS[0]));
   }
   const personal = read2.get(preferences);
   if (personal) {
@@ -6025,7 +6024,7 @@ function blockForm(parts, data) {
     parts.tables.set(key, { key, above: [...entry.above, ...notes], lines });
   }
 }
-function rebuild(source, known, fresh = false) {
+function rebuild(source, known, fresh = false, kept = /* @__PURE__ */ new Set()) {
   let data;
   try {
     data = parse(source);
@@ -6114,7 +6113,7 @@ function rebuild(source, known, fresh = false) {
   const leftover = [...parts.commented].filter(([key]) => !usedCommented.has(key)).flatMap(([, own]) => own);
   if (parts.tail.length || leftover.length) out.push("", ...rename([...leftover, ...parts.tail]));
   const unread = [...unreadKeys, ...unreadTables];
-  const settled = fresh ? TEMPLATE_VERSION : settledVersion(version, new Set(Object.keys(data)));
+  const settled = fresh ? TEMPLATE_VERSION : settledVersion(version, /* @__PURE__ */ new Set([...Object.keys(data), ...kept]));
   const text = `${out.map((line) => VERSION_LINE2.test(line) ? `# solo-template-version: ${settled}` : line).join("\n").replace(/\n{3,}/g, "\n\n")}
 `;
   const expected = data;
@@ -6322,6 +6321,16 @@ function withTemplateNote(key, line) {
   }
   return line;
 }
+function keptDefaults(lines, current) {
+  const kept = /* @__PURE__ */ new Set();
+  for (const [key, line] of lines) {
+    const value = parse(line)[key];
+    if (key in current) continue;
+    if (isDeepStrictEqual(value, DEFAULTS[key] ?? "")) kept.add(key);
+  }
+  for (const key of kept) lines.delete(key);
+  return kept;
+}
 function setTopLevel(text, lines) {
   const rows = text.replace(/\n+$/, "").split("\n");
   const firstTable = rows.findIndex((row) => /^\s*\[/.test(row));
@@ -6349,7 +6358,8 @@ function planAnswer(root, answers, known, personal = false) {
     const path2 = join12(root, SETTINGS_FILE);
     if (!existsSync11(path2)) throw new WorkflowError(`no ${SETTINGS_FILE}; run --init first`);
     const text2 = readFileSync10(path2, "utf8");
-    const rebuilt = rebuild(setTopLevel(text2, lines), known);
+    const kept2 = keptDefaults(lines, parse(text2));
+    const rebuilt = rebuild(setTopLevel(text2, lines), known, false, kept2);
     const changes = rebuilt.text === text2 ? [] : [{ path: SETTINGS_FILE, action: "edit", text: rebuilt.text }];
     return { changes, unread: rebuilt.unread, notes: [] };
   }
@@ -6361,6 +6371,7 @@ function planAnswer(root, answers, known, personal = false) {
   } catch (error) {
     throw new WorkflowError(`can't read ${PERSONAL_FILE}: ${error.message}`);
   }
+  const kept = keptDefaults(lines, before);
   const body = setTopLevel(
     text.split("\n").filter((line) => !VERSION_LINE2.test(line)).join("\n"),
     lines
@@ -6371,7 +6382,7 @@ function planAnswer(root, answers, known, personal = false) {
       `${PERSONAL_FILE} was written on template version ${own}, newer than this Solo's ${TEMPLATE_VERSION}; update Solo first`
     );
   const after = parse(body);
-  const version = settledVersion(own, new Set(Object.keys(after)), true);
+  const version = settledVersion(own, /* @__PURE__ */ new Set([...Object.keys(after), ...kept]), true);
   const next = `# solo-template-version: ${version}
 ${body}`;
   const expected = { ...before };
