@@ -255,7 +255,7 @@ export function saveReview(
       'review: --owner-approved: these words already approved the same decision on another head of this change. Ask the owner and quote their reply to this decision exactly',
     );
   const saved = judged?.saved;
-  const branch = branchFor(repo, head, landing(repo, base));
+  const branch = checkedOut(repo);
   // Only `solo review --owner-approved` records an approval; a merge's review file never does.
   const approval = words ? { words, at: now(), decision } : undefined;
   const history = saved ? approvals(saved) : [];
@@ -324,38 +324,9 @@ function landing(repo: string, base?: string): string | undefined {
   ].find((ref) => !gitRun(repo, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]).code);
 }
 
-/**
- * The branch a review of `head` is saved on, other than the merge target's: the checked-out one
- * when it holds `head`, else one ending at `head`. Empty when neither exists.
- */
-function branchFor(repo: string, head: string, target?: string): string {
-  const skip = target?.replace(/^refs\/(remotes\/origin|heads)\//, '');
-  const holding = gitRun(repo, [
-    'for-each-ref',
-    '--format=%(refname:short) %(objectname)',
-    '--contains',
-    head,
-    'refs/heads/',
-  ])
-    .stdout.split('\n')
-    .map((line) => line.trim().split(' '))
-    .filter(([name]) => name && name !== skip);
-  const current = gitRun(repo, ['symbolic-ref', '--short', '-q', 'HEAD']).stdout.trim();
-  const pick =
-    holding.find(([name]) => name === current) ?? holding.find(([, sha]) => sha === head);
-  return pick?.[0] ?? '';
-}
-
-/**
- * Whether a record saved on `branch` belongs to another change than `head`'s: only when that
- * branch still exists locally and doesn't hold `head`, as a PR stacked below does. A record with no
- * branch, or whose branch is gone (renamed) or holds `head` (a new branch cut at it), counts.
- */
-function otherChange(repo: string, head: string, branch?: string): boolean {
-  if (!branch) return false;
-  const ref = `refs/heads/${branch}`;
-  if (gitRun(repo, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]).code) return false;
-  return !isAncestor(repo, head, ref);
+/** The checked-out branch, empty when HEAD is detached: the branch a review is saved on. */
+function checkedOut(repo: string): string {
+  return gitRun(repo, ['symbolic-ref', '--short', '-q', 'HEAD']).stdout.trim();
 }
 
 /** Saved reviews of the commits `wanted` names, skipping `except`. */
@@ -374,8 +345,8 @@ function savedReviews(repo: string, wanted: Set<string>, except?: string): Saved
 
 /**
  * The saved reviews of `head`'s change, oldest first by ancestry: records of `head`'s commits that
- * aren't on the merge target and don't belong to another change (see `otherChange`), so a PR
- * stacked below keeps its own records. A record whose tree is on the target (a squash merge) has
+ * aren't on the merge target and were saved on the checked-out branch. A change is its branch, so
+ * a PR stacked below keeps its own records. A record whose tree is on the target (a squash merge) has
  * landed, and so have the records below it. With no merge target, no earlier records count.
  */
 function changeReviews(repo: string, head: string, base?: string) {
@@ -396,15 +367,11 @@ function changeReviews(repo: string, head: string, base?: string) {
     gitRun(repo, ['log', '--format=%T', '-n', '1000', target]).stdout.split('\n'),
   );
   const landed = mine.filter((item) => trees.has(treeOf.get(item.head) ?? '-'));
-  const other = new Map<string, boolean>();
-  const elsewhere = (name?: string) => {
-    if (!other.has(name ?? '')) other.set(name ?? '', otherChange(repo, head, name));
-    return other.get(name ?? '') as boolean;
-  };
+  const branch = checkedOut(repo);
   const records = mine
     .filter(
       (item) =>
-        !elsewhere(item.review.branch) &&
+        (item.review.branch ?? '') === branch &&
         !landed.includes(item) &&
         !landed.some((done) => isAncestor(repo, item.head, done.head)),
     )

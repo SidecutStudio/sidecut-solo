@@ -2362,7 +2362,7 @@ function saveReview(repo, review, cap = 3, base, asked = true, approved) {
       "review: --owner-approved: these words already approved the same decision on another head of this change. Ask the owner and quote their reply to this decision exactly"
     );
   const saved = judged?.saved;
-  const branch = branchFor(repo, head, landing(repo, base));
+  const branch = checkedOut(repo);
   const approval = words2 ? { words: words2, at: now(), decision } : void 0;
   const history = saved ? approvals(saved) : [];
   const record = {
@@ -2418,24 +2418,8 @@ function landing(repo, base) {
     "refs/heads/master"
   ].find((ref) => !gitRun(repo, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).code);
 }
-function branchFor(repo, head, target) {
-  const skip = target?.replace(/^refs\/(remotes\/origin|heads)\//, "");
-  const holding = gitRun(repo, [
-    "for-each-ref",
-    "--format=%(refname:short) %(objectname)",
-    "--contains",
-    head,
-    "refs/heads/"
-  ]).stdout.split("\n").map((line) => line.trim().split(" ")).filter(([name]) => name && name !== skip);
-  const current = gitRun(repo, ["symbolic-ref", "--short", "-q", "HEAD"]).stdout.trim();
-  const pick = holding.find(([name]) => name === current) ?? holding.find(([, sha]) => sha === head);
-  return pick?.[0] ?? "";
-}
-function otherChange(repo, head, branch) {
-  if (!branch) return false;
-  const ref = `refs/heads/${branch}`;
-  if (gitRun(repo, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).code) return false;
-  return !isAncestor(repo, head, ref);
+function checkedOut(repo) {
+  return gitRun(repo, ["symbolic-ref", "--short", "-q", "HEAD"]).stdout.trim();
 }
 function savedReviews(repo, wanted, except) {
   const dir = reviewDir(repo);
@@ -2466,13 +2450,9 @@ function changeReviews(repo, head, base) {
     gitRun(repo, ["log", "--format=%T", "-n", "1000", target]).stdout.split("\n")
   );
   const landed = mine.filter((item) => trees.has(treeOf.get(item.head) ?? "-"));
-  const other = /* @__PURE__ */ new Map();
-  const elsewhere = (name) => {
-    if (!other.has(name ?? "")) other.set(name ?? "", otherChange(repo, head, name));
-    return other.get(name ?? "");
-  };
+  const branch = checkedOut(repo);
   const records = mine.filter(
-    (item) => !elsewhere(item.review.branch) && !landed.includes(item) && !landed.some((done) => isAncestor(repo, item.head, done.head))
+    (item) => (item.review.branch ?? "") === branch && !landed.includes(item) && !landed.some((done) => isAncestor(repo, item.head, done.head))
   ).sort((a, b) => (order.get(b.head) ?? 0) - (order.get(a.head) ?? 0));
   return { target, records };
 }
@@ -2684,7 +2664,7 @@ function deleteMerged(repo, into, names) {
   const named = branches(repo).filter((row) => requested.has(row.branch));
   const result = markPrMerged(repo, mergedBranches(repo, into, named));
   const rows = new Map(result.branches.map((row) => [row.branch, row]));
-  const checkedOut = new Set(
+  const checkedOut2 = new Set(
     worktrees(repo).map((tree) => tree.branch).filter(Boolean)
   );
   const target = gitRun(repo, ["rev-parse", "--symbolic-full-name", into]).stdout.trim() || into;
@@ -2695,7 +2675,7 @@ function deleteMerged(repo, into, names) {
     const keep = (reason) => kept.push({ branch: name, reason });
     if (!row) keep("no such local branch");
     else if (target === `refs/heads/${name}`) keep("it is the target");
-    else if (checkedOut.has(name)) keep("checked out in a worktree");
+    else if (checkedOut2.has(name)) keep("checked out in a worktree");
     else if (!PROVEN.includes(row.status)) keep(`${row.status}, not proven to be in ${into}`);
     else selected.push(name);
   }
