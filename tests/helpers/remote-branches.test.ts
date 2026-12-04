@@ -1,8 +1,14 @@
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { deleteRemoteMerged, fetchRemote, githubRepo } from '../../src/helper/lib/delivery.ts';
+import {
+  deleteMerged,
+  deleteRemoteMerged,
+  fetchRemote,
+  githubRepo,
+} from '../../src/helper/lib/delivery.ts';
 import { git, gitRun } from '../../src/helper/lib/git.ts';
 import { cli, commit, fakeGh, makeRepo } from './fixture.ts';
+import { fetchFirst, githubRemote, prune, runRestore } from './restore.ts';
 
 /** A repo whose main is pushed to a bare origin. */
 function withRemote() {
@@ -16,6 +22,37 @@ function withRemote() {
 
 function remoteTip(remote: string, branch: string): string | null {
   return gitRun(remote, ['rev-parse', '--verify', `refs/heads/${branch}`]).stdout.trim() || null;
+}
+
+/** A merged PR as GitHub's pulls list returns it, from `acme/app`. */
+function pr(number: number, head: string, ref: string, mergeCommit: string) {
+  return {
+    number,
+    head: { sha: head, ref },
+    base: { ref: 'main', repo: { full_name: 'acme/app' } },
+    merged_at: '2026-01-01T00:00:00Z',
+    merge_commit_sha: mergeCommit,
+  };
+}
+
+/**
+ * On main: a PR from `name` got one more commit after `tip`, was squash-merged, and main edited
+ * the same file later, so Git alone can't prove `tip` landed. Leaves no local branch `name`; the
+ * PR head stays on disk unreferenced, as after a fetch of the PR.
+ */
+function prBranch(repo: string, name: string) {
+  git(repo, ['checkout', '-q', '-b', name, 'main']);
+  commit(repo, `${name}.txt`, 'one\n', `${name} work`);
+  const tip = git(repo, ['rev-parse', 'HEAD']);
+  commit(repo, `${name}.txt`, 'one\ntwo\n', `${name} review fix`);
+  const head = git(repo, ['rev-parse', 'HEAD']);
+  git(repo, ['checkout', '-q', 'main']);
+  git(repo, ['merge', '--squash', name]);
+  git(repo, ['commit', '-m', `${name} (squash)`]);
+  const squash = git(repo, ['rev-parse', 'HEAD']);
+  commit(repo, `${name}.txt`, 'revised on main\n', `later edit to ${name}`);
+  git(repo, ['branch', '-D', name]);
+  return { tip, head, squash };
 }
 
 /** A branch on the remote whose tip is already in main, and one with a commit main lacks. */
@@ -140,16 +177,130 @@ describe('delete-remote-merged', () => {
       },
     ]);
     const result = deleteRemoteMerged(repo, 'origin/main', ['early']);
-    expect(result.deleted[0]).toMatchObject({
-      branch: 'early',
-      status: 'in-merged-pr',
-      pr: 7,
-      restore: `git fetch origin pull/7/head && git push origin ${tip}:refs/heads/early`,
-    });
+    const restore = result.deleted[0]?.restore as string;
+    expect(result.deleted[0]).toMatchObject({ branch: 'early', status: 'in-merged-pr', pr: 7 });
+    expect(restore).toBe(fetchFirst(tip, 'origin', 7, `git push origin ${tip}:refs/heads/early`));
     expect(remoteTip(remote, 'early')).toBeNull();
-    expect(gitRun(repo, ['fetch', 'origin', 'pull/7/head']).code).toBe(0);
-    expect(gitRun(repo, ['push', 'origin', `${tip}:refs/heads/early`]).code).toBe(0);
+    prune(repo);
+    expect(gitRun(repo, ['cat-file', '-e', `${tip}^{commit}`]).code).not.toBe(0);
+    expect(runRestore(repo, restore)).toMatchObject({ code: 0 });
     expect(remoteTip(remote, 'early')).toBe(tip);
+  });
+
+  test('a PR that kept a copy of the tip restores the branch at that copy', () => {
+    const { repo, tmp } = makeRepo();
+    const bare = githubRemote(repo, tmp, 'origin', 'acme/app');
+    git(repo, ['push', '-q', 'origin', 'main']);
+    git(repo, ['checkout', '-q', '-b', 'early']);
+    commit(repo, 'notes.txt', 'mine\n', 'add notes');
+    const tip = git(repo, ['rev-parse', 'HEAD']);
+    // The PR holds a reworded copy of the tip: same files, another commit.
+    git(repo, ['checkout', '-q', '--detach', tip]);
+    git(repo, ['commit', '--amend', '-m', 'add notes, reworded']);
+    const copy = git(repo, ['rev-parse', 'HEAD']);
+    git(repo, ['push', '-q', 'origin', `${copy}:refs/pull/7/head`]);
+    git(repo, ['checkout', '-q', 'main']);
+    git(repo, ['merge', '--squash', copy]);
+    git(repo, ['commit', '-m', 'notes (#7)']);
+    const squash = git(repo, ['rev-parse', 'HEAD']);
+    commit(repo, 'notes.txt', 'revised on main\n', 'later edit');
+    fakeGh([
+      {
+        args: ['api', '--paginate', '--slurp'],
+        replies: [{ stdout: [[pr(7, copy, 'early', squash)]] }],
+      },
+    ]);
+    const result = deleteMerged(repo, 'main', ['early']);
+    const restore = result.deleted[0]?.restore as string;
+    expect(result.deleted[0]).toMatchObject({ status: 'in-merged-pr', pr: 7, pr_commit: copy });
+    expect(restore).toBe(fetchFirst(copy, 'origin', 7, `git branch early ${copy}`));
+    prune(repo);
+    expect(gitRun(repo, ['cat-file', '-e', `${tip}^{commit}`]).code).not.toBe(0);
+    expect(gitRun(repo, ['cat-file', '-e', `${copy}^{commit}`]).code).not.toBe(0);
+    expect(runRestore(repo, restore)).toMatchObject({ code: 0 });
+    expect(git(repo, ['rev-parse', 'early'])).toBe(copy);
+    expect(git(repo, ['show', 'early:notes.txt'])).toBe('mine');
+    expect(remoteTip(bare, 'early')).toBeNull();
+  });
+
+  test('in a fork the restore fetches from the remote the PR is on', () => {
+    const { repo, tmp } = makeRepo();
+    githubRemote(repo, tmp, 'origin', 'me/app');
+    const upstream = githubRemote(repo, tmp, 'upstream', 'acme/app');
+    const { tip, head, squash } = prBranch(repo, 'early');
+    git(repo, ['push', '-q', 'upstream', `${head}:refs/pull/7/head`]);
+    expect(gitRun(upstream, ['rev-parse', '--verify', 'refs/pull/7/head']).code).toBe(0);
+    git(repo, ['branch', '-q', 'early', tip]);
+    git(repo, ['config', 'branch.early.remote', 'origin']);
+    git(repo, ['config', 'branch.early.merge', 'refs/heads/early']);
+    fakeGh([
+      {
+        args: ['api', '--paginate', '--slurp'],
+        replies: [{ stdout: [[pr(7, head, 'early', squash)]] }],
+      },
+    ]);
+    const result = deleteMerged(repo, 'main', ['early']);
+    const restore = result.deleted[0]?.restore as string;
+    expect(restore).toBe(fetchFirst(tip, 'upstream', 7, `git branch early ${tip}`));
+    prune(repo);
+    expect(gitRun(repo, ['cat-file', '-e', `${tip}^{commit}`]).code).not.toBe(0);
+    expect(runRestore(repo, restore)).toMatchObject({ code: 0 });
+    expect(git(repo, ['rev-parse', 'early'])).toBe(tip);
+  });
+
+  test("keeps a branch that is an open PR's head and deletes the rest", () => {
+    const { repo, tmp } = makeRepo();
+    const bare = githubRemote(repo, tmp, 'origin', 'acme/app');
+    git(repo, ['push', '-q', 'origin', 'main']);
+    const early = prBranch(repo, 'early');
+    const later = prBranch(repo, 'later');
+    git(repo, [
+      'push',
+      '-q',
+      'origin',
+      `${early.tip}:refs/heads/early`,
+      `${early.head}:refs/pull/7/head`,
+    ]);
+    git(repo, [
+      'push',
+      '-q',
+      'origin',
+      `${later.tip}:refs/heads/later`,
+      `${later.head}:refs/pull/8/head`,
+    ]);
+    git(repo, ['push', '-q', 'origin', 'main']);
+    const open = (query: string) => `repos/acme/app/pulls?state=open&${query}&per_page=100`;
+    fakeGh([
+      {
+        args: ['api', '--paginate', '--slurp'],
+        replies: [
+          {
+            stdout: [
+              [pr(7, early.head, 'early', early.squash), pr(8, later.head, 'later', later.squash)],
+            ],
+          },
+        ],
+      },
+      { args: ['api', open('head=acme:early')], replies: [{ stdout: [{ number: 9 }] }] },
+      { args: ['api', open('head=acme:later')], replies: [{ stdout: [] }] },
+      { args: ['api', open('base=early')], replies: [{ stdout: [] }] },
+      { args: ['api', open('base=later')], replies: [{ stdout: [] }] },
+    ]);
+    const result = deleteRemoteMerged(repo, 'origin/main', ['early', 'later']);
+    expect(result.kept).toEqual([
+      { branch: 'early', reason: 'open PR #9 comes from it; merge or close it first' },
+    ]);
+    expect(remoteTip(bare, 'early')).toBe(early.tip);
+    const restore = result.deleted[0]?.restore as string;
+    expect(result.deleted[0]).toMatchObject({ branch: 'later', status: 'in-merged-pr', pr: 8 });
+    expect(restore).toBe(
+      fetchFirst(later.tip, 'origin', 8, `git push origin ${later.tip}:refs/heads/later`),
+    );
+    expect(remoteTip(bare, 'later')).toBeNull();
+    prune(repo);
+    expect(gitRun(repo, ['cat-file', '-e', `${later.tip}^{commit}`]).code).not.toBe(0);
+    expect(runRestore(repo, restore)).toMatchObject({ code: 0 });
+    expect(remoteTip(bare, 'later')).toBe(later.tip);
   });
 
   test('works from the CLI, with the remote named', () => {

@@ -357,7 +357,15 @@ function patchIds(repo: string, patch: string): Set<string> {
   );
 }
 
-type MergedRow = Branch & { status: string; current: boolean; pr?: number };
+type MergedRow = Branch & {
+  status: string;
+  current: boolean;
+  pr?: number;
+  /** For `in-merged-pr` when the tip itself isn't in the PR: the PR commit with the same files. */
+  pr_commit?: string;
+  /** The GitHub repo (`owner/name`) whose PR `pr` is. */
+  pr_repo?: string;
+};
 export type Merged = { into: string; target: string; branches: MergedRow[]; pr_lookup?: string };
 
 /**

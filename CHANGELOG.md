@@ -4,7 +4,8 @@
 
 ### Added
 
-- A new status, `in-merged-pr`: the tip is kept in merged PR #N's history on GitHub (`refs/pull/N/head`), because a PR from a branch of the same name was merged into the target and its head descends from the tip or one of its commits has the tip's files. Its changes may have been revised before the merge, so unlike the other statuses it doesn't say the branch is in the target. This covers a branch left behind when its PR got review fixes and was squash-merged. Deletes accept it, and its restore command fetches `pull/N/head` first. Solo checks locally when it has the PR head, and asks GitHub otherwise.
+- A new status, `in-merged-pr`: the tip, or a commit with the same files, is kept in merged PR #N's history on GitHub (`refs/pull/N/head`), because a PR from a branch of the same name was merged into the target and its head descends from the tip or one of its commits has the tip's files. Its changes may have been revised before the merge, so unlike the other statuses it doesn't say the branch is in the target. This covers a branch left behind when its PR got review fixes and was squash-merged. Solo checks locally when it has the PR head, and asks GitHub otherwise.
+- Deletes accept `in-merged-pr` branches. The restore command recreates one at the commit the PR kept (`pr_commit` when that isn't the tip) and fetches `pull/N/head` only when that commit isn't local, from the remote that points at the PR's repository, so it works in a fork. `solo delete-remote-merged` keeps an `in-merged-pr` branch that is an open PR's head, since the delete would close that PR.
 
 ### Changed
 

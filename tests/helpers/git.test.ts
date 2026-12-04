@@ -12,6 +12,7 @@ import {
 } from '../../src/helper/lib/git.ts';
 import { runCommand } from '../process.ts';
 import { cli, commit, fakeGh, makeRepo, scratch } from './fixture.ts';
+import { fetchFirst, runRestore } from './restore.ts';
 
 afterEach(() => {
   forceGitVersion(undefined);
@@ -447,7 +448,16 @@ describe('in-merged-pr', () => {
       {
         args: ['api', '--paginate', '--slurp', 'repos/{owner}/{repo}/pulls/7/commits?per_page=100'],
         replies: [
-          { stdout: [[{ commit: { tree: { sha: git(repo, ['rev-parse', `${tip}^{tree}`]) } } }]] },
+          {
+            stdout: [
+              [
+                {
+                  sha: 'b'.repeat(40),
+                  commit: { tree: { sha: git(repo, ['rev-parse', `${tip}^{tree}`]) } },
+                },
+              ],
+            ],
+          },
         ],
       },
       {
@@ -460,7 +470,8 @@ describe('in-merged-pr', () => {
       },
     ]);
     const found = rows(markPrMerged(repo, mergedBranches(repo, 'main')).branches);
-    expect(found.early).toMatchObject({ status: 'in-merged-pr', pr: 7 });
+    // The PR kept a different commit with the tip's files, so that commit is what a restore uses.
+    expect(found.early).toMatchObject({ status: 'in-merged-pr', pr: 7, pr_commit: 'b'.repeat(40) });
   });
 
   test('stays unproven for a diverged tip, another branch name or a merge outside the target', () => {
@@ -511,7 +522,7 @@ describe('in-merged-pr', () => {
       tip,
       status: 'in-merged-pr',
       pr: 7,
-      restore: `git fetch origin pull/7/head && git branch early ${tip}`,
+      restore: fetchFirst(tip, 'origin', 7, `git branch early ${tip}`),
     });
     expect(localBranches(repo).has('early')).toBe(false);
   });
@@ -538,13 +549,19 @@ describe('in-merged-pr', () => {
       },
     ]);
     const result = deleteMerged(repo, 'main', ['early']);
-    expect(result.deleted[0]).toMatchObject({
-      status: 'in-merged-pr',
-      pr: 7,
-      restore: `git fetch origin pull/7/head && git branch early ${tip}`,
-    });
-    git(repo, ['branch', 'early', tip]);
+    const restore = result.deleted[0]?.restore as string;
+    expect(result.deleted[0]).toMatchObject({ status: 'in-merged-pr', pr: 7 });
+    expect(restore).toBe(fetchFirst(tip, 'origin', 7, `git branch early ${tip}`));
+    // No remote here at all: with the tip still on disk the restore needs no fetch.
+    expect(runRestore(repo, restore)).toMatchObject({ code: 0 });
     expect(git(repo, ['show', 'early:notes.txt'])).toBe('only in the tip');
+    // The same line pasted into zsh, with the glob option that gives ^ a meaning.
+    if (existsSync('/bin/zsh')) {
+      git(repo, ['branch', '-D', 'early']);
+      const zsh = ['/bin/zsh', '-f', '-o', 'extendedglob'];
+      expect(runRestore(repo, restore, zsh)).toMatchObject({ code: 0 });
+      expect(git(repo, ['rev-parse', 'early'])).toBe(tip);
+    }
   });
 });
 

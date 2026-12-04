@@ -34,23 +34,48 @@ import {
 } from './state.ts';
 
 // `merged` statuses a delete accepts. All but `in-merged-pr` prove the branch's content is in the
-// target. `in-merged-pr` proves only that the tip is kept in a merged PR's history on GitHub
-// (refs/pull/N/head): the PR may have revised its changes before the merge, which the owner
-// accepted by merging it.
+// target. `in-merged-pr` proves only that the tip, or a commit with the same files, is kept in a
+// merged PR's history on GitHub (refs/pull/N/head): the PR may have revised its changes before
+// the merge, which the owner accepted by merging it.
 const PROVEN = ['ancestor', 'squash-merged', 'content-in-target', 'pr-merged', 'in-merged-pr'];
 const SHA = /^[0-9a-f]{40}$/;
+const GITHUB_REPO = /^[\w.-]+\/[\w.-]+$/;
+
+/** A remote's URL as configured, before any `insteadOf` rewrite, or '' when it has none. */
+function remoteUrl(repo: string, remote: string): string {
+  return gitRun(repo, ['config', '--get', `remote.${remote}.url`]).stdout.trim();
+}
 
 /**
- * The command that puts a deleted branch back. An `in-merged-pr` tip may be referenced only by
- * the PR's head on GitHub, so the command fetches that first.
+ * Where to fetch `pull/N/head` from: the local remote whose URL names the GitHub repo the PR
+ * came from, else that repo's HTTPS URL, else `fallback` when the PR's repo is unknown.
+ */
+function prSource(repo: string, prRepo: string | undefined, fallback: string): string {
+  if (!prRepo || !GITHUB_REPO.test(prRepo)) return fallback;
+  const remotes = git(repo, ['remote']).split('\n').filter(Boolean);
+  const named = remotes.find(
+    (name) =>
+      REMOTE_NAME.test(name) &&
+      githubRepo(remoteUrl(repo, name))?.toLowerCase() === prRepo.toLowerCase(),
+  );
+  return named ?? `https://github.com/${prRepo}.git`;
+}
+
+/**
+ * The one-line shell command that puts a deleted branch back. An `in-merged-pr` branch comes back
+ * at the commit the PR kept, fetched from the PR's head on GitHub when it isn't here any more.
  */
 function restoreCommand(
-  row: { status: string; pr?: number; tip: string },
-  remote: string,
-  recreate: string,
+  repo: string,
+  row: Merged['branches'][number],
+  fallback: string,
+  recreate: (sha: string) => string,
 ): string {
-  if (row.status !== 'in-merged-pr' || !row.pr) return recreate;
-  return `git fetch ${remote} pull/${row.pr}/head && ${recreate}`;
+  if (row.status !== 'in-merged-pr' || !row.pr) return recreate(row.tip);
+  const sha = row.pr_commit ?? row.tip;
+  const source = prSource(repo, row.pr_repo, fallback);
+  // Quoted so zsh doesn't read ^ as a glob; braces group the fetch in sh and zsh alike.
+  return `{ git cat-file -e '${sha}^{commit}' 2>/dev/null || git fetch ${source} pull/${row.pr}/head; } && ${recreate(sha)}`;
 }
 
 // biome-ignore lint/suspicious/noExplicitAny: gh JSON is checked field by field by its callers.
@@ -94,18 +119,19 @@ function gh(repo: string, args: string[], okCodes: number[] = [0], timeoutMs = 6
 }
 
 /**
- * Whether merged PR `pr` carried `tip`'s work: its head descends from `tip`, or one of its commits
- * has `tip`'s tree. Read locally when the head commit is here, else asked of GitHub. Any failure
- * answers no.
+ * The commit of merged PR `pr` that keeps `tip`'s work: `tip` itself when the PR head descends
+ * from it, else a PR commit with `tip`'s tree, else null. Read locally when the head commit is
+ * here, else asked of GitHub. Any failure answers null.
  */
-function carriedBy(repo: string, target: string, tip: string, pr: Json): boolean {
+function keptBy(repo: string, target: string, tip: string, pr: Json): string | null {
   const head: string = pr.headRefOid ?? '';
-  if (!SHA.test(head) || !SHA.test(tip)) return false;
+  if (!SHA.test(head) || !SHA.test(tip)) return null;
   const tree = git(repo, ['rev-parse', `${tip}^{tree}`]);
   if (!gitRun(repo, ['cat-file', '-e', `${head}^{commit}`]).code) {
-    if (!gitRun(repo, ['merge-base', '--is-ancestor', tip, head]).code) return true;
-    const trees = gitRun(repo, ['log', '--format=%T', head, '--not', target]).stdout;
-    return trees.split('\n').includes(tree);
+    if (!gitRun(repo, ['merge-base', '--is-ancestor', tip, head]).code) return tip;
+    const listed = gitRun(repo, ['log', '--format=%H %T', head, '--not', target]).stdout;
+    const match = listed.split('\n').find((line) => line.endsWith(` ${tree}`));
+    return match ? match.slice(0, 40) : null;
   }
   try {
     // GitHub's compare reads base...head: "behind" means the PR head descends from the tip.
@@ -115,7 +141,7 @@ function carriedBy(repo: string, target: string, tip: string, pr: Json): boolean
       '--jq',
       '{status: .status}',
     ]);
-    if (['behind', 'identical'].includes(compared.status)) return true;
+    if (['behind', 'identical'].includes(compared.status)) return tip;
   } catch {
     // A tip GitHub never saw can still match a PR commit's tree.
   }
@@ -126,9 +152,10 @@ function carriedBy(repo: string, target: string, tip: string, pr: Json): boolean
       '--slurp',
       `repos/{owner}/{repo}/pulls/${Number(pr.number)}/commits?per_page=100`,
     ]);
-    return pages.flat().some((item) => item.commit?.tree?.sha === tree);
+    const match = pages.flat().find((item) => item.commit?.tree?.sha === tree);
+    return SHA.test(match?.sha ?? '') ? match.sha : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -136,9 +163,9 @@ function carriedBy(repo: string, target: string, tip: string, pr: Json): boolean
  * Upgrade unproven branches using PRs merged into the target. Git alone can't prove a
  * squash-merged branch landed once later target commits touch the same lines. A merged PR whose
  * head is the tip proves it is in the target (`pr-merged`). A merged PR from a branch of the same
- * name whose head descends from the tip or holds its tree, as when the PR got review fixes after
- * it, keeps the tip in its history on GitHub (`in-merged-pr`); the PR may have revised the tip's
- * changes before the merge. Without gh the rows stay unproven.
+ * name whose head descends from the tip or holds a commit with its tree, as when the PR got review
+ * fixes after it, keeps the tip or that commit in its history on GitHub (`in-merged-pr`); the PR
+ * may have revised the tip's changes before the merge. Without gh the rows stay unproven.
  */
 export function markPrMerged(repo: string, result: Merged): Merged {
   const unproven = result.branches.filter((row) => row.status === 'unproven');
@@ -165,6 +192,8 @@ export function markPrMerged(repo: string, result: Merged): Merged {
         number: pr.number,
         headRefOid: pr.head?.sha,
         headRefName: pr.head?.ref,
+        // The repo the lookup resolved to, which a restore fetches pull/N/head from.
+        repo: pr.base?.repo?.full_name,
         mergeCommit: pr.merge_commit_sha ? { oid: pr.merge_commit_sha } : null,
       }));
   } catch (error) {
@@ -183,11 +212,18 @@ export function markPrMerged(repo: string, result: Merged): Merged {
       continue;
     }
     const names = new Set([row.branch, row.upstream ? short(row.upstream) : row.branch]);
-    const carrier = prs.find(
-      (pr) =>
-        names.has(pr.headRefName) && landed(pr) && carriedBy(repo, result.target, row.tip, pr),
-    );
-    if (carrier) Object.assign(row, { status: 'in-merged-pr', pr: carrier.number });
+    for (const pr of prs) {
+      if (!names.has(pr.headRefName) || !landed(pr)) continue;
+      const kept = keptBy(repo, result.target, row.tip, pr);
+      if (!kept) continue;
+      Object.assign(row, {
+        status: 'in-merged-pr',
+        pr: pr.number,
+        ...(kept !== row.tip ? { pr_commit: kept } : {}),
+        ...(GITHUB_REPO.test(pr.repo ?? '') ? { pr_repo: pr.repo } : {}),
+      });
+      break;
+    }
   }
   return { ...result, pr_lookup: `checked ${prs.length} merged PRs into ${base}` };
 }
@@ -222,9 +258,9 @@ function nothingDeleted(kept: Kept[]): WorkflowError {
 
 /**
  * Delete the named local branches that `merged` proves are in `into` or kept in a merged PR's
- * history, in one ref transaction, and keep the rest with a reason. Never a branch checked out in any worktree or the target
- * itself, and each ref only if its tip hasn't moved since it was checked. Refuses outright when
- * none can go.
+ * history, in one ref transaction, and keep the rest with a reason. Never a branch checked out in
+ * any worktree or the target itself, and each ref only if its tip hasn't moved since it was
+ * checked. Refuses outright when none can go.
  */
 export function deleteMerged(repo: string, into: string, names: string[]) {
   if (!names.length) throw new WorkflowError('Name the branches to delete');
@@ -265,8 +301,8 @@ export function deleteMerged(repo: string, into: string, names: string[]) {
   const cleanupErrors = [];
   for (const name of selected) {
     const row = rows.get(name) as Merged['branches'][number];
-    // The PR head is fetched from the branch's upstream remote, else origin.
-    const remote = remotes.find((each) => row.upstream?.startsWith(`${each}/`)) ?? 'origin';
+    // Used only when the PR's repo is unknown: the branch's upstream remote, else origin.
+    const fallback = remotes.find((each) => row.upstream?.startsWith(`${each}/`)) ?? 'origin';
     const cleanup = gitRun(repo, ['config', '--remove-section', `branch.${name}`]);
     if (!noSectionLeft(cleanup.code, cleanup.stderr)) {
       cleanupErrors.push({ branch: name, error: cleanup.stderr.trim() || `exit ${cleanup.code}` });
@@ -276,7 +312,8 @@ export function deleteMerged(repo: string, into: string, names: string[]) {
       tip: row.tip,
       status: row.status,
       ...(row.pr ? { pr: row.pr } : {}),
-      restore: restoreCommand(row, remote, `git branch ${name} ${row.tip}`),
+      ...(row.pr_commit ? { pr_commit: row.pr_commit } : {}),
+      restore: restoreCommand(repo, row, fallback, (sha) => `git branch ${name} ${sha}`),
     });
   }
   return { into, deleted, kept, cleanup_errors: cleanupErrors, pr_lookup: result.pr_lookup };
@@ -353,11 +390,13 @@ export function githubRepo(url: string): string | null {
 
 /**
  * Delete the named branches on a remote whose remote tip `merged` proves is in `into` or kept in
- * a merged PR's history, in one atomic push, and keep the rest with a reason. Fetches first, asks the remote for its default
- * branch and never deletes it or the target, and leases each delete on the tip it checked, so a
- * push that finds a branch moved deletes nothing. On a GitHub remote it also keeps a branch while
- * an open PR is based on it, since GitHub closes that PR. An open PR whose head is the branch has
- * nothing left to merge. Refuses outright when none can go.
+ * a merged PR's history, in one atomic push, and keep the rest with a reason. Fetches first, asks
+ * the remote for its default branch and never deletes it or the target, and leases each delete on
+ * the tip it checked, so a push that finds a branch moved deletes nothing. On a GitHub remote it
+ * also keeps a branch while an open PR is based on it, since GitHub closes that PR. It keeps an
+ * `in-merged-pr` branch that is an open PR's head too: that PR may hold work the target lacks,
+ * and the delete would close it. A branch in the target leaves its open PR nothing to merge.
+ * Refuses outright when none can go.
  */
 export function deleteRemoteMerged(repo: string, into: string, names: string[], remote = 'origin') {
   if (!names.length) throw new WorkflowError('Name the branches to delete');
@@ -398,23 +437,42 @@ export function deleteRemoteMerged(repo: string, into: string, names: string[], 
     keep(row.branch, `${row.status}, not proven to be in ${into}`);
     return false;
   });
-  const github = githubRepo(gitRun(repo, ['remote', 'get-url', remote]).stdout);
+  // The URL as configured: an insteadOf rewrite doesn't change which GitHub repo it names.
+  const github = githubRepo(remoteUrl(repo, remote));
   if (github) {
+    const owner = github.split('/')[0];
     proven = proven.filter((row) => {
+      const branch = encodeURIComponent(row.branch);
       let based: Json[];
+      let fromIt: Json[] = [];
       try {
-        based = gh(repo, [
-          'api',
-          `repos/${github}/pulls?state=open&base=${encodeURIComponent(row.branch)}&per_page=100`,
-        ]);
+        based = gh(repo, ['api', `repos/${github}/pulls?state=open&base=${branch}&per_page=100`]);
+        if (row.status === 'in-merged-pr') {
+          // The open PR can live in this repo or, for a fork, in the repo the merged PR is in.
+          for (const where of new Set([github, row.pr_repo ?? github])) {
+            fromIt = fromIt.concat(
+              gh(repo, [
+                'api',
+                `repos/${where}/pulls?state=open&head=${owner}:${branch}&per_page=100`,
+              ]),
+            );
+          }
+        }
       } catch (error) {
-        keep(row.branch, `couldn't check for open PRs based on it: ${(error as Error).message}`);
+        keep(row.branch, `couldn't check for open PRs on it: ${(error as Error).message}`);
         return false;
       }
-      if (!based.length) return true;
-      const prs = based.map((pr) => `#${pr.number}`).join(', ');
-      keep(row.branch, `open PR ${prs} is based on it; retarget it first`);
-      return false;
+      if (based.length) {
+        const prs = based.map((pr) => `#${pr.number}`).join(', ');
+        keep(row.branch, `open PR ${prs} is based on it; retarget it first`);
+        return false;
+      }
+      if (fromIt.length) {
+        const prs = fromIt.map((pr) => `#${pr.number}`).join(', ');
+        keep(row.branch, `open PR ${prs} comes from it; merge or close it first`);
+        return false;
+      }
+      return true;
     });
   }
   if (!proven.length) throw nothingDeleted(kept);
@@ -451,10 +509,12 @@ export function deleteRemoteMerged(repo: string, into: string, names: string[], 
       tip: row.tip,
       status: row.status,
       ...(row.pr ? { pr: row.pr } : {}),
+      ...(row.pr_commit ? { pr_commit: row.pr_commit } : {}),
       restore: restoreCommand(
+        repo,
         row,
         remote,
-        `git push ${remote} ${row.tip}:refs/heads/${row.branch}`,
+        (sha) => `git push ${remote} ${sha}:refs/heads/${row.branch}`,
       ),
     })),
     kept,
