@@ -3984,7 +3984,6 @@ import {
   realpathSync as realpathSync5,
   renameSync as renameSync2,
   rmSync as rmSync3,
-  statSync as statSync3,
   writeFileSync as writeFileSync2
 } from "node:fs";
 import { homedir as homedir2, tmpdir } from "node:os";
@@ -4179,12 +4178,12 @@ function running(pid) {
   }
 }
 function clearStale(lock) {
-  const before = statSync3(lock, { throwIfNoEntry: false });
+  const before = lstatSync5(lock, { throwIfNoEntry: false });
   if (!before) return;
   const owner = lockOwner(lock);
   const dead = owner !== void 0 && !running(Number(owner));
   if (!dead && Date.now() - before.mtimeMs <= STALE_LOCK) return;
-  const now2 = statSync3(lock, { throwIfNoEntry: false });
+  const now2 = lstatSync5(lock, { throwIfNoEntry: false });
   if (!now2 || now2.ino !== before.ino || now2.birthtimeMs !== before.birthtimeMs || now2.mtimeMs !== before.mtimeMs || lockOwner(lock) !== owner)
     return;
   rmSync3(lock, { recursive: true, force: true });
@@ -4197,7 +4196,7 @@ function locked(dir, work) {
     } catch (error) {
       if (error.code !== "EEXIST") throw error;
       clearStale(lock);
-      if (!existsSync10(lock)) continue;
+      if (!lstatSync5(lock, { throwIfNoEntry: false })) continue;
       if (waited >= 3e4) return { busy: lock };
       sleep2(250);
       continue;
@@ -4347,6 +4346,7 @@ function fill(dir, bare, refsFile, url, source, ref, tree) {
       rmSync3(scratch, { recursive: true, force: true });
       mkdirSync2(scratch, { recursive: true });
       const env = { GIT_INDEX_FILE: index };
+      rmSync3(`${index}.lock`, { force: true });
       run2(["--git-dir", bare, "read-tree", commit], { env });
       run2(["--git-dir", bare, "--work-tree", scratch, "checkout-index", "--all", "--force"], {
         env
@@ -4356,7 +4356,7 @@ function fill(dir, bare, refsFile, url, source, ref, tree) {
       rmSync3(scratch, { recursive: true, force: true });
       if (!existsSync10(tree(commit)))
         return {
-          skip: `can't check out ${ref} (${error.message.split("\n")[0]})`,
+          skip: `can't check out ${ref} (${why(error)})`,
           next: "Run solo packs again."
         };
     } finally {

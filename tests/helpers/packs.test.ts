@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import {
   chmodSync,
   existsSync,
+  lutimesSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -367,6 +368,46 @@ describe('packs', () => {
       chmodSync(cache, 0o755);
     }
   }, 60_000);
+
+  test('an old lock that is a symlink to nothing is cleared, not spun on', () => {
+    const { repo, tmp } = makeRepo();
+    const bare = houseRepo(tmp);
+    write(repo, {
+      '.solo/config.toml': `[[packs]]\nsource = "${bare}"\nref = "v1.0.0"\npath = "packs"\n`,
+    });
+    const cache = join(repo, '.git', 'solo-packs');
+    mkdirSync(cache, { recursive: true });
+    const lock = join(
+      cache,
+      `${createHash('sha256').update(bare).digest('hex').slice(0, 16)}.lock`,
+    );
+    symlinkSync(join(tmp, 'nowhere'), lock);
+    const old = new Date(Date.now() - 60 * 60_000);
+    lutimesSync(lock, old, old);
+    const started = Date.now();
+    const run = packs(repo);
+    expect(Date.now() - started).toBeLessThan(15_000);
+    expect(run.out.skipped).toEqual([]);
+    expect(run.out.packs).toHaveLength(1);
+  }, 60_000);
+
+  test("a killed run's index lock in the cache doesn't block the checkout", () => {
+    const { repo, tmp } = makeRepo();
+    const bare = houseRepo(tmp);
+    write(repo, {
+      '.solo/config.toml': `[[packs]]\nsource = "${bare}"\nref = "v1.0.0"\npath = "packs"\n`,
+    });
+    const dir = join(
+      repo,
+      '.git',
+      'solo-packs',
+      createHash('sha256').update(bare).digest('hex').slice(0, 16),
+    );
+    write(dir, { 'index.partial.lock': '' });
+    const run = packs(repo);
+    expect(run.out.skipped).toEqual([]);
+    expect(run.out.packs).toHaveLength(1);
+  });
 
   test("a source whose HEAD names a branch that doesn't exist still fetches new tags", () => {
     const { repo, tmp } = makeRepo();

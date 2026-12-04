@@ -264,9 +264,9 @@ const SIGN_IN_FAILURE =
 /** The longest one git command may run. */
 const GIT_TIMEOUT = 120_000;
 /**
- * When a lock with no live owner on record is old enough to be a crashed run's. A fetch holds it
- * through up to eight git commands (four fetches over SSH and HTTPS, then the checks and checkout),
- * so it outlasts them all. A lock whose recorded process has gone is taken at once.
+ * When any lock is old enough to be a crashed run's, whoever it names. A fetch holds it through up
+ * to nine git commands (three per try over SSH and HTTPS, then rev-parse, read-tree and
+ * checkout-index), so it outlasts them all. A lock whose recorded process has gone is taken at once.
  */
 const STALE_LOCK = 10 * GIT_TIMEOUT;
 
@@ -338,12 +338,13 @@ function running(pid: number): boolean {
  * removing, so a lock another run cleared and made afresh in the meantime is left alone.
  */
 function clearStale(lock: string): void {
-  const before = statSync(lock, { throwIfNoEntry: false });
+  // lstat, so a lock path that is a symlink to nothing still counts as there.
+  const before = lstatSync(lock, { throwIfNoEntry: false });
   if (!before) return;
   const owner = lockOwner(lock);
   const dead = owner !== undefined && !running(Number(owner));
   if (!dead && Date.now() - before.mtimeMs <= STALE_LOCK) return;
-  const now = statSync(lock, { throwIfNoEntry: false });
+  const now = lstatSync(lock, { throwIfNoEntry: false });
   if (
     !now ||
     now.ino !== before.ino ||
@@ -368,7 +369,7 @@ function locked<T>(dir: string, work: () => T): T | { busy: string } {
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
       clearStale(lock);
-      if (!existsSync(lock)) continue;
+      if (!lstatSync(lock, { throwIfNoEntry: false })) continue;
       if (waited >= 30_000) return { busy: lock };
       sleep(250);
       continue;
@@ -551,6 +552,8 @@ function fill(
       rmSync(scratch, { recursive: true, force: true });
       mkdirSync(scratch, { recursive: true });
       const env = { GIT_INDEX_FILE: index };
+      // This run holds the source's lock, so an index lock here is a killed run's.
+      rmSync(`${index}.lock`, { force: true });
       run(['--git-dir', bare, 'read-tree', commit], { env });
       run(['--git-dir', bare, '--work-tree', scratch, 'checkout-index', '--all', '--force'], {
         env,
@@ -560,7 +563,7 @@ function fill(
       rmSync(scratch, { recursive: true, force: true });
       if (!existsSync(tree(commit)))
         return {
-          skip: `can't check out ${ref} (${(error as Error).message.split('\n')[0]})`,
+          skip: `can't check out ${ref} (${why(error)})`,
           next: 'Run solo packs again.',
         };
     } finally {
