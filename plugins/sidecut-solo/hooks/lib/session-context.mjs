@@ -443,7 +443,7 @@ function settings(co) {
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'ignore'],
         // Inside the host's 5-second limit, beside the Git runs.
-        timeout: Math.max(1, Math.min(2500, left())),
+        timeout: Math.max(1, Math.floor(Math.min(2500, left()))),
         env: ENV,
       }),
     );

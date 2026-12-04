@@ -89,6 +89,16 @@ describe('session start', () => {
     expect(line).toContain('asks once');
   });
 
+  test('still reads the settings when the hook starts slowly', () => {
+    const { repo } = makeRepo();
+    writeFileSync(settingsPath(repo), 'merge = "when-green"\n');
+    // A slow start leaves a part-millisecond budget, which a child process's timeout must not get.
+    const slow = join(scratch(), 'slow.mjs');
+    writeFileSync(slow, 'const end = Date.now() + 700;\nwhile (Date.now() < end);\n');
+    const env = { NODE_OPTIONS: `--import=${slow}` };
+    expect(context(repo, scratch(), 'startup', 's1', env)).toContain('new setting');
+  });
+
   test('speaks in a repo with no commits yet', () => {
     const repo = scratch();
     git(repo, ['init', '-q', '-b', 'main']);
