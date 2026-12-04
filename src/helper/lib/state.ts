@@ -106,6 +106,8 @@ export type Task = {
   owned_worktrees: OwnedWorktree[];
   reconciliations: Record<string, unknown>[];
   end_state: string;
+  /** Set when `merge` or `worktree` started the record on its own because there was none. */
+  auto_started?: boolean;
   merge_intent?: MergeIntent;
   merge_history?: MergeIntent[];
 };
@@ -130,12 +132,15 @@ export function owns(record: OwnedWorktree): boolean {
   }
 }
 
-/** Whether a task record belongs to the worktree at `root`, directly or through one it created. */
+/**
+ * Whether a task record belongs to the worktree at `root`, directly or through one it created. An
+ * adopted worktree only lets the record clean it up: its own sessions keep their own records.
+ */
 function belongsTo(data: Task, root: string): boolean {
   return (
     root === data.repo ||
     data.owned_worktrees.some(
-      (item) => item.path === root && item.status === 'created' && owns(item),
+      (item) => item.path === root && item.status === 'created' && !item.adopted && owns(item),
     )
   );
 }
@@ -189,19 +194,19 @@ export function finished(data: Task): boolean {
 }
 
 /**
- * A record `merge` started for one PR whose merge never began: no merge intent or history, no
- * actions, increments, evidence or worktrees. Nothing ran under it, so its snapshot protects
- * nothing and it must not hold up later merges.
+ * A record `merge` or `worktree` started on its own under which no work ran: no merge intent or
+ * history, no actions, increments or evidence, at most the worktrees it created, adopted or
+ * removed. Each worktree keeps its own proofs, so the record's snapshot protects nothing and it
+ * must not hold up later merges.
  */
 export function unstartedMerge(data: Task): boolean {
   return (
-    /^Merge PR \S+$/.test(data.goal) &&
+    (data.auto_started || /^Merge PR \S+$/.test(data.goal)) &&
     !data.merge_intent &&
     !data.merge_history?.length &&
     Object.keys(data.actions).length === 0 &&
     data.increments.length === 0 &&
-    data.evidence.length === 0 &&
-    data.owned_worktrees.length === 0
+    data.evidence.length === 0
   );
 }
 
@@ -320,6 +325,25 @@ export class Store {
       .map(([name]) => name);
   }
 
+  /**
+   * Other task records whose own checkout is `path` and whose work there isn't done: not merged,
+   * not at its finish checkpoint, or with something uncertain. An unreadable record counts.
+   */
+  workingIn(path: string): string[] {
+    return this.otherRecords()
+      .filter(
+        ([, data]) =>
+          !data ||
+          (data.repo === path &&
+            !finished(data) &&
+            !unstartedMerge(data) &&
+            (data.phase !== 'finish' ||
+              data.end_state === 'needs_reconciliation' ||
+              uncertain(data))),
+      )
+      .map(([name]) => name);
+  }
+
   /** Another task record here that has `path` as a worktree it created or adopted. */
   ownerElsewhere(path: string): string | undefined {
     return this.otherRecords().find(([, data]) =>
@@ -360,7 +384,8 @@ export class Store {
       const cleanup =
         this.command === 'cleanup'
           ? ' To remove that worktree from here, record it in this checkout first: run ' +
-            '`solo worktree --adopt PATH` here without --task, then `solo cleanup PATH` without --task.'
+            '`solo worktree --adopt PATH` here without --task, then ' +
+            '`solo cleanup PATH --preserved-ref BRANCH_OR_TAG` without --task.'
           : '';
       throw new WorkflowError(
         `Task record '${this.name}' belongs to another worktree (${data.repo}), not ${root}. ` +
@@ -374,7 +399,7 @@ export class Store {
     atomicJson(this.path, data);
   }
 
-  start(goal: string, constraints: string[], budget?: number): Task {
+  start(goal: string, constraints: string[], budget?: number, auto = false): Task {
     return this.writer(() => {
       if (existsSync(this.path))
         throw new WorkflowError('Task exists; use resume instead of overwriting');
@@ -399,6 +424,7 @@ export class Store {
         owned_worktrees: [],
         reconciliations: [],
         end_state: 'in_progress',
+        ...(auto ? { auto_started: true } : {}),
       };
       this.save(data);
       return data;

@@ -963,9 +963,11 @@ export function cleanupWorktree(
   const adopt = `\`solo worktree --adopt ${shellQuote(path)}\``;
   return store.writer(() => {
     const data = store.load();
-    const owned = data.owned_worktrees.find(
+    // A worktree adopted again after its first record went stale has a newer, owning record.
+    const recorded = data.owned_worktrees.filter(
       (item) => item.path === path && item.status === 'created',
     );
+    const owned = recorded.find(owns) ?? recorded[0];
     if (path === store.repo) {
       throw new WorkflowError(
         "Cleanup limited to this task's recorded worktrees, and it can't remove the checkout it " +
@@ -1036,6 +1038,12 @@ export function adoptWorktree(store: Store, destination: string): OwnedWorktree 
   }
   return store.writer(() => {
     const data = store.load();
+    /** Retire this task's older records of the path, whose worktree was replaced. */
+    const supersede = (current: OwnedWorktree) => {
+      for (const item of data.owned_worktrees)
+        if (item !== current && item.path === path && item.status === 'created')
+          item.status = 'superseded';
+    };
     const rows = worktrees(store.repo);
     const at = rows.findIndex((row) => existsSync(row.path) && realpathSync(row.path) === path);
     const row = rows[at];
@@ -1043,6 +1051,13 @@ export function adoptWorktree(store: Store, destination: string): OwnedWorktree 
     if (at === 0 || row.bare)
       throw new WorkflowError(`${path} is the main checkout; only linked worktrees can be adopted`);
     if (row.broken) throw new WorkflowError(worktreeWarnings([row])[0] as string);
+    if (row.locked) {
+      const reason = row.locked === true ? 'no reason given' : `reason: ${row.locked}`;
+      throw new WorkflowError(
+        `${path} is locked (${reason}), so cleanup couldn't remove it. Leave it to whatever locked it; ` +
+          `once that's done, \`git worktree unlock ${shellQuote(path)}\` lets you adopt it.`,
+      );
+    }
     const held = data.owned_worktrees.find(
       (item) => item.path === path && item.status === 'created' && owns(item),
     );
@@ -1051,6 +1066,13 @@ export function adoptWorktree(store: Store, destination: string): OwnedWorktree 
     if (other) {
       throw new WorkflowError(
         `${path} belongs to task '${other}'; clean it up under that task with --task ${other}`,
+      );
+    }
+    const working = store.workingIn(path);
+    if (working.length) {
+      throw new WorkflowError(
+        `Task ${working.map((name) => `'${name}'`).join(', ')} is still working in ${path}. ` +
+          'Leave the worktree to it, or finish that task there first (merged, or at `solo checkpoint finish`).',
       );
     }
     const marker = ownerMarker(path);
@@ -1064,6 +1086,7 @@ export function adoptWorktree(store: Store, destination: string): OwnedWorktree 
           `${path} carries another Solo task's ownership marker; leave it to that task`,
         );
       }
+      supersede(pending);
       pending.status = 'created';
       store.save(data);
       return pending;
@@ -1077,6 +1100,7 @@ export function adoptWorktree(store: Store, destination: string): OwnedWorktree 
       adopted: true,
     };
     data.owned_worktrees.push(record);
+    supersede(record);
     store.save(data);
     writeFileSync(marker.path, record.creation_token, { encoding: 'ascii', flag: 'wx' });
     record.status = 'created';

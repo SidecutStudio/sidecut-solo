@@ -310,6 +310,7 @@ describe('adopting a worktree Solo did not create', () => {
     expect(result.code).toBe(2);
     expect(result.stderr).toContain('belongs to another worktree');
     expect(result.stderr).toContain('worktree --adopt');
+    expect(result.stderr).toContain('solo cleanup PATH --preserved-ref');
   });
 
   test('refuses the main checkout, the current checkout, symlinks and non-worktrees', () => {
@@ -368,5 +369,87 @@ describe('adopting a worktree Solo did not create', () => {
     const result = cli(['--repo', repo, 'worktree', '--adopt', path, '--ref', 'main']);
     expect(result.code).toBe(2);
     expect(result.stderr).toContain('--ref');
+  });
+
+  test('refuses a worktree another task is still working in', () => {
+    const { repo, tmp } = makeRepo();
+    const path = join(tmp, 'plain');
+    plainWorktree(repo, path, 'plain-work');
+    cli(['--repo', path, '--task', 'inside', 'start', 'Work in the host worktree']);
+    const refused = cli(['--repo', repo, 'worktree', '--adopt', path]);
+    expect(refused.code).toBe(2);
+    expect(refused.stderr).toContain(`'inside' is still working in ${path}`);
+    const admin = git(path, ['rev-parse', '--path-format=absolute', '--git-dir']);
+    expect(existsSync(join(admin, 'solo-workflow-owner'))).toBe(false);
+    // Once that task reaches its finish checkpoint, the worktree can be adopted.
+    const finish = ['checkpoint', 'finish', '--next', 'clean up', '--acceptance', 'merged'];
+    expect(cli(['--repo', path, '--task', 'inside', ...finish]).code).toBe(0);
+    expect(cli(['--repo', repo, 'worktree', '--adopt', path]).code).toBe(0);
+  });
+
+  test("adopting into a legacy default record leaves the worktree's own default task alone", () => {
+    const { repo, tmp } = makeRepo();
+    new Store(repo, 'default').start('Older default record', []);
+    const path = join(tmp, 'plain');
+    plainWorktree(repo, path, 'plain-work');
+    const before = defaultTask(path);
+    expect(before).not.toBe('default');
+    expect(cli(['--repo', repo, '--task', 'default', 'worktree', '--adopt', path]).code).toBe(0);
+    expect(defaultTask(path)).toBe(before);
+  });
+
+  test('refuses a locked worktree and names the lock', () => {
+    const { repo, tmp } = makeRepo();
+    const path = join(tmp, 'plain');
+    plainWorktree(repo, path, 'plain-work');
+    git(repo, ['worktree', 'lock', '--reason', 'agent session 42', path]);
+    const result = cli(['--repo', repo, 'worktree', '--adopt', path]);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain('locked');
+    expect(result.stderr).toContain('agent session 42');
+  });
+
+  test('re-adopting a replaced worktree lets cleanup remove it', () => {
+    const { repo, tmp } = makeRepo();
+    const store = new Store(repo, 'replaced');
+    store.start('Replace a worktree', []);
+    const path = join(tmp, 'wt');
+    createWorktree(store, path, 'HEAD');
+    git(repo, ['worktree', 'remove', path]);
+    plainWorktree(repo, path, 'replacement');
+    expect(cli(['--repo', repo, '--task', 'replaced', 'worktree', '--adopt', path]).code).toBe(0);
+    const cleaned = cli([
+      '--repo',
+      repo,
+      '--task',
+      'replaced',
+      'cleanup',
+      path,
+      '--preserved-ref',
+      'replacement',
+    ]);
+    expect(cleaned.stderr).not.toContain('creation identity');
+    expect(cleaned.code).toBe(0);
+    expect(existsSync(path)).toBe(false);
+  });
+
+  test('the record adopt starts does not hold up a later merge from the same checkout', () => {
+    const { repo, tmp } = makeRepo();
+    const path = join(tmp, 'plain');
+    plainWorktree(repo, path, 'plain-work');
+    expect(cli(['--repo', repo, 'worktree', '--adopt', path]).code).toBe(0);
+    const preserve = ['--preserved-ref', 'plain-work'];
+    expect(cli(['--repo', repo, 'cleanup', path, ...preserve]).code).toBe(0);
+    git(repo, ['switch', '-c', 'feature']);
+    writeFileSync(join(repo, 'feature.txt'), 'new\n');
+    git(repo, ['add', 'feature.txt']);
+    git(repo, ['commit', '-m', 'feature']);
+    const head = git(repo, ['rev-parse', 'HEAD']);
+    const review = ['--reviewed-head', head, '--reviewer', 'same-agent'];
+    const notes = ['--review-notes', 'read it', '--blocking-findings', '0'];
+    const result = cli(['--repo', repo, 'merge', '1', ...review, ...notes]);
+    expect(result.stderr).not.toContain('Working state changed');
+    expect(result.stderr).not.toContain('Reconcile uncertain work');
+    expect(result.stderr).toContain('not allowed this merge');
   });
 });

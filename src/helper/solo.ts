@@ -774,7 +774,7 @@ async function main(argv: string[]): Promise<number> {
           throw new WorkflowError(
             `Task ${open.map((name) => `'${name}'`).join(', ')} still has uncertain work; resume and reconcile it before ${before} under a new task record`,
           );
-        store.start(goal, []);
+        store.start(goal, [], undefined, true);
         console.error(`Started task record '${task}' for ${purpose}.`);
       };
       if (command === 'start') {

@@ -1861,7 +1861,7 @@ function owns(record) {
 }
 function belongsTo(data, root) {
   return root === data.repo || data.owned_worktrees.some(
-    (item) => item.path === root && item.status === "created" && owns(item)
+    (item) => item.path === root && item.status === "created" && !item.adopted && owns(item)
   );
 }
 function defaultTask(repo) {
@@ -1891,7 +1891,7 @@ function finished(data) {
   return data.end_state === "needs_reconciliation" && priorEndState(data) === "merged";
 }
 function unstartedMerge(data) {
-  return /^Merge PR \S+$/.test(data.goal) && !data.merge_intent && !data.merge_history?.length && Object.keys(data.actions).length === 0 && data.increments.length === 0 && data.evidence.length === 0 && data.owned_worktrees.length === 0;
+  return (data.auto_started || /^Merge PR \S+$/.test(data.goal)) && !data.merge_intent && !data.merge_history?.length && Object.keys(data.actions).length === 0 && data.increments.length === 0 && data.evidence.length === 0;
 }
 var Store = class {
   repo;
@@ -1992,6 +1992,15 @@ var Store = class {
       ([, data]) => !data || !finished(data) && !unstartedMerge(data) && (data.end_state === "needs_reconciliation" || uncertain(data))
     ).map(([name]) => name);
   }
+  /**
+   * Other task records whose own checkout is `path` and whose work there isn't done: not merged,
+   * not at its finish checkpoint, or with something uncertain. An unreadable record counts.
+   */
+  workingIn(path) {
+    return this.otherRecords().filter(
+      ([, data]) => !data || data.repo === path && !finished(data) && !unstartedMerge(data) && (data.phase !== "finish" || data.end_state === "needs_reconciliation" || uncertain(data))
+    ).map(([name]) => name);
+  }
   /** Another task record here that has `path` as a worktree it created or adopted. */
   ownerElsewhere(path) {
     return this.otherRecords().find(
@@ -2025,7 +2034,7 @@ var Store = class {
     }
     const root = inventory(this.repo).root;
     if (!belongsTo(data, root)) {
-      const cleanup = this.command === "cleanup" ? " To remove that worktree from here, record it in this checkout first: run `solo worktree --adopt PATH` here without --task, then `solo cleanup PATH` without --task." : "";
+      const cleanup = this.command === "cleanup" ? " To remove that worktree from here, record it in this checkout first: run `solo worktree --adopt PATH` here without --task, then `solo cleanup PATH --preserved-ref BRANCH_OR_TAG` without --task." : "";
       throw new WorkflowError(
         `Task record '${this.name}' belongs to another worktree (${data.repo}), not ${root}. Run the command from there, or pick a new --task ID for work in this worktree.${cleanup}`
       );
@@ -2035,7 +2044,7 @@ var Store = class {
   save(data) {
     atomicJson(this.path, data);
   }
-  start(goal, constraints, budget) {
+  start(goal, constraints, budget, auto = false) {
     return this.writer(() => {
       if (existsSync4(this.path))
         throw new WorkflowError("Task exists; use resume instead of overwriting");
@@ -2059,7 +2068,8 @@ var Store = class {
         evidence: [],
         owned_worktrees: [],
         reconciliations: [],
-        end_state: "in_progress"
+        end_state: "in_progress",
+        ...auto ? { auto_started: true } : {}
       };
       this.save(data);
       return data;
@@ -2979,9 +2989,10 @@ function cleanupWorktree(store, destination, preservedRef) {
   const adopt = `\`solo worktree --adopt ${shellQuote(path)}\``;
   return store.writer(() => {
     const data = store.load();
-    const owned = data.owned_worktrees.find(
+    const recorded = data.owned_worktrees.filter(
       (item) => item.path === path && item.status === "created"
     );
+    const owned = recorded.find(owns) ?? recorded[0];
     if (path === store.repo) {
       throw new WorkflowError(
         `Cleanup limited to this task's recorded worktrees, and it can't remove the checkout it runs from. Run it from the original checkout; if Solo didn't create this worktree, run ${adopt} there first.`
@@ -3041,6 +3052,11 @@ function adoptWorktree(store, destination) {
   }
   return store.writer(() => {
     const data = store.load();
+    const supersede = (current) => {
+      for (const item of data.owned_worktrees)
+        if (item !== current && item.path === path && item.status === "created")
+          item.status = "superseded";
+    };
     const rows = worktrees(store.repo);
     const at = rows.findIndex((row2) => existsSync6(row2.path) && realpathSync4(row2.path) === path);
     const row = rows[at];
@@ -3048,6 +3064,12 @@ function adoptWorktree(store, destination) {
     if (at === 0 || row.bare)
       throw new WorkflowError(`${path} is the main checkout; only linked worktrees can be adopted`);
     if (row.broken) throw new WorkflowError(worktreeWarnings([row])[0]);
+    if (row.locked) {
+      const reason = row.locked === true ? "no reason given" : `reason: ${row.locked}`;
+      throw new WorkflowError(
+        `${path} is locked (${reason}), so cleanup couldn't remove it. Leave it to whatever locked it; once that's done, \`git worktree unlock ${shellQuote(path)}\` lets you adopt it.`
+      );
+    }
     const held = data.owned_worktrees.find(
       (item) => item.path === path && item.status === "created" && owns(item)
     );
@@ -3056,6 +3078,12 @@ function adoptWorktree(store, destination) {
     if (other) {
       throw new WorkflowError(
         `${path} belongs to task '${other}'; clean it up under that task with --task ${other}`
+      );
+    }
+    const working = store.workingIn(path);
+    if (working.length) {
+      throw new WorkflowError(
+        `Task ${working.map((name) => `'${name}'`).join(", ")} is still working in ${path}. Leave the worktree to it, or finish that task there first (merged, or at \`solo checkpoint finish\`).`
       );
     }
     const marker = ownerMarker(path);
@@ -3068,6 +3096,7 @@ function adoptWorktree(store, destination) {
           `${path} carries another Solo task's ownership marker; leave it to that task`
         );
       }
+      supersede(pending);
       pending.status = "created";
       store.save(data);
       return pending;
@@ -3081,6 +3110,7 @@ function adoptWorktree(store, destination) {
       adopted: true
     };
     data.owned_worktrees.push(record);
+    supersede(record);
     store.save(data);
     writeFileSync(marker.path, record.creation_token, { encoding: "ascii", flag: "wx" });
     record.status = "created";
@@ -6007,7 +6037,7 @@ async function main(argv) {
           throw new WorkflowError(
             `Task ${open.map((name) => `'${name}'`).join(", ")} still has uncertain work; resume and reconcile it before ${before} under a new task record`
           );
-        store.start(goal, []);
+        store.start(goal, [], void 0, true);
         console.error(`Started task record '${task}' for ${purpose}.`);
       };
       if (command === "start") {
