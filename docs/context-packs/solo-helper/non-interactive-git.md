@@ -12,6 +12,7 @@ Every subprocess `git` call that can reach a remote must disable interactive pro
 
 - Set `GIT_TERMINAL_PROMPT: '0'` so HTTPS never blocks waiting for credentials.
 - Set `GIT_SSH_COMMAND` to `ssh -o BatchMode=yes` by default (respecting an explicit caller override) so unknown host keys or missing SSH agents fail fast instead of hanging until timeout.
+- The HTTPS retry for a GitHub SSH source clears every credential helper and adds only `!gh auth git-credential`, with `GIT_ASKPASS` empty. Credentials never go in a URL, a stored remote or the output.
 
 ## How to check
 

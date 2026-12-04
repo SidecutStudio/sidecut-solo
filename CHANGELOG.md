@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.55.1] - 2026-12-03
+
+### Fixed
+
+- `solo packs` no longer loses a GitHub pack to SSH trouble. When a GitHub source over SSH can't be fetched (say, no github.com host key in `known_hosts`), it tries once more over `https://github.com/OWNER/REPO.git` with the GitHub CLI sign-in as the only credential helper. Nothing prompts, and the token is never printed or stored. Both ways share one cache folder, keyed by the source as declared.
+- A pack `solo packs` can't read is now listed in a top-level `skipped` list, with its id, source, reason and next step, in plain, `--files` and `--diff` runs alike, and the note tells reviewers to name it rather than read an empty match list as no rules applying. The warning stays. `references/project-guidance.md` and `solo-review` name skipped packs in the report.
+
 ## [0.52.0] - 2026-12-03
 
 ### Added
