@@ -2585,11 +2585,43 @@ function protectedChecks(repo, pr, base) {
     ])
   ];
 }
-function runsUnfinished(repo, pr, sha) {
+function workflowRuns(repo, pr, sha) {
   const api = prApi(pr);
   const path = `${api.repoPath}/actions/runs?head_sha=${sha}&per_page=100`;
   const listed2 = gh(repo, ["api", ...api.host, path]);
-  return (listed2?.workflow_runs ?? []).some((run3) => run3.status !== "completed");
+  const runs = listed2?.workflow_runs ?? [];
+  return {
+    total: Number(listed2?.total_count ?? runs.length),
+    unfinished: runs.some((run3) => run3.status !== "completed")
+  };
+}
+function reopenCommands(pr) {
+  const api = prApi(pr);
+  const patch = (state) => [
+    "gh",
+    "api",
+    ...api.host,
+    "--method",
+    "PATCH",
+    api.prPath,
+    "-f",
+    `state=${state}`
+  ];
+  return { close: patch("closed"), reopen: patch("open") };
+}
+function missingRunsNext(repo, pr, seen) {
+  const missing = seen.required_checks.filter((check) => check.bucket === "missing").map((check) => String(check.name));
+  if (!missing.length) return void 0;
+  try {
+    if (workflowRuns(repo, pr, seen.head).total) return void 0;
+  } catch {
+    return void 0;
+  }
+  return noRunsText(pr, seen.head, missing);
+}
+function noRunsText(pr, head, missing) {
+  const { close, reopen: reopen2 } = reopenCommands(pr);
+  return `GitHub lists no workflow run for head ${head.slice(0, 12)}, so ${missing.join(", ")} will never report on ${missing.length > 1 ? "their" : "its"} own. If the push was more than a few minutes ago, close and reopen the PR to start the pull_request runs: ${close.join(" ")} && ${reopen2.join(" ")}; then read the checks again.`;
 }
 function collectChecks(repo, pr, require2 = [], reviewedHead) {
   validatePr(pr);
@@ -2742,6 +2774,8 @@ function merge(store, pr, authorized, review, method = "squash", require2 = [], 
         ...judged.filter((reason) => reason !== "review does not cover current HEAD")
       ]
     );
+    const noRuns = missingRunsNext(store.repo, pr, evidence);
+    if (noRuns) reasons.push(noRuns);
     const base = baseBranch || gitRun(store.repo, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]).stdout.trim().replace(/^origin\//, "");
     const prBase = evidence.pr?.baseRefName;
     if (base && prBase && prBase !== base) {
@@ -2856,7 +2890,10 @@ function push(repo, baseBranch, options = {}) {
   const trackedRef = local ? config(`branch.${local}.merge`) : "";
   const tracked = Boolean(trackedRemote) && trackedRemote !== "." && trackedRef.startsWith("refs/heads/");
   const remote = options.remote ?? (tracked ? trackedRemote : "origin");
-  const branch = options.to ?? (tracked ? trackedRef.slice("refs/heads/".length) : local);
+  const trackedBranch = tracked ? trackedRef.slice("refs/heads/".length) : "";
+  const base = baseBranch ?? defaultBranch(repo, remote);
+  const offBase = !options.to && Boolean(base) && trackedBranch === base && Boolean(local) && local !== base;
+  const branch = options.to ?? (offBase ? local : trackedBranch || local);
   if (!branch) throw new WorkflowError("Detached HEAD: name the remote branch with --to");
   if (!BRANCH_NAME.test(branch) || gitRun(repo, ["check-ref-format", `refs/heads/${branch}`]).code) {
     throw new WorkflowError(`Not a usable branch name: ${JSON.stringify(branch)}`);
@@ -2864,7 +2901,6 @@ function push(repo, baseBranch, options = {}) {
   if (!git(repo, ["remote"]).split("\n").includes(remote)) {
     throw new WorkflowError(`No remote named ${JSON.stringify(remote)}`);
   }
-  const base = baseBranch ?? defaultBranch(repo, remote);
   if (base && branch === base) {
     throw new WorkflowError(
       `Refusing to push ${branch}: it is the base branch, which changes only through a merged PR`
@@ -2883,9 +2919,21 @@ function push(repo, baseBranch, options = {}) {
     return listed2.stdout.split(/\s+/)[0] || null;
   };
   const before = tip();
-  const setUpstream = Boolean(local) && !tracked;
-  const result = { remote, branch, head, before, after: before, status: "up-to-date" };
-  if (before === head) return result;
+  const setUpstream = Boolean(local) && (!tracked || offBase);
+  const note = offBase ? `${local} tracked ${remote}/${base}, the base branch; pushed to ${remote}/${branch} instead and made it the upstream` : void 0;
+  const result = {
+    remote,
+    branch,
+    head,
+    before,
+    after: before,
+    status: "up-to-date",
+    ...note && { note }
+  };
+  if (before === head) {
+    if (offBase) git(repo, ["config", `branch.${local}.merge`, `refs/heads/${branch}`]);
+    return result;
+  }
   let pushed;
   try {
     pushed = spawn(
@@ -3726,7 +3774,10 @@ async function waitMerge(repo, pr, require2, timeoutS, intervalS) {
     ref: prNumber(pr),
     waiter: { pid: process.pid, at: now(), until: new Date(deadline + GRACE_MS).toISOString() }
   });
-  const done = () => rmSync2(path, { force: true });
+  const done = () => {
+    rmSync2(path, { force: true });
+    rmSync2(reopenedPath(repo, pr), { force: true });
+  };
   let result;
   try {
     while (!result) {
@@ -3823,23 +3874,94 @@ async function waitMerge(repo, pr, require2, timeoutS, intervalS) {
 function readChecks(repo, pr, require2) {
   const missing = (read2) => read2.required_checks.filter((check) => check.bucket === "missing").map((check) => String(check.name));
   const seen = collectChecks(repo, pr, require2);
-  if (!missing(seen).length) return { seen, awaited: [] };
-  if (runsUnfinished(repo, pr, seen.head)) return { seen, awaited: missing(seen) };
-  return { seen: collectChecks(repo, pr, require2), awaited: [] };
+  if (!missing(seen).length) return { seen, awaited: [], noRuns: false };
+  const runs = workflowRuns(repo, pr, seen.head);
+  if (runs.unfinished) return { seen, awaited: missing(seen), noRuns: false };
+  const noRuns = !runs.total && missing(seen).length === seen.required_checks.length;
+  if (noRuns) return { seen, awaited: [], noRuns };
+  return { seen: collectChecks(repo, pr, require2), awaited: [], noRuns: false };
+}
+var RUNS_DUE_MS = 3 * 6e4;
+function missingRunsStep(state) {
+  if (state.reopenedAt !== void 0)
+    return state.now - state.reopenedAt >= RUNS_DUE_MS ? "give-up" : "wait";
+  const since = state.pushedAt ?? state.firstSeen;
+  return state.now - since >= RUNS_DUE_MS ? "reopen" : "wait";
+}
+function pushedAt(repo, pr, view, head) {
+  if (!view.headRefName || view.headRepo !== view.baseRepo) return void 0;
+  const api = prApi(pr);
+  const ref = encodeURIComponent(`refs/heads/${String(view.headRefName)}`);
+  const run3 = spawn(
+    ["gh", "api", ...api.host, `${api.repoPath}/activity?ref=${ref}&per_page=100`],
+    repo
+  );
+  if (run3.code) return void 0;
+  try {
+    const listed2 = JSON.parse(run3.stdout);
+    const stamp = Date.parse(listed2.find((item) => item.after === head)?.timestamp ?? "");
+    return Number.isNaN(stamp) ? void 0 : stamp;
+  } catch {
+    return void 0;
+  }
+}
+var reopenedPath = (repo, pr) => join9(commonDir(repo), "solo-handoffs", `reopened-pr-${prNumber(pr)}.json`);
+function reopen(repo, pr, head) {
+  const { close, reopen: open } = reopenCommands(pr);
+  const closed = spawn(close, repo);
+  if (closed.code) return (closed.stderr || closed.stdout).trim().slice(0, 200) || "exit 1";
+  const opened = spawn(open, repo);
+  if (opened.code)
+    throw new WorkflowError(
+      `Closed PR ${prNumber(pr)} to start its workflow runs, but reopening it failed (${(opened.stderr || opened.stdout).trim().slice(0, 200)}): reopen it now with ${open.join(" ")}`
+    );
+  atomicJson(reopenedPath(repo, pr), { head, at: now() });
+  return void 0;
 }
 async function createdChecks(repo, pr, options, until) {
   const interval = options.intervalS * 1e3;
   let failures = 0;
+  const firstSeen = /* @__PURE__ */ new Map();
+  const pushed = /* @__PURE__ */ new Map();
+  const notes = [];
   for (; ; ) {
     try {
-      const read2 = readChecks(repo, pr, options.require);
+      const got = readChecks(repo, pr, options.require);
       failures = 0;
-      const view = read2.seen.pr;
-      const blocked = options.problems.length > 0 || view.state !== "OPEN" || view.mergeStateStatus === "DIRTY" || !loadReview(repo, read2.seen.head) || read2.seen.required_checks.some(
+      const view = got.seen.pr;
+      const head = got.seen.head;
+      const blocked = options.problems.length > 0 || view.state !== "OPEN" || view.mergeStateStatus === "DIRTY" || !loadReview(repo, head) || got.seen.required_checks.some(
         (check) => ["fail", "cancel", "skipping"].includes(String(check.bucket))
       );
-      if (blocked || !read2.awaited.length || !options.wait || Date.now() + interval > until)
-        return read2;
+      const marker = read(reopenedPath(repo, pr));
+      const reopenedAt = marker.head === head ? Date.parse(String(marker.at ?? "")) || 0 : void 0;
+      const done = (reopenFailed) => ({
+        ...got,
+        notes,
+        reopened: reopenedAt !== void 0,
+        reopenFailed
+      });
+      if (blocked || !options.wait || Date.now() + interval > until) return done();
+      if (!got.awaited.length && !got.noRuns) return done();
+      if (got.noRuns) {
+        if (!firstSeen.has(head)) firstSeen.set(head, Date.now());
+        if (reopenedAt === void 0 && !pushed.has(head))
+          pushed.set(head, pushedAt(repo, pr, got.seen.pr, head));
+        const step = missingRunsStep({
+          now: Date.now(),
+          firstSeen: firstSeen.get(head),
+          pushedAt: pushed.get(head),
+          reopenedAt
+        });
+        if (step === "give-up") return done();
+        if (step === "reopen") {
+          const failed = reopen(repo, pr, head);
+          if (failed) return done(failed);
+          notes.push(
+            `GitHub had started no workflow run for head ${head.slice(0, 12)}, so Solo closed and reopened PR ${prNumber(pr)} to start them.`
+          );
+        }
+      }
     } catch (error) {
       const passing = /head changed|GitHub query failed|check data unavailable/.test(
         error.message
@@ -3859,7 +3981,13 @@ async function automerge(repo, pr, options) {
     );
   const reasons = [...options.problems];
   const until = Date.now() + options.timeoutS * 1e3;
-  const { seen, awaited } = await createdChecks(repo, pr, options, until);
+  const { seen, awaited, noRuns, notes, reopened, reopenFailed } = await createdChecks(
+    repo,
+    pr,
+    options,
+    until
+  );
+  const note = notes.length ? { note: notes.join(" ") } : {};
   const view = seen.pr;
   if (view.state !== "OPEN") reasons.push(`PR ${pr} is ${String(view.state).toLowerCase()}`);
   const review = loadReview(repo, seen.head);
@@ -3871,6 +3999,15 @@ async function automerge(repo, pr, options) {
   } else reasons.push(...reviewProblems(review));
   const unfit = seen.required_checks.filter((check) => !["pass", "pending"].includes(String(check.bucket))).map((check) => `${String(check.name)} (${String(check.bucket)})`);
   if (unfit.length) reasons.push(`required checks not passed or running: ${unfit.join(", ")}`);
+  if (noRuns) {
+    const missing = seen.required_checks.map((check) => String(check.name));
+    const { close, reopen: open } = reopenCommands(pr);
+    const by = `${close.join(" ")} && ${open.join(" ")}`;
+    const head = seen.head.slice(0, 12);
+    reasons.push(
+      reopenFailed ? `GitHub lists no workflow run for head ${head}, and closing PR ${prNumber(pr)} to start them failed (${reopenFailed}): close and reopen it by hand (${by}), then run solo automerge again` : reopened ? `GitHub still lists no workflow run for head ${head} after Solo closed and reopened PR ${prNumber(pr)} once to start them, so ${missing.join(", ")} will never report: check that the workflow runs on pull_request and that GitHub Actions is up, then close and reopen it by hand (${by}) and run solo automerge again` : noRunsText(pr, seen.head, missing)
+    );
+  }
   if (awaited.length)
     reasons.push(
       `${awaited.join(", ")} ${awaited.length > 1 ? "aren't" : "isn't"} created yet while a workflow run on this head is still going: run solo automerge again without --no-wait, with a --timeout long enough for the run, and it hands off once there`
@@ -3908,6 +4045,7 @@ async function automerge(repo, pr, options) {
     return {
       pr: number,
       head: seen.head,
+      ...note,
       status: "ready-to-merge",
       next: `Nothing to hand off: every required check passed on this head and GitHub reports it clean. Run solo merge ${number} now; the same permission covers it, so don't ask again.`
     };
@@ -3957,7 +4095,7 @@ async function automerge(repo, pr, options) {
     at: now(),
     blocks: 0
   });
-  const handed = { pr: number, head: seen.head, via };
+  const handed = { pr: number, head: seen.head, via, ...note };
   if (!options.wait)
     return {
       ...handed,
@@ -5888,14 +6026,17 @@ async function main(argv) {
       process.stdout.write(`${brief(repo, settings)}
 `);
       return 0;
-    case "checks":
-      result = collectChecks(
+    case "checks": {
+      const seen = collectChecks(
         repo,
         positional(0),
         required,
         args["reviewed-head"]
       );
+      const next = missingRunsNext(repo, positional(0), seen);
+      result = next ? { ...seen, next } : seen;
       break;
+    }
     case "automerge":
       result = await automerge(repo, positional(0), {
         label: args.label,

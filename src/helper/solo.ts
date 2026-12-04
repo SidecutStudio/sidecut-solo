@@ -16,6 +16,7 @@ import {
   gate,
   markPrMerged,
   merge,
+  missingRunsNext,
   push,
 } from './lib/delivery.ts';
 import { docsCheck } from './lib/docs.ts';
@@ -691,14 +692,17 @@ async function main(argv: string[]): Promise<number> {
     case 'brief':
       process.stdout.write(`${brief(repo, settings)}\n`);
       return 0;
-    case 'checks':
-      result = collectChecks(
+    case 'checks': {
+      const seen = collectChecks(
         repo,
         positional(0),
         required,
         args['reviewed-head'] as string | undefined,
       );
+      const next = missingRunsNext(repo, positional(0), seen);
+      result = next ? { ...seen, next } : seen;
       break;
+    }
     case 'automerge':
       result = await automerge(repo, positional(0), {
         label: args.label as string | undefined,

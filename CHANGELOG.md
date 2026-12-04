@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.59.0] - 2026-12-03
+
+### Fixed
+
+- `solo push` on a branch made from the base branch, as `git worktree add -b NAME PATH origin/main` or `git switch -c NAME origin/main` leaves it, no longer refuses with "Refusing to push main". Git sets such a branch's upstream to the base branch; Solo now pushes it to a remote branch of its own name, makes that its upstream and says so in `note`. Pushing the base branch itself is still refused.
+- When GitHub starts no `pull_request` workflow run for a new head, `solo automerge` no longer waits and then reports every required check as missing. Once every required check is missing and GitHub lists no workflow run for the head a few minutes after its push, an authorized automerge closes and reopens the PR once per head to start the runs, says so in `note` and keeps waiting. If no run starts, it refuses with the close-and-reopen commands. `solo checks` (as `next`) and `solo merge` give the same commands, with the PR's number, when a required check is missing and no run exists for the head.
+
 ## [0.53.0] - 2026-12-03
 
 ### Changed

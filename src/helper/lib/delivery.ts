@@ -466,14 +466,66 @@ export function protectedChecks(repo: string, pr: string, base: string): string[
 }
 
 /**
- * Whether a workflow run on this commit hasn't finished. GitHub creates a job's check run only once
- * the jobs it `needs` are done, so until then a required check can be missing and still on its way.
+ * How many workflow runs GitHub lists for this commit, and whether any hasn't finished. GitHub
+ * creates a job's check run only once the jobs it `needs` are done, so until then a required check
+ * can be missing and still on its way.
  */
-export function runsUnfinished(repo: string, pr: string, sha: string): boolean {
+export function workflowRuns(repo: string, pr: string, sha: string) {
   const api = prApi(pr);
   const path = `${api.repoPath}/actions/runs?head_sha=${sha}&per_page=100`;
   const listed = gh(repo, ['api', ...api.host, path]);
-  return (listed?.workflow_runs ?? []).some((run: Json) => run.status !== 'completed');
+  const runs: Json[] = listed?.workflow_runs ?? [];
+  return {
+    total: Number(listed?.total_count ?? runs.length),
+    unfinished: runs.some((run) => run.status !== 'completed'),
+  };
+}
+
+/**
+ * The two REST calls that close and reopen a PR. Reopening sends a `pull_request` event, which is
+ * how GitHub documents starting workflow runs it never started for a head.
+ */
+export function reopenCommands(pr: string): { close: string[]; reopen: string[] } {
+  const api = prApi(pr);
+  const patch = (state: string) => [
+    'gh',
+    'api',
+    ...api.host,
+    '--method',
+    'PATCH',
+    api.prPath,
+    '-f',
+    `state=${state}`,
+  ];
+  return { close: patch('closed'), reopen: patch('open') };
+}
+
+/**
+ * What to do when required checks are missing and GitHub lists no workflow run at all for the
+ * head: nothing will ever report them, so close and reopen the PR to start the runs. Undefined
+ * when no check is missing, a run exists or GitHub can't say.
+ */
+export function missingRunsNext(
+  repo: string,
+  pr: string,
+  seen: { head: string; required_checks: Json[] },
+): string | undefined {
+  const missing = seen.required_checks
+    .filter((check) => check.bucket === 'missing')
+    .map((check) => String(check.name));
+  if (!missing.length) return undefined;
+  try {
+    if (workflowRuns(repo, pr, seen.head).total) return undefined;
+  } catch {
+    return undefined;
+  }
+  return noRunsText(pr, seen.head, missing);
+}
+
+/** The next step for required checks no workflow run on the head will ever report. */
+export function noRunsText(pr: string, head: string, missing: string[]): string {
+  const { close, reopen } = reopenCommands(pr);
+  return `GitHub lists no workflow run for head ${head.slice(0, 12)}, so ${missing.join(', ')} will never report on ${missing.length > 1 ? 'their' : 'its'} own. If the push was more than a few minutes ago, close and reopen the PR to start the pull_request runs: ${close.join(' ')} && ${reopen.join(' ')}; then read the checks again.`;
 }
 
 /**
@@ -702,6 +754,8 @@ export function merge(
             ...judged.filter((reason) => reason !== 'review does not cover current HEAD'),
           ]),
     );
+    const noRuns = missingRunsNext(store.repo, pr, evidence);
+    if (noRuns) reasons.push(noRuns);
     // A stacked PR merges into the branch below it, not the base: merge the stack bottom up.
     // Without base_branch, the clone's own record of the remote default; no network under the lock.
     const base =
@@ -834,7 +888,8 @@ function defaultBranch(repo: string, remote: string): string {
 /**
  * Push HEAD to the current branch's upstream by that branch's own name, so a worktree branch named
  * differently from the remote branch it tracks still lands there (a bare `git push` is refused in
- * that case under push.default=simple, and the refusal is easy to miss in hook output). Never
+ * that case under push.default=simple, and the refusal is easy to miss in hook output). A branch
+ * whose upstream is the base branch pushes to a same-named remote branch and tracks that. Never
  * forces, never pushes the base branch, and says `pushed` only once the remote tip reads back as
  * HEAD, whatever the push's exit code was.
  */
@@ -851,7 +906,13 @@ export function push(
   const tracked =
     Boolean(trackedRemote) && trackedRemote !== '.' && trackedRef.startsWith('refs/heads/');
   const remote = options.remote ?? (tracked ? trackedRemote : 'origin');
-  const branch = options.to ?? (tracked ? trackedRef.slice('refs/heads/'.length) : local);
+  const trackedBranch = tracked ? trackedRef.slice('refs/heads/'.length) : '';
+  const base = baseBranch ?? defaultBranch(repo, remote);
+  // `git switch -c feature origin/main` tracks the base branch; a task branch never pushes there,
+  // so it goes to a remote branch of its own name, which becomes its upstream.
+  const offBase =
+    !options.to && Boolean(base) && trackedBranch === base && Boolean(local) && local !== base;
+  const branch = options.to ?? (offBase ? local : trackedBranch || local);
   if (!branch) throw new WorkflowError('Detached HEAD: name the remote branch with --to');
   if (
     !BRANCH_NAME.test(branch) ||
@@ -862,7 +923,6 @@ export function push(
   if (!git(repo, ['remote']).split('\n').includes(remote)) {
     throw new WorkflowError(`No remote named ${JSON.stringify(remote)}`);
   }
-  const base = baseBranch ?? defaultBranch(repo, remote);
   if (base && branch === base) {
     throw new WorkflowError(
       `Refusing to push ${branch}: it is the base branch, which changes only through a merged PR`,
@@ -881,9 +941,23 @@ export function push(
     return listed.stdout.split(/\s+/)[0] || null;
   };
   const before = tip();
-  const setUpstream = Boolean(local) && !tracked;
-  const result = { remote, branch, head, before, after: before, status: 'up-to-date' };
-  if (before === head) return result;
+  const setUpstream = Boolean(local) && (!tracked || offBase);
+  const note = offBase
+    ? `${local} tracked ${remote}/${base}, the base branch; pushed to ${remote}/${branch} instead and made it the upstream`
+    : undefined;
+  const result = {
+    remote,
+    branch,
+    head,
+    before,
+    after: before,
+    status: 'up-to-date',
+    ...(note && { note }),
+  };
+  if (before === head) {
+    if (offBase) git(repo, ['config', `branch.${local}.merge`, `refs/heads/${branch}`]);
+    return result;
+  }
   let pushed: ReturnType<typeof spawn>;
   try {
     // Hooks such as a pre-push check run inside this call, so give them time.

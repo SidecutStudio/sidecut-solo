@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { failedCheckSteps } from '../../src/helper/lib/handoff.ts';
+import { failedCheckSteps, missingRunsStep, RUNS_DUE_MS } from '../../src/helper/lib/handoff.ts';
 
 describe('steps after a failed check', () => {
   test('a PR named by URL reruns in its own repo, once per workflow run', () => {
@@ -42,5 +42,30 @@ describe('steps after a failed check', () => {
       rerun_failed: ['gh run rerun 11 --failed -R git.example/o/r'],
       hand_back: "solo automerge https://git.example/o/r/pull/7 --label 'auto merge'",
     });
+  });
+});
+
+describe('a head GitHub started no workflow run for', () => {
+  const now = 1_000_000_000;
+  test('waits until the runs are overdue, counted from the push when GitHub gives it', () => {
+    expect(missingRunsStep({ now, firstSeen: now, pushedAt: now - RUNS_DUE_MS })).toBe('reopen');
+    expect(missingRunsStep({ now, firstSeen: now - RUNS_DUE_MS, pushedAt: now - 1000 })).toBe(
+      'wait',
+    );
+  });
+
+  test('without a push time, counts from when the wait first saw no runs', () => {
+    expect(missingRunsStep({ now, firstSeen: now - 1000 })).toBe('wait');
+    expect(missingRunsStep({ now, firstSeen: now - RUNS_DUE_MS })).toBe('reopen');
+  });
+
+  test('reopens once per head: after a reopen it waits as long again, then gives up', () => {
+    const old = now - 10 * RUNS_DUE_MS;
+    expect(missingRunsStep({ now, firstSeen: old, pushedAt: old, reopenedAt: now - 1000 })).toBe(
+      'wait',
+    );
+    expect(
+      missingRunsStep({ now, firstSeen: old, pushedAt: old, reopenedAt: now - RUNS_DUE_MS }),
+    ).toBe('give-up');
   });
 });

@@ -70,6 +70,31 @@ describe('checks', () => {
     });
   }
 
+  test('missing checks with no workflow run on the head name the close-and-reopen commands', () => {
+    const { repo } = makeRepo();
+    const actions = 'repos/{owner}/{repo}/actions/runs?head_sha=abc&per_page=100';
+    fakeGh([
+      { args: ['api', PR], replies: [{ stdout: restPr('abc') }] },
+      { args: ['api', '--paginate', '--slurp'], replies: [{ stdout: runs() }] },
+      {
+        args: ['api', actions],
+        replies: [
+          { stdout: { total_count: 0, workflow_runs: [] } },
+          { stdout: { total_count: 1, workflow_runs: [{ status: 'completed' }] } },
+        ],
+      },
+      NO_STATUSES,
+    ]);
+    const none = JSON.parse(cli(['--repo', repo, 'checks', '1', '--require-check', 'lint']).stdout);
+    expect(none.next).toContain('GitHub lists no workflow run for head abc');
+    expect(none.next).toContain(
+      'gh api --method PATCH repos/{owner}/{repo}/pulls/1 -f state=closed && gh api --method PATCH repos/{owner}/{repo}/pulls/1 -f state=open',
+    );
+    // A run on the head may still report the check: no reopening then.
+    const ran = JSON.parse(cli(['--repo', repo, 'checks', '1', '--require-check', 'lint']).stdout);
+    expect(ran.next).toBeUndefined();
+  });
+
   test('local required checks cover unprotected repos and missing ones fail', () => {
     const { repo } = makeRepo();
     const calls = fakeGh(provider('abc'));
