@@ -175,7 +175,7 @@ const COMMANDS: Record<string, Spec> = {
     },
   },
   review: {
-    help: 'Save the review of one commit, which merge and automerge read; refuses a deep round past deep_review_rounds',
+    help: 'Save the review of one commit, which merge and automerge read; refuses a deep round past deep_review_rounds, and a fix-diff review after a deep or fix-diff review that left blocker or major findings',
     options: {
       'reviewed-head': { kind: 'string', required: true, about: 'full SHA the review covered' },
       reviewer: { kind: 'string', required: true, choices: ['same-agent', 'independent', 'user'] },
@@ -190,6 +190,10 @@ const COMMANDS: Record<string, Spec> = {
         kind: 'string',
         required: true,
         about: 'unresolved blocker or major findings',
+      },
+      'owner-approved': {
+        kind: 'string',
+        about: "the owner's words choosing this review when the helper would refuse it",
       },
     },
   },
@@ -472,7 +476,7 @@ function brief(repo: string, settings: ReturnType<typeof load>['config']): strin
   const policy = settings.merge ?? DEFAULTS.merge;
   return [
     `Deliver through the Sidecut Solo helper, \`${solo}\` (add \`--repo <worktree>\` when running elsewhere), never a raw gh merge, auto-merge or merge label: in this repo the merge guard refuses gh merges and the turn guard catches a handoff made outside it.`,
-    `Push with \`solo push\`, then record the review of that head with \`solo review --reviewed-head <full sha> --reviewer same-agent|independent|user --level light|standard|deep --review-notes <text> --blocking-findings <n>\` (\`--scope fix-diff\` for a review of only the fix after a review that left no blocker or major findings). Any commit after it, a fix included, needs its own review first. After ${settings.deep_review_rounds ?? DEFAULTS.deep_review_rounds} deep rounds the helper refuses another: stop and report to the owner.`,
+    `Push with \`solo push\`, then record the review of that head with \`solo review --reviewed-head <full sha> --reviewer same-agent|independent|user --level light|standard|deep --review-notes <text> --blocking-findings <n>\` (\`--scope fix-diff\` for a review of only the fix, after a light or standard review of the whole change or any review with no blocker or major findings). Any commit after it, a fix included, needs its own review first. After ${settings.deep_review_rounds ?? DEFAULTS.deep_review_rounds} deep rounds the helper refuses another: stop and ask the owner. When they choose a review the helper refuses, record it with \`--owner-approved "<their words>"\`; never raise deep_review_rounds to get past it.`,
     `Run \`solo checks <pr> --reviewed-head <full sha>\`: every required check (${checks}) must pass on that exact head, and missing, queued, skipped, cancelled or failed are not passes.`,
     `Merge with \`solo merge <pr>\`, or hand it to automerge with \`solo automerge <pr>\` (merge policy: ${policy}; merge refuses a stacked PR until the one below it merges). After a merge or release, wait until the provider confirms it before reporting or going idle.`,
     (settings.commit_style ?? DEFAULTS.commit_style) === 'conventional'
@@ -686,6 +690,8 @@ async function main(argv: string[]): Promise<number> {
         },
         settings.deep_review_rounds ?? DEFAULTS.deep_review_rounds,
         settings.base_branch,
+        true,
+        args['owner-approved'] as string | undefined,
       );
       break;
     case 'brief':

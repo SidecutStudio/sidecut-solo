@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.55.0] - 2026-12-03
+
+### Added
+
+- `solo review --owner-approved "<the owner's words>"` records a review the owner chose that the helper would refuse: a fix-diff review after a deep or fix-diff review with blocker or major findings, or one full deep round past `deep_review_rounds`. The record keeps `owner_approval` (words and time), the output says what was overridden, and each extra round needs its own approval. Empty words are refused, and nothing else is lowered: unresolved findings still block the merge. solo-review lists raising `deep_review_rounds` to get past the cap as a red flag.
+
+### Changed
+
+- `solo review --scope fix-diff` now matches solo-review's after-fixes rules: a fix-diff review is accepted after a light or standard review of the whole change, even one with blocker or major findings. It's still refused after a deep or fix-diff review that left them, and after an older record with no level, and the refusal names the rule that applies.
+- When the deep-round cap is reached, the owner gets four choices: rethink the design, accept the remaining minor findings, a review of just the fixes, or one more full round.
+
 ## [0.52.0] - 2026-12-03
 
 ### Added

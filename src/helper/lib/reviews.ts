@@ -2,7 +2,8 @@
 // solo-reviews/<sha>.json. `solo review` writes them; `solo merge` and `solo automerge` read them.
 // Each states its level and whether it covered the whole change or only a fix diff, so the helper
 // counts a PR's deep rounds (deep reviews of the whole change on its commits) and refuses one past
-// deep_review_rounds: the session reports to the owner instead of looping.
+// deep_review_rounds: the session reports to the owner instead of looping. When the owner chooses
+// a review the helper would refuse, the record keeps their words as owner_approval.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { commonDir, gitRun, WorkflowError } from './git.ts';
@@ -22,6 +23,7 @@ export type Review = {
   scope?: string;
   branch?: string;
   deep_round?: number;
+  owner_approval?: { words: string; at: string };
   at?: string;
 };
 
@@ -45,11 +47,51 @@ function reviewDir(repo: string): string {
   return join(commonDir(repo), 'solo-reviews');
 }
 
+const APPROVE = 'If the owner chose it anyway, record it with --owner-approved "<their words>"';
+
+/**
+ * Why a fix-diff review can't follow `last`, or nothing when it can. After a light or standard
+ * review of the whole change, the fix diff alone is enough. `owner` says whether the owner's
+ * approval can lift the refusal; an older record without a level keeps the strict rule.
+ */
+function fixDiffRefusal(last: { head: string; review: Review }) {
+  const found = last.review.blocking_findings;
+  if (found === 0) return undefined;
+  const at = `the review of ${last.head.slice(0, 12)}`;
+  const left = `left ${String(found)} blocker or major findings`;
+  const level = last.review.level;
+  if (!level)
+    return {
+      reason: `${at} states no level and ${left}, so this head needs a review of the whole change (--scope whole)`,
+      owner: false,
+    };
+  if ((last.review.scope ?? 'whole') === 'fix-diff')
+    return {
+      reason: `${at} was a review of only a fix diff and ${left}: review the full change again at its own level (--scope whole). ${APPROVE}`,
+      owner: true,
+    };
+  if (level === 'deep')
+    return {
+      reason: `${at} was a deep review that ${left}: review the full change again at deep (--level deep --scope whole). ${APPROVE}`,
+      owner: true,
+    };
+  return undefined;
+}
+
 /**
  * Saves a review of one commit. A review with blocking findings is kept too: it is the record.
  * `solo review` must state the level; a merge keeps the review it relied on as it was given.
+ * `approved` is the owner's words letting this one record past the fix-diff rule or the deep-round
+ * cap; it lifts nothing else, and the record keeps its findings.
  */
-export function saveReview(repo: string, review: Review, cap = 3, base?: string, asked = true) {
+export function saveReview(
+  repo: string,
+  review: Review,
+  cap = 3,
+  base?: string,
+  asked = true,
+  approved?: string,
+) {
   const head = review.head ?? '';
   if (!FULL_SHA.test(head))
     throw new WorkflowError('review: --reviewed-head must be the full commit SHA you reviewed');
@@ -61,6 +103,9 @@ export function saveReview(repo: string, review: Review, cap = 3, base?: string,
   const scope = review.scope ?? 'whole';
   if (!(REVIEW_SCOPES as readonly string[]).includes(scope))
     problems.push('--scope must be whole or fix-diff');
+  const words = approved?.trim();
+  if (approved !== undefined && !words)
+    problems.push("--owner-approved needs the owner's words, as they gave them");
   if (problems.length) throw new WorkflowError(`review: ${problems.join('; ')}`);
   // A change is its branch: reviews saved on another branch (a PR stacked below, or one merged
   // since) belong to that change, even when their commits are this head's ancestors.
@@ -68,15 +113,21 @@ export function saveReview(repo: string, review: Review, cap = 3, base?: string,
   const below = reviewsBelow(repo, head, base).filter(
     (item) => (item.review.branch ?? '') === branch,
   );
+  // What the owner's approval would override, and the refusal without it.
+  let refusal: { reason: string; overrode: string } | undefined;
   if (asked && scope === 'fix-diff') {
-    // A fix diff alone is enough only after a review that left no blocker or major findings.
     const last = below[0];
-    if (last?.review.blocking_findings !== 0)
+    if (!last)
       throw new WorkflowError(
-        last
-          ? `review: the review of ${last.head.slice(0, 12)} left ${String(last.review.blocking_findings)} blocker or major findings, so this head needs a review of the whole change (--scope whole)`
-          : 'review: no earlier review of this change is saved, so this head needs a review of the whole change (--scope whole)',
+        'review: no earlier review of this change is saved, so this head needs a review of the whole change (--scope whole)',
       );
+    const refused = fixDiffRefusal(last);
+    if (refused && !refused.owner) throw new WorkflowError(`review: ${refused.reason}`);
+    if (refused)
+      refusal = {
+        reason: refused.reason,
+        overrode: `a review of only the fix diff, after the review of ${last.head.slice(0, 12)} left ${String(last.review.blocking_findings)} blocker or major findings`,
+      };
   }
   let round: number | undefined;
   if (asked && review.level === 'deep' && scope === 'whole') {
@@ -84,11 +135,18 @@ export function saveReview(repo: string, review: Review, cap = 3, base?: string,
       (item) => item.review.level === 'deep' && (item.review.scope ?? 'whole') === 'whole',
     ).length;
     if (done >= cap)
-      throw new WorkflowError(
-        `review: this change has had ${done} deep review rounds, the most deep_review_rounds allows (${cap}). Don't review it again: stop and report to the owner with two choices, rethink the design or accept the remaining minor findings. If they accept them, fix what they choose and review only that fix diff (--scope fix-diff)`,
-      );
+      refusal = {
+        reason: `this change has had ${done} deep review rounds, the most deep_review_rounds allows (${cap}). Stop and ask the owner to choose: rethink the design, accept the remaining minor findings, a review of just the fixes, or one more full round. Record a review or round the helper refuses with --owner-approved "<their words>"; never raise deep_review_rounds to get past this`,
+        overrode: `deep round ${done + 1}, past deep_review_rounds (${cap})`,
+      };
     round = done + 1;
   }
+  if (refusal && !words) throw new WorkflowError(`review: ${refusal.reason}`);
+  if (words && !refusal)
+    throw new WorkflowError(
+      "review: --owner-approved: nothing here needs the owner's approval, so record the review without it",
+    );
+  const approval = words ? { words, at: now() } : asked ? undefined : review.owner_approval;
   const record = {
     head,
     reviewer: review.reviewer,
@@ -97,11 +155,17 @@ export function saveReview(repo: string, review: Review, cap = 3, base?: string,
     ...(review.level ? { level: review.level, scope } : {}),
     ...(branch ? { branch } : {}),
     ...(round ? { deep_round: round } : {}),
+    ...(approval ? { owner_approval: approval } : {}),
     at: now(),
   };
   const path = join(reviewDir(repo), `${head}.json`);
   atomicJson(path, record);
-  return { path, review: record, ...(round ? { deep_rounds: { used: round, cap } } : {}) };
+  return {
+    path,
+    review: record,
+    ...(round ? { deep_rounds: { used: round, cap } } : {}),
+    ...(words && refusal ? { owner_approval: { words, overrode: refusal.overrode } } : {}),
+  };
 }
 
 export function loadReview(repo: string, head: string): Review | undefined {

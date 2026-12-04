@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { git, inventory } from '../../src/helper/lib/git.ts';
@@ -39,6 +39,28 @@ describe('saved reviews and stacked PRs', () => {
     expect(
       JSON.parse(readFileSync(join(other, record, `${otherHead}.json`), 'utf8')).reviewer,
     ).toBe('user');
+  }, 30_000);
+
+  test("merge accepts a record saved with the owner's approval, and keeps the approval", () => {
+    const { repo } = makeRepo();
+    const deep = (count: string, extra: string[] = []) =>
+      cli([
+        ...['--repo', repo, 'review', '--reviewed-head', inventory(repo).head],
+        ...['--reviewer', 'independent', '--level', 'deep', '--review-notes', 'Read it'],
+        ...['--blocking-findings', count, ...extra],
+      ]);
+    expect(deep('1').code).toBe(0);
+    commit(repo, 'fix.ts', 'fixed\n', 'fix the major');
+    const head = inventory(repo).head;
+    const words = 'Review just the fix for the major';
+    expect(deep('0', ['--scope', 'fix-diff', '--owner-approved', words]).code).toBe(0);
+    fakeGh(provider(head));
+    const merged = cli(['--repo', repo, 'merge', '1', ...flags]);
+    expect(merged.stderr).not.toContain('Blocked');
+    expect(JSON.parse(merged.stdout).state).toBe('MERGED');
+    const dir = join(repo, git(repo, ['rev-parse', '--git-common-dir']), 'solo-reviews');
+    const record = JSON.parse(readFileSync(join(dir, `${head}.json`), 'utf8'));
+    expect(record.owner_approval.words).toBe(words);
   }, 30_000);
 
   test('--reviewed-head alone uses the review saved for that commit', () => {
@@ -174,6 +196,7 @@ describe('saved reviews and stacked PRs', () => {
     expect(out.stdout).toContain('--no-verify');
     expect(out.stdout).toContain('solo automerge <pr>');
     expect(out.stdout).toContain('After 3 deep rounds');
+    expect(out.stdout).toContain('--owner-approved');
     expect(out.stdout).toContain("style of the repo's last 20 commit subjects");
   });
 
@@ -210,7 +233,8 @@ describe('deep review rounds', () => {
     const fourth = save(repo, 'deep', '0');
     expect(fourth.code).toBe(2);
     expect(fourth.stderr).toContain('3 deep review rounds');
-    expect(fourth.stderr).toContain('rethink the design or accept the remaining minor findings');
+    expect(fourth.stderr).toContain('rethink the design, accept the remaining minor findings');
+    expect(fourth.stderr).toContain('--owner-approved');
     // Re-saving the third round's own head is the same round, and lighter reviews still record.
     expect(save(repo, 'standard', '0').code).toBe(0);
     // After a round with no blocker or major findings, the fix diff alone is reviewed.
@@ -270,4 +294,99 @@ describe('deep review rounds', () => {
       ]).stderr,
     ).toContain('--level is required');
   }, 30_000);
+
+  test('a fix-diff review after a light or standard review with blocker or major findings is recorded', () => {
+    for (const level of ['light', 'standard']) {
+      const { repo } = makeRepo();
+      git(repo, ['checkout', '-q', '-b', 'feature']);
+      fix(repo);
+      expect(save(repo, level, '2').code).toBe(0);
+      fix(repo);
+      const saved = save(repo, level, '0', 'fix-diff');
+      expect(saved.stderr).toBe('');
+      expect(JSON.parse(saved.stdout).review.scope).toBe('fix-diff');
+    }
+  }, 30_000);
+
+  test('a fix-diff review after a fix-diff review with blocker or major findings is refused', () => {
+    const { repo } = makeRepo();
+    git(repo, ['checkout', '-q', '-b', 'feature']);
+    fix(repo);
+    expect(save(repo, 'standard', '0').code).toBe(0);
+    fix(repo);
+    expect(save(repo, 'standard', '1', 'fix-diff').code).toBe(0);
+    fix(repo);
+    const refused = save(repo, 'standard', '0', 'fix-diff');
+    expect(refused.code).toBe(2);
+    expect(refused.stderr).toContain('review of only a fix diff');
+    expect(refused.stderr).toContain('review the full change again at its own level');
+  }, 30_000);
+
+  test('a fix-diff review after a deep review with blocker or major findings names the deep rule', () => {
+    const { repo } = makeRepo();
+    git(repo, ['checkout', '-q', '-b', 'feature']);
+    fix(repo);
+    expect(save(repo, 'deep', '1').code).toBe(0);
+    fix(repo);
+    const refused = save(repo, 'deep', '0', 'fix-diff');
+    expect(refused.stderr).toContain('deep review');
+    expect(refused.stderr).toContain('review the full change again at deep');
+    expect(refused.stderr).toContain('--owner-approved');
+  }, 30_000);
+
+  test('an older record without a level keeps the strict fix-diff rule', () => {
+    const { repo } = makeRepo();
+    git(repo, ['checkout', '-q', '-b', 'feature']);
+    fix(repo);
+    const old = inventory(repo).head;
+    const dir = join(repo, git(repo, ['rev-parse', '--git-common-dir']), 'solo-reviews');
+    mkdirSync(dir, { recursive: true });
+    const record = { head: old, reviewer: 'user', blocking_findings: 1, notes: 'x' };
+    writeFileSync(join(dir, `${old}.json`), JSON.stringify({ ...record, branch: 'feature' }));
+    fix(repo);
+    const refused = save(repo, 'standard', '0', 'fix-diff');
+    expect(refused.stderr).toContain('states no level');
+    expect(refused.stderr).toContain('--scope whole');
+  }, 30_000);
+
+  test("--owner-approved lets one refused record through and stores the owner's words", () => {
+    const { repo } = makeRepo();
+    git(repo, ['checkout', '-q', '-b', 'feature']);
+    const approved = (level: string, count: string, words: string, scope?: string) =>
+      cli([
+        ...['--repo', repo, 'review', '--reviewed-head', inventory(repo).head],
+        ...['--reviewer', 'independent', '--level', level, '--review-notes', 'Read the change'],
+        ...['--blocking-findings', count, '--owner-approved', words],
+        ...(scope ? ['--scope', scope] : []),
+      ]);
+    fix(repo);
+    // Nothing to override: the flag is refused rather than stored on an ordinary record.
+    expect(approved('deep', '1', 'go ahead').stderr).toContain('nothing here needs');
+    // No earlier review: the owner can't approve a fix diff against nothing.
+    expect(approved('deep', '0', 'go ahead', 'fix-diff').stderr).toContain('no earlier review');
+    for (let round = 1; round <= 3; round++) {
+      expect(save(repo, 'deep', '1').code).toBe(0);
+      fix(repo);
+    }
+    // A fix diff after a deep review with a major, approved by the owner.
+    expect(approved('deep', '0', '   ', 'fix-diff').stderr).toContain("the owner's words");
+    const fixDiff = approved('deep', '1', 'Deep review of only the fixes', 'fix-diff');
+    expect(fixDiff.code).toBe(0);
+    const out = JSON.parse(fixDiff.stdout);
+    expect(out.review.owner_approval.words).toBe('Deep review of only the fixes');
+    expect(out.review.owner_approval.at).toEqual(expect.any(String));
+    expect(out.owner_approval.overrode).toContain('fix diff');
+    // The approval never lowers the record: it still carries its unresolved finding.
+    expect(out.review.blocking_findings).toBe(1);
+    // One more full deep round past the cap, approved; each extra round needs its own approval.
+    fix(repo);
+    expect(save(repo, 'deep', '0').stderr).toContain('3 deep review rounds');
+    const fourth = approved('deep', '0', 'One more full round');
+    expect(fourth.code).toBe(0);
+    expect(JSON.parse(fourth.stdout).deep_rounds).toEqual({ used: 4, cap: 3 });
+    expect(JSON.parse(fourth.stdout).owner_approval.overrode).toContain('past deep_review_rounds');
+    fix(repo);
+    expect(save(repo, 'deep', '0').stderr).toContain('4 deep review rounds');
+    expect(JSON.parse(approved('deep', '0', 'And one more').stdout).deep_rounds.used).toBe(5);
+  }, 60_000);
 });
