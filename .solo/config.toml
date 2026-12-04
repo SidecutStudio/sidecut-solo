@@ -15,7 +15,7 @@ worktrees = "when-overlapping"
 
 # The gate job in .github/workflows/check.yml requires check and secrets; the ruleset enforces it.
 # check stays listed because sidecut-check's SOLO_REQUIRED rule expects it.
-required_checks = ["gate", "check"]
+required_checks = ["gate", "check", "pr-title"]
 
 # --- Review ---
 
@@ -58,3 +58,6 @@ check = "npm run check"
 # source = "ssh://git@example.com/your-org/house-rules.git"
 # ref = "v1.0.0"                   # required for a git source: a tag or a full commit sha
 # path = "packs"                   # the folder inside that repo that holds the packs
+
+[integrations]
+issue_tracker = "Linear (team Sidecut Studio, key SC; one project per repo)"
