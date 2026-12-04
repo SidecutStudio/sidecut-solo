@@ -8,6 +8,7 @@
 - `references/helper-launcher.md` says where each host gets the path: Claude Code from the loaded skill's text or two folders above its base directory, Codex and Gemini/Antigravity two folders above the loaded skill's folder, and a subagent from the `solo brief` paragraph, which the `solo` router now names as a worker's one source for it.
 - `solo` gains a red flag, and `references/hands-off.md` a rule, for skills read from disk with `cat` or Read after a compaction instead of loaded with the host's skill tool, which kept them out of the skill log.
 - A package check fails when a skill runs the helper without the launcher path in its body, or a guide sends Claude Code to the variable in a shell.
+
 ## [0.53.0] - 2026-12-03
 
 ### Changed
