@@ -1389,7 +1389,13 @@ function parseCodexModels(text) {
     const model = entry;
     if (typeof model.slug !== "string") return [];
     const levels = Array.isArray(model.supported_reasoning_levels) ? model.supported_reasoning_levels.map((level) => level.effort).filter((effort) => typeof effort === "string") : void 0;
-    return [{ id: model.slug, ...levels ? { efforts: levels } : {} }];
+    return [
+      {
+        id: model.slug,
+        ...levels ? { efforts: levels } : {},
+        ...model.visibility === "hide" ? { hidden: true } : {}
+      }
+    ];
   });
 }
 function parseAgyModels(text) {
@@ -1399,14 +1405,14 @@ function readHostList(host) {
   const argv = LIST_COMMANDS[host];
   let run3;
   try {
-    run3 = spawn(argv, void 0, void 0, 6e4);
+    run3 = spawn(
+      process.platform === "win32" ? ["cmd.exe", "/d", "/s", "/c", argv.join(" ")] : argv,
+      void 0,
+      void 0,
+      6e4
+    );
   } catch (error) {
-    if (process.platform !== "win32") return { error: error.message };
-    try {
-      run3 = spawn([`${argv[0]}.cmd`, ...argv.slice(1)], void 0, void 0, 6e4);
-    } catch (second) {
-      return { error: second.message };
-    }
+    return { error: error.message };
   }
   const command2 = argv.join(" ");
   if (run3.code)
@@ -1447,7 +1453,7 @@ function fromFamily(host, tier, effort, list) {
   }
   const pattern = host === "codex" ? new RegExp(`^gpt-(\\d+(?:\\.\\d+)*)-${family}$`) : new RegExp(`^gemini-(\\d+(?:\\.\\d+)*)-${family}-(${EFFORTS.join("|")})$`);
   const matches = list.models.flatMap((m) => {
-    const hit = pattern.exec(m.id);
+    const hit = m.hidden ? null : pattern.exec(m.id);
     return hit ? [{ ...m, version: hit[1], effort: hit[2] }] : [];
   });
   if (!matches.length) {
@@ -1527,7 +1533,13 @@ function cachedLister(read2 = readHostList) {
     return seen.get(host);
   };
 }
-function stalePins(settings, lister) {
+function dropPin(key, file = ".solo/config.toml") {
+  if (file === ".solo/config.toml") return `solo config --answer '${key}=""' --write`;
+  if (file.endsWith("preferences.toml"))
+    return `solo config --personal --answer '${key}=""' --write`;
+  return `remove ${key} from ${file}`;
+}
+function stalePins(settings, lister, sources = {}) {
   const tier = settings.review_tier ?? "standard";
   return HOSTS.flatMap((host) => {
     const pin = pinOf(settings, host);
@@ -1542,7 +1554,8 @@ function stalePins(settings, lister) {
         value: pin,
         host,
         reason: stale,
-        fix: `drop the pin so the ${tier} tier picks ${use}: solo config --answer '${key}=""' --write`
+        file: sources[key] ?? ".solo/config.toml",
+        fix: `drop the pin so the ${tier} tier picks ${use}: ${dropPin(key, sources[key])}`
       }
     ];
   });
@@ -1923,6 +1936,7 @@ function load(repo) {
     );
   }
   const read2 = /* @__PURE__ */ new Map();
+  const sources = /* @__PURE__ */ Object.create(null);
   for (const name of [preferences, ...LAYERS]) {
     const personal = name === preferences;
     const path = personal ? name : join2(root, name);
@@ -1951,6 +1965,7 @@ function load(repo) {
         merged[key] = [...prior ?? [], ...added2];
         continue;
       }
+      sources[key] = personal ? PERSONAL_FILE : name;
       merged[key] = kindOf(value) === "table" && kindOf(prior) === "table" ? { ...prior, ...value } : value;
     }
   }
@@ -1964,6 +1979,7 @@ function load(repo) {
     defaults,
     problems: found
   };
+  if (Object.keys(sources).length) result.sources = { ...sources };
   const added = newSettings(read2, preferences);
   if (added.length) result.new_settings = added;
   if (userPreferences) result.user_preferences = userPreferences;
@@ -6316,7 +6332,12 @@ function setTopLevel(text, lines) {
     if (at < 0) added.push(line);
     else if (depthChange(rows[at]) > 0)
       throw new WorkflowError(`'${key}' spans several lines; change it by hand`);
-    else rows[at] = line;
+    else {
+      const row = rows[at];
+      const note = commentAt(row);
+      const bare = (commentAt(line) < 0 ? line : line.slice(0, commentAt(line))).trimEnd();
+      rows[at] = note < 0 ? line : bare + row.slice(row.slice(0, note).trimEnd().length);
+    }
   }
   rows.splice(end, 0, ...added, ...added.length && firstTable >= 0 ? [""] : []);
   return `${rows.join("\n").replace(/^\n+/, "")}
@@ -6344,8 +6365,13 @@ function planAnswer(root, answers, known, personal = false) {
     text.split("\n").filter((line) => !VERSION_LINE2.test(line)).join("\n"),
     lines
   );
+  const own = versionOf(text);
+  if (own !== void 0 && own > TEMPLATE_VERSION)
+    throw new WorkflowError(
+      `${PERSONAL_FILE} was written on template version ${own}, newer than this Solo's ${TEMPLATE_VERSION}; update Solo first`
+    );
   const after = parse(body);
-  const version = settledVersion(versionOf(text), new Set(Object.keys(after)), true);
+  const version = settledVersion(own, new Set(Object.keys(after)), true);
   const next = `# solo-template-version: ${version}
 ${body}`;
   const expected = { ...before };
@@ -7022,7 +7048,10 @@ async function main(argv) {
           throw new WorkflowError(
             "config: --write and --set go with --init, --migrate, --refresh or --answer"
           );
-        result = { ...loaded, stale_settings: stalePins(settings, cachedLister()) };
+        result = {
+          ...loaded,
+          stale_settings: stalePins(settings, cachedLister(), loaded.sources)
+        };
         break;
       }
       if (args.set && mode !== "init") throw new WorkflowError("config: --set goes with --init");

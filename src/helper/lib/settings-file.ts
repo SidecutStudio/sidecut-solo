@@ -657,7 +657,7 @@ function withTemplateNote(key: string, line: string): string {
   return line;
 }
 
-/** The text with each top-level key set: its own line replaced, or a new line before the first table. */
+/** The text with each top-level key set: its value replaced in place, or a new line before the first table. */
 function setTopLevel(text: string, lines: Map<string, string>): string {
   const rows = text.replace(/\n+$/, '').split('\n');
   const firstTable = rows.findIndex((row) => /^\s*\[/.test(row));
@@ -668,7 +668,13 @@ function setTopLevel(text: string, lines: Map<string, string>): string {
     if (at < 0) added.push(line);
     else if (depthChange(rows[at] as string) > 0)
       throw new WorkflowError(`'${key}' spans several lines; change it by hand`);
-    else rows[at] = line;
+    else {
+      // The person's own note on the line stays; only the value changes.
+      const row = rows[at] as string;
+      const note = commentAt(row);
+      const bare = (commentAt(line) < 0 ? line : line.slice(0, commentAt(line))).trimEnd();
+      rows[at] = note < 0 ? line : bare + row.slice(row.slice(0, note).trimEnd().length);
+    }
   }
   rows.splice(end, 0, ...added, ...(added.length && firstTable >= 0 ? [''] : []));
   return `${rows.join('\n').replace(/^\n+/, '')}\n`;
@@ -710,8 +716,13 @@ export function planAnswer(
       .join('\n'),
     lines,
   );
+  const own = versionOf(text);
+  if (own !== undefined && own > TEMPLATE_VERSION)
+    throw new WorkflowError(
+      `${PERSONAL_FILE} was written on template version ${own}, newer than this Solo's ${TEMPLATE_VERSION}; update Solo first`,
+    );
   const after = parse(body) as Record<string, unknown>;
-  const version = settledVersion(versionOf(text), new Set(Object.keys(after)), true);
+  const version = settledVersion(own, new Set(Object.keys(after)), true);
   const next = `# solo-template-version: ${version}\n${body}`;
   const expected = { ...before };
   for (const line of lines.values()) Object.assign(expected, parse(line));

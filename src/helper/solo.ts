@@ -649,7 +649,10 @@ async function main(argv: string[]): Promise<number> {
           throw new WorkflowError(
             'config: --write and --set go with --init, --migrate, --refresh or --answer',
           );
-        result = { ...loaded, stale_settings: stalePins(settings, cachedLister()) };
+        result = {
+          ...loaded,
+          stale_settings: stalePins(settings, cachedLister(), loaded.sources),
+        };
         break;
       }
       if (args.set && mode !== 'init') throw new WorkflowError('config: --set goes with --init');

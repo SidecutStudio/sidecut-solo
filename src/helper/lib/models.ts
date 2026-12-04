@@ -54,7 +54,8 @@ const LIST_COMMANDS: Record<'codex' | 'agy', string[]> = {
   agy: ['agy', 'models'],
 };
 
-type Listed = { id: string; efforts?: string[] };
+/** A listed model; `hidden` ones (Codex's `visibility: "hide"`) can be pinned but never picked by a tier. */
+type Listed = { id: string; efforts?: string[]; hidden?: boolean };
 export type HostList = { models?: Listed[]; error?: string };
 export type Lister = (host: 'codex' | 'agy') => HostList;
 
@@ -63,14 +64,24 @@ export function parseCodexModels(text: string): Listed[] {
   const data = JSON.parse(text) as { models?: unknown };
   if (!Array.isArray(data.models)) throw new Error('no models array');
   return data.models.flatMap((entry) => {
-    const model = entry as { slug?: unknown; supported_reasoning_levels?: unknown };
+    const model = entry as {
+      slug?: unknown;
+      supported_reasoning_levels?: unknown;
+      visibility?: unknown;
+    };
     if (typeof model.slug !== 'string') return [];
     const levels = Array.isArray(model.supported_reasoning_levels)
       ? model.supported_reasoning_levels
           .map((level) => (level as { effort?: unknown }).effort)
           .filter((effort): effort is string => typeof effort === 'string')
       : undefined;
-    return [{ id: model.slug, ...(levels ? { efforts: levels } : {}) }];
+    return [
+      {
+        id: model.slug,
+        ...(levels ? { efforts: levels } : {}),
+        ...(model.visibility === 'hide' ? { hidden: true } : {}),
+      },
+    ];
   });
 }
 
@@ -88,15 +99,15 @@ function readHostList(host: 'codex' | 'agy'): HostList {
   const argv = LIST_COMMANDS[host];
   let run: ReturnType<typeof spawn>;
   try {
-    run = spawn(argv, undefined, undefined, 60_000);
+    // npm installs a .cmd shim on Windows, which only a shell runs; the arguments are fixed words.
+    run = spawn(
+      process.platform === 'win32' ? ['cmd.exe', '/d', '/s', '/c', argv.join(' ')] : argv,
+      undefined,
+      undefined,
+      60_000,
+    );
   } catch (error) {
-    if (process.platform !== 'win32') return { error: (error as Error).message };
-    // npm installs a .cmd shim on Windows, which spawn only finds by its full name.
-    try {
-      run = spawn([`${argv[0]}.cmd`, ...argv.slice(1)], undefined, undefined, 60_000);
-    } catch (second) {
-      return { error: (second as Error).message };
-    }
+    return { error: (error as Error).message };
   }
   const command = argv.join(' ');
   if (run.code)
@@ -159,7 +170,7 @@ function fromFamily(host: 'codex' | 'agy', tier: Tier, effort: string, list: Hos
       ? new RegExp(`^gpt-(\\d+(?:\\.\\d+)*)-${family}$`)
       : new RegExp(`^gemini-(\\d+(?:\\.\\d+)*)-${family}-(${EFFORTS.join('|')})$`);
   const matches = list.models.flatMap((m) => {
-    const hit = pattern.exec(m.id);
+    const hit = m.hidden ? null : pattern.exec(m.id);
     return hit ? [{ ...m, version: hit[1] as string, effort: hit[2] }] : [];
   });
   if (!matches.length) {
@@ -211,7 +222,15 @@ function resolveTier(host: Host, tier: Tier, effort: string, lister: Lister): Re
 }
 
 /** A pin the host's live list no longer has. */
-export type StalePin = { key: string; value: string; host: Host; reason: string; fix: string };
+export type StalePin = {
+  key: string;
+  value: string;
+  host: Host;
+  /** The settings file the pin is in. */
+  file: string;
+  reason: string;
+  fix: string;
+};
 
 /** A pinned model, or undefined with the reason when the host no longer lists it. */
 function resolvePin(
@@ -272,8 +291,20 @@ export function cachedLister(read: Lister = readHostList): Lister {
   };
 }
 
+/** The one-line way to clear a pin from the file that sets it. */
+function dropPin(key: string, file = '.solo/config.toml'): string {
+  if (file === '.solo/config.toml') return `solo config --answer '${key}=""' --write`;
+  if (file.endsWith('preferences.toml'))
+    return `solo config --personal --answer '${key}=""' --write`;
+  return `remove ${key} from ${file}`;
+}
+
 /** Pins whose host no longer lists them, each with the one-line fix. Claude pins can't be checked. */
-export function stalePins(settings: ModelSettings, lister: Lister): StalePin[] {
+export function stalePins(
+  settings: ModelSettings,
+  lister: Lister,
+  sources: Record<string, string> = {},
+): StalePin[] {
   const tier = (settings.review_tier ?? 'standard') as Tier;
   return HOSTS.flatMap((host) => {
     const pin = pinOf(settings, host);
@@ -288,7 +319,8 @@ export function stalePins(settings: ModelSettings, lister: Lister): StalePin[] {
         value: pin,
         host,
         reason: stale,
-        fix: `drop the pin so the ${tier} tier picks ${use}: solo config --answer '${key}=""' --write`,
+        file: sources[key] ?? '.solo/config.toml',
+        fix: `drop the pin so the ${tier} tier picks ${use}: ${dropPin(key, sources[key])}`,
       },
     ];
   });

@@ -142,6 +142,40 @@ describe('reviewer models', () => {
     expect(stalePins({ review_model: 'claude-sonnet-4-5' }, fixtureLister)).toEqual([]);
   });
 
+  test("a stale pin's fix names the file that sets it, and hidden models are never picked", () => {
+    const sources = {
+      codex_review_model: '.solo/config.local.toml',
+      agy_review_model: '~/.config/solo/preferences.toml',
+    };
+    const fixes = stalePins(
+      { codex_review_model: 'gpt-4-old', agy_review_model: 'flash' },
+      fixtureLister,
+      sources,
+    ).map((pin) => [pin.file, pin.fix.split(': ')[1]]);
+    expect(fixes).toEqual([
+      ['.solo/config.local.toml', 'remove codex_review_model from .solo/config.local.toml'],
+      [
+        '~/.config/solo/preferences.toml',
+        `solo config --personal --answer 'agy_review_model=""' --write`,
+      ],
+    ]);
+    const hidden = cachedLister(() => ({
+      models: parseCodexModels(
+        JSON.stringify({
+          models: [
+            { slug: 'gpt-9-sol', visibility: 'hide' },
+            { slug: 'gpt-6.2-sol', visibility: 'list' },
+          ],
+        }),
+      ),
+    }));
+    const out = models({ codex_review_model: 'gpt-9-sol' }, { host: 'codex' }, hidden);
+    expect(out.review?.codex).toMatchObject({ model: 'gpt-9-sol', from: 'pin' });
+    expect(models({}, { host: 'codex' }, hidden).review?.codex).toMatchObject({
+      model: 'gpt-6.2-sol',
+    });
+  });
+
   test('solo config reports a stale pin and solo models reads the hosts on PATH', () => {
     fakeHosts();
     const { repo } = makeRepo();
@@ -240,6 +274,31 @@ describe('new settings', () => {
     expect(after.new_settings).toBeUndefined();
     expect(after.problems).toEqual([]);
     expect(after.config).toMatchObject({ review_tier: 'standard', deep_review_tier: 'deep' });
+  });
+
+  test("an answer changes a value and keeps the person's note on its line", () => {
+    const { repo } = makeRepo();
+    const home = process.env.HOME as string;
+    write(repo, { '.solo/config.toml': 'review_tier = "fast"  # cheap, decided in #12\n' });
+    write(home, { '.config/solo/preferences.toml': 'review_model = "opus"   # I like it\n' });
+    run(repo, 'config', '--answer', 'review_tier="deep"', '--write');
+    expect(readFileSync(join(repo, '.solo/config.toml'), 'utf8')).toContain(
+      'review_tier = "deep"  # cheap, decided in #12',
+    );
+    run(repo, 'config', '--personal', '--answer', 'review_model="sonnet"', '--write');
+    expect(readFileSync(join(home, '.config/solo/preferences.toml'), 'utf8')).toContain(
+      'review_model = "sonnet"   # I like it',
+    );
+  });
+
+  test('a personal file from a newer Solo is refused, never lowered', () => {
+    const { repo } = makeRepo();
+    write(process.env.HOME as string, {
+      '.config/solo/preferences.toml': `# solo-template-version: ${TEMPLATE_VERSION + 1}\n`,
+    });
+    expect(() => run(repo, 'config', '--personal', '--answer', 'review_tier="fast"')).toThrow(
+      /newer than this Solo/,
+    );
   });
 
   test('an answer is checked like any setting', () => {

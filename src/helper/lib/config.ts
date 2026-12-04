@@ -387,6 +387,8 @@ export type Loaded = {
   problems: string[];
   /** True when the old settings files are here and .solo/config.toml isn't: a move is due. */
   move_needed?: boolean;
+  /** The file each set key's value came from. */
+  sources?: Record<string, string>;
   /** Keys added to Solo since a settings file's template version that nobody has answered yet. */
   new_settings?: NewSetting[];
   /** Old settings files (solo-workflow.toml, solo-workflow.local.toml), which Solo no longer reads. */
@@ -417,6 +419,8 @@ export function load(repo: string): Loaded {
   }
   /** Each file read: its template version (1 with no version line) and the keys it sets. */
   const read = new Map<string, { version: number; keys: Set<string> }>();
+  /** The file each merged key's value came from. */
+  const sources: Record<string, string> = Object.create(null);
   for (const name of [preferences, ...LAYERS]) {
     const personal = name === preferences;
     const path = personal ? name : join(root, name);
@@ -454,6 +458,7 @@ export function load(repo: string): Loaded {
         merged[key] = [...((prior as DeclaredPack[]) ?? []), ...added];
         continue;
       }
+      sources[key] = personal ? PERSONAL_FILE : name;
       merged[key] =
         kindOf(value) === 'table' && kindOf(prior) === 'table'
           ? { ...(prior as object), ...(value as object) }
@@ -470,6 +475,7 @@ export function load(repo: string): Loaded {
     defaults,
     problems: found,
   };
+  if (Object.keys(sources).length) result.sources = { ...sources };
   const added = newSettings(read, preferences);
   if (added.length) result.new_settings = added;
   if (userPreferences) result.user_preferences = userPreferences;
