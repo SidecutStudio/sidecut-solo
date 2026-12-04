@@ -57,7 +57,7 @@ For example, an Expo project's index can link **Expo routing** to `expo-routing/
 
 Other skills read packs and standards through `references/project-guidance.md` from the loaded plugin root. Keep what this skill writes findable by that procedure.
 
-Resolve the helper through `references/helper-launcher.md` from the loaded plugin root.
+`solo COMMAND` means `sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" COMMAND`. When a plugin path in this skill isn't absolute, follow `references/helper-launcher.md` from the loaded plugin root.
 
 ## Red flags
 

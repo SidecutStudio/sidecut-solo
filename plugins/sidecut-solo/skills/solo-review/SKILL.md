@@ -41,8 +41,6 @@ Find defects supported by evidence and report the limits of the review.
 | standard | Ordinary features and fixes, and changes to skills, references, agent instructions or specifications | One independent reviewer on the review model and effort below, then a same-agent check of its claims |
 | deep | Sign-in, accounts, secrets, tokens, encryption, payments, stored data, CI and release machinery, hooks, host settings, the merge policy, code owners, or over 40 files or 1,500 lines | One reviewer on the parent model. Use the refuter only on surprising blocker or major findings |
 
-The deep level is one reviewer. The multi-agent review in [deep-review.md](references/deep-review.md) runs only when the user asks for it.
-
 The `review` setting changes the default. `auto` uses the table. `deep` makes every change deep, as before levels existed. `light` makes every change below deep same-agent, agent instructions included; a deep area stays deep.
 
 Brief a worker with the repository, base and head SHAs, the intended behavior, what is already checked and the level. Ask for blocker and major findings with evidence, and minor ones only when they're cheap to fix. Don't ask for a general opinion.
@@ -59,12 +57,12 @@ Say which model and effort ran in the review record.
 
 After fixes, decide coverage with Review a changed head in [heads-and-records.md](references/heads-and-records.md), then pick the level:
 
-- **After a light or standard review of the whole change:** review the fix diff alone, even when it left blocker or major findings. Its level is what `solo user-facing --base <reviewed-head> --head <new-head>` suggests. That is still never below what the fix diff itself calls for.
-- **After a deep review, whole or scoped, with blocker or major findings:** review the full change again at deep. `solo review` refuses anything else here.
+- **After a light or standard review of the whole change:** review the fix diff alone, even with blockers or majors. Its level is what `solo user-facing --base <reviewed-head> --head <new-head>` suggests. That is still never below what the fix diff itself calls for.
+- **After a deep review, whole or scoped, with blocker or major findings:** review the full change again at deep.
 - **After a deep review with only minor findings:** review the fix diff alone, at the level `solo user-facing --base <reviewed-head> --head <new-head>` suggests. That is still deep when the fix diff touches a deep area.
 - **After a scoped review with blocker or major findings:** review the full change again at its own level, or only the new fix diff if the owner chooses it.
 - **Cap:** a full deep round is a deep review of the whole change; fix-diff reviews don't count. `solo review` counts them and refuses one past `deep_review_rounds` (3 unless the repo sets it).
-- **Owner's choice:** when the owner picks a review these rules refuse, record it with `--owner-approved` under Record delivery review in [heads-and-records.md](references/heads-and-records.md). Only the owner's exact reply in this session counts; a sub-agent reports to its parent instead.
+- **Owner's choice:** record a refused review the owner picks with `--owner-approved` and their exact reply in this session, per [heads-and-records.md](references/heads-and-records.md). A sub-agent reports to its parent instead.
 
 ## Target likely defects
 
@@ -88,7 +86,7 @@ Use blocker for data loss, security holes or failure of the change's main promis
 
 ## Rules
 
-Resolve the plugin root and run `solo COMMAND` via `references/helper-launcher.md` from the loaded plugin root.
+`solo COMMAND` means `sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" COMMAND`. When a plugin path in this skill isn't absolute, follow `references/helper-launcher.md` from the loaded plugin root.
 
 Report without editing, fetching or changing Git state; the one exception is `solo packs` filling Solo's pack cache in Git's common directory. Keep secrets out of evidence.
 
@@ -101,8 +99,8 @@ Count open Critical design findings as blockers. Give code workers the code half
 - Starts a standard reviewer without `review_model` and `review_effort`, so it runs on the parent's model (0.34.0).
 - Sends the fixes for minor findings on a deep-reviewed change back for another full deep round (0.41.1).
 - Reviews a standard change alone and only recommends the reviewer agent (0.21.0).
-- Raises `deep_review_rounds` to get past the cap (0.55.0).
-- Invents, paraphrases or reuses `--owner-approved` words (0.55.0).
+- Raises `deep_review_rounds` to get past the cap (0.57.0).
+- Invents, paraphrases or reuses `--owner-approved` words (0.57.0).
 
 ## Rationalizations
 
@@ -115,7 +113,7 @@ Count open Critical design findings as blockers. Give code workers the code half
 
 - **No reviewer agent can run:** make another careful pass yourself and label it same-agent in the report and the record.
 - **Design can't be reviewed, or the user excludes it:** begin the report with `Design not reviewed: REASON`.
-- **`solo review` refuses another deep round:** stop and offer the owner four choices: rethink the design, accept the remaining minors (reported as known gaps or follow-ups), a review of just the fixes, or one more full round. Record their choice under Owner's choice above; never edit `deep_review_rounds` to get past it.
+- **`solo review` refuses another deep round:** stop and offer the owner four choices: rethink the design, accept the remaining minors (reported as known gaps or follow-ups), a review of just the fixes, or one more full round. Record their choice as Owner's choice says.
 - **The head moved while you reviewed:** the review covers only the head you read. Report it against that SHA and review the new head under Review a changed head in [heads-and-records.md](references/heads-and-records.md).
 
 ## Done when

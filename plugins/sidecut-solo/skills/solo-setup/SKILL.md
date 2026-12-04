@@ -40,7 +40,7 @@ Resolve the actual Git checkout and run `solo config`. If called by another skil
 
 ## Rules
 
-Resolve the plugin root and run `solo COMMAND` via `references/helper-launcher.md` from the loaded plugin root.
+`solo COMMAND` means `sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" COMMAND`. When a plugin path in this skill isn't absolute, follow `references/helper-launcher.md` from the loaded plugin root.
 
 Write only repository facts and settled user policy. Do not install dependencies, edit CI or change product code through configuration.
 

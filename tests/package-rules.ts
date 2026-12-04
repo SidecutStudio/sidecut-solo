@@ -40,8 +40,15 @@ const READ_ONLY = [
 ];
 const MENTION = /solo(?:\.ts)? (?:--(?:task|repo) \S+ )*([a-z][a-z-]+)/g;
 
+// Claude Code writes the plugin's path in place of this only in a skill's own text, and never sets it
+// in Bash, so a skill that runs the helper carries it in its body and a guide never sends Claude Code
+// to the variable.
+const LAUNCHER = `sh "$${'{'}CLAUDE_PLUGIN_ROOT}/scripts/solo"`;
+const ROOT_VARIABLE = 'CLAUDE_PLUGIN_ROOT';
+const HELPER_RUN = /`solo [a-z]/;
+
 function helperTool(command: string): string {
-  return `Bash(sh "$${'{'}CLAUDE_PLUGIN_ROOT}/scripts/solo" ${command} *)`;
+  return `Bash(${LAUNCHER} ${command} *)`;
 }
 
 // The plugin's MCP tool for each read-only command that has one; a skill pre-approves it too, after
@@ -153,10 +160,19 @@ export async function packageErrors(root: string): Promise<string[]> {
       if (JSON.stringify(tools) !== JSON.stringify(expected))
         errors.push(`${name}: allowed-tools must be ${JSON.stringify(expected)}`);
     }
+    const body = text.replace(/^---\n[\s\S]*?\n---\n/, '');
+    if (HELPER_RUN.test(body) && !body.includes(LAUNCHER))
+      errors.push(`${name}: runs the helper without ${LAUNCHER} in its body`);
     errors.push(...(await agentMetadataErrors(root, name, text, brand)));
   }
   for (const file of files.filter((f) => f.endsWith('.md'))) {
     const text = await readFile(join(root, file), 'utf8');
+    const filled = /^skills\/[^/]+\/SKILL\.md$/.test(file) || file === 'CHANGELOG.md';
+    if (file === 'references/helper-launcher.md') {
+      if (!text.includes("isn't set in Bash") || text.includes(`use \`$${'{'}${ROOT_VARIABLE}}\``))
+        errors.push(`${file}: sends Claude Code to ${ROOT_VARIABLE} in a shell`);
+    } else if (!filled && text.includes(ROOT_VARIABLE))
+      errors.push(`${file}: names ${ROOT_VARIABLE}, which Claude Code fills in only in SKILL.md`);
     for (const [, target] of text.matchAll(/\]\(([^)#\s]+)(?:#[^)]*)?\)/g)) {
       if (!target || /^[a-z]+:/.test(target) || target.startsWith('/')) continue;
       const resolved = relative(root, join(root, dirname(file), target));
