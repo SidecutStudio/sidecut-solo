@@ -94,6 +94,12 @@ describe('session start', () => {
     git(repo, ['init', '-q', '-b', 'main']);
     writeFileSync(settingsPath(repo), 'merge = "when-green"\n');
     expect(context(repo, scratch())).toContain('new setting');
+    // After a summary it still names the branch, not an empty commit.
+    const home = scratch();
+    expect(hook(SAVE, preCompact(repo, transcript(scratch(), [])), home)).toBe('');
+    const back = context(repo, home, 'compact');
+    expect(back).toContain('branch `main`');
+    expect(back).not.toContain('detached at');
   });
 
   test('names a pinned model its host no longer lists', () => {

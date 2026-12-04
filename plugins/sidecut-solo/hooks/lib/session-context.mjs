@@ -42,8 +42,10 @@ const MAX_CHECKOUTS = 4;
 const MAX_SKILLS = 12;
 /** Past this, a hook stops adding slower parts, to finish inside the host's 5-second limit. */
 const BUDGET = 3000;
-const started = Date.now();
-const late = () => Date.now() - started > BUDGET;
+// Counted from the process start, so Node's own start-up is inside the budget.
+const started = Date.now() - process.uptime() * 1000;
+const left = () => BUDGET - (Date.now() - started);
+const late = () => left() < 0;
 
 // Git exports GIT_DIR and friends to its own hooks; a git run here must read the session's checkout.
 const ENV = Object.fromEntries(
@@ -85,6 +87,8 @@ export function checkout(dir) {
     let branch;
     try {
       head = git(dir, ['rev-parse', '-q', '--verify', 'HEAD']) || undefined;
+    } catch {}
+    try {
       branch = git(dir, ['symbolic-ref', '-q', '--short', 'HEAD']) || undefined;
     } catch {}
     // An unmoved solo-workflow.toml (before 0.49.0) still marks a Solo checkout.
@@ -330,6 +334,7 @@ export function saveTask(raw) {
   const seen = fromTranscript(raw.transcript_path);
   const checkouts = [];
   for (const dir of [...seen.repos, input.cwd]) {
+    if (checkouts.length && late()) break;
     const co = checkout(dir);
     if (co && !checkouts.some((known) => known.top === co.top)) checkouts.push(co);
     if (checkouts.length >= MAX_CHECKOUTS) break;
@@ -375,7 +380,13 @@ function checkoutLine(entry) {
     const next = entry.task.next ? `, next: ${entry.task.next}` : '';
     parts.push(`task \`${entry.task.id}\` (${entry.task.phase}${next})`);
   }
-  parts.push(entry.branch ? `branch \`${entry.branch}\`` : `detached at ${short(entry.head)}`);
+  parts.push(
+    entry.branch
+      ? `branch \`${entry.branch}\``
+      : entry.head
+        ? `detached at ${short(entry.head)}`
+        : 'no commits yet',
+  );
   if (entry.pr) parts.push(`PR #${entry.pr}`);
   if (entry.reviewed) {
     const review = [entry.reviewed.level, entry.reviewed.scope].filter(Boolean).join(' ');
@@ -432,7 +443,7 @@ function settings(co) {
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'ignore'],
         // Inside the host's 5-second limit, beside the Git runs.
-        timeout: 2500,
+        timeout: Math.max(1, Math.min(2500, left())),
         env: ENV,
       }),
     );
