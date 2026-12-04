@@ -12,6 +12,9 @@ import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { PLUGIN, packageErrors } from './package-rules.ts';
 
+// Claude Code's plugin-root variable, written so the linter doesn't read it as a template.
+const ROOT = `$${'{'}CLAUDE_PLUGIN_ROOT}`;
+
 async function copy() {
   const dir = await mkdtemp(join(tmpdir(), 'solo-pkg-'));
   await cp(PLUGIN, join(dir, 'p'), { recursive: true });
@@ -48,6 +51,35 @@ describe('package', () => {
         await writeTestFile(path, JSON.stringify({ ...data, version: '9.9.9' }));
       },
       'manifests disagree on version',
+    ],
+    [
+      'skill that runs the helper without the launcher path',
+      async (r) => {
+        const path = join(r, 'skills/solo-status/SKILL.md');
+        const text = await readFile(path, 'utf8');
+        const body = text.slice(text.indexOf('\n---\n'));
+        await writeFile(
+          path,
+          text.slice(0, text.length - body.length) +
+            body.replaceAll(`"${ROOT}/scripts/solo"`, '"PLUGIN_ROOT/scripts/solo"'),
+        );
+      },
+      `solo-status: runs the helper without sh "${ROOT}/scripts/solo" in its body`,
+    ],
+    [
+      'launcher guide that sends Claude Code to the variable',
+      (r) =>
+        writeFile(
+          join(r, 'references/helper-launcher.md'),
+          `# Helper launcher\n\n- **Claude Code:** use \`${ROOT}\`.\n`,
+        ),
+      'references/helper-launcher.md: sends Claude Code to CLAUDE_PLUGIN_ROOT in a shell',
+    ],
+    [
+      'guide that names the variable',
+      (r) =>
+        writeFile(join(r, 'references/settings.md'), 'Run `$CLAUDE_PLUGIN_ROOT/scripts/solo`.\n'),
+      'references/settings.md: names CLAUDE_PLUGIN_ROOT, which Claude Code fills in only in SKILL.md',
     ],
     [
       'broken link',

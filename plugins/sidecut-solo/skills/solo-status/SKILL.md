@@ -39,6 +39,8 @@ Inspect the project's current work without changing it. Explain ownership, unfin
 
 ## Rules
 
+`solo COMMAND` means `sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" COMMAND`. When a plugin path in this skill isn't absolute, follow `references/helper-launcher.md` from the loaded plugin root.
+
 Do not commit, checkout, stash, delete or change branches and worktrees. Preserve every potentially unique copy.
 
 ## Red flags

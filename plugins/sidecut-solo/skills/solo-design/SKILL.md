@@ -67,6 +67,8 @@ An example finding, for "Does the settings page feel cramped on a phone?" on an 
 
 ## Rules
 
+`solo COMMAND` means `sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" COMMAND`. When a plugin path in this skill isn't absolute, follow `references/helper-launcher.md` from the loaded plugin root.
+
 Critical findings prevent the page's main job or exclude users. Moderate findings confuse or slow people; Minor findings improve polish.
 
 A screenshot cannot prove interaction behavior.

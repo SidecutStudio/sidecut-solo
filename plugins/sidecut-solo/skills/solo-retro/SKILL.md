@@ -34,6 +34,8 @@ Save a lesson only when someone reading the resulting code, tests and documentat
 
 ## Rules
 
+`solo COMMAND` means `sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" COMMAND`. When a plugin path in this skill isn't absolute, follow `references/helper-launcher.md` from the loaded plugin root.
+
 Do not mine unrelated conversations, file tickets or create a backlog without authorization. Shared skills, global guidance and other repositories require scope the user actually granted.
 
 Reuse permission already given for this task. Report changes outside that scope as recommendations until authorized.

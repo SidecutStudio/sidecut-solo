@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.54.0] - 2026-12-03
+## [0.58.0] - 2026-12-03
 
 ### Added
 
@@ -11,6 +11,21 @@
 
 - `solo worktree` starts a task record when there is none, as `solo merge` does, and refuses while another record has uncertain work. Until work runs under it, that record doesn't hold up a later `solo merge`, and `solo start` takes it over with the real goal.
 - A missing task record names the command that needed it instead of saying merge needs it.
+
+## [0.54.0] - 2026-12-03
+
+### Fixed
+
+- Agents on Claude Code can find the helper again. Claude Code fills in `${CLAUDE_PLUGIN_ROOT}` only in a skill's own text and never sets it in Bash, so the old guide's "use `${CLAUDE_PLUGIN_ROOT}`" left agents without a path. Every skill that runs the helper now shows the launcher as `sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo"`, which Claude Code turns into the absolute path when it loads the skill, and `solo-write` does the same for its copy scan.
+- `references/helper-launcher.md` says where each host gets the path: Claude Code from the loaded skill's text or two folders above its base directory, Codex and Gemini/Antigravity two folders above the loaded skill's folder, and a subagent from the `solo brief` paragraph, which the `solo` router now names as a worker's one source for it.
+- `solo` gains a red flag, and `references/hands-off.md` a rule, for skills read from disk with `cat` or Read after a compaction instead of loaded with the host's skill tool, which kept them out of the skill log.
+- A package check fails when a skill runs the helper without the launcher path in its body, or a guide sends Claude Code to the variable in a shell.
+
+## [0.53.0] - 2026-12-03
+
+### Changed
+
+- When `solo automerge` or `solo wait-merge` sees a required check fail, it takes the PR off automerge (auto-merge off, or the merge label removed) so a passing rerun or a pushed fix can't merge before the agent hands it back. The `check-failed` result now carries `commands` for this PR: `off_automerge` (only needed if taking it off failed), `rerun_failed` with `gh run rerun RUN --failed` for each failed GitHub Actions run, and `hand_back`, `solo automerge PR` with the first handoff's label or merge method. `next` says a rerun is only for a flaky or infrastructure failure, once per delivery, and a real failure needs a fix pushed, reviewed and handed back.
 
 ## [0.52.0] - 2026-12-03
 

@@ -34,6 +34,8 @@ Record what a plugin actually contributed and limit conclusions to observed evid
 
 ## Rules
 
+`solo COMMAND` means `sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" COMMAND`. When a plugin path in this skill isn't absolute, follow `references/helper-launcher.md` from the loaded plugin root.
+
 Never label a baseline plugin version without-plugin.
 
 One retrospective session cannot establish what the plugin caused. Log useful observations while stating that attribution remains inconclusive.

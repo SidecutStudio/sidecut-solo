@@ -87,6 +87,8 @@ For example, a handoff says the first two waitlist steps are complete. Code and 
 
 ## Rules
 
+`solo COMMAND` means `sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" COMMAND`. When a plugin path in this skill isn't absolute, follow `references/helper-launcher.md` from the loaded plugin root.
+
 A plan-only request changes no code or configuration. Edit a saved plan only within the requested planning scope.
 
 Do not reopen a settled choice without evidence that it cannot work. Do not overwrite another task's unfinished plan.
