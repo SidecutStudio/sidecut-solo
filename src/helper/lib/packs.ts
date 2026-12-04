@@ -14,7 +14,6 @@ import {
   realpathSync,
   renameSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -47,9 +46,20 @@ type Pack = {
   rules: Rule[];
 };
 
+/** A pack that wasn't read this run, so its rules weren't checked. */
+type Skipped = {
+  /** The pack ids the entry names, or the source's last segment when it names none. */
+  id: string;
+  declared_in: string;
+  source: string;
+  reason: string;
+  next: string;
+};
+
 export type PacksResult = {
   declared: boolean;
   packs: Pack[];
+  skipped: Skipped[];
   warnings: string[];
   errors: string[];
   files?: string[];
@@ -197,6 +207,68 @@ function readRules(id: string, folder: string, label: string, warnings: string[]
   return rules;
 }
 
+/** The HTTPS URL of a GitHub SSH source, in its `ssh://` or scp-like `host:OWNER/REPO` form. */
+export function githubHttps(url: string): string | undefined {
+  const match =
+    /^(?:ssh:\/\/git@github\.com\/|git@github\.com:)([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(url);
+  return match ? `https://github.com/${match[1]}/${match[2]}.git` : undefined;
+}
+
+/** The GitHub CLI sign-in as the only credential helper: the token passes from gh to git, nowhere else. */
+const GH_SIGN_IN = ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential'];
+
+/** All of a failed git command's stderr, for matching; `why` keeps only its first line. */
+function stderrOf(error: unknown): string {
+  const e = error as { detail?: string; stderr?: string; message?: string };
+  return e.detail ?? e.stderr ?? e.message ?? '';
+}
+
+/** Why a git command failed: its first stderr line. */
+function why(error: unknown): string {
+  return (
+    ((error as { stderr?: string }).stderr || (error as Error).message)
+      .split('\n')
+      .map((line) => line.trim())
+      .find(Boolean)
+      ?.replace(/^fatal:\s*/, '') ?? 'unknown error'
+  );
+}
+
+/**
+ * Runs `attempt` against `url`. When that fails for a GitHub SSH source (an unknown host key, no
+ * SSH key), it tries once more over HTTPS with the GitHub CLI sign-in, still with no prompts.
+ */
+function reach(url: string, attempt: (from: string, config: string[]) => void) {
+  try {
+    attempt(url, []);
+  } catch (error) {
+    const https = githubHttps(url);
+    if (!https) throw error;
+    try {
+      attempt(https, GH_SIGN_IN);
+    } catch (retry) {
+      throw Object.assign(new Error(why(error)), {
+        stderr: `${why(error)}; over HTTPS with the gh sign-in: ${why(retry)}`,
+        // The next step follows the HTTPS try: it is the one a gh sign-in can fix.
+        detail: stderrOf(retry),
+      });
+    }
+  }
+}
+
+/** Git's words when SSH or HTTPS refused the sign-in, as opposed to a missing repo or ref. */
+const SIGN_IN_FAILURE =
+  /Host key verification failed|publickey|Authentication failed|Invalid username or token|could not read Username|terminal prompts disabled|returned error: 40[13]|gh: (command )?not found|You are not logged into/i;
+
+/** The longest one git command may run. */
+const GIT_TIMEOUT = 120_000;
+/**
+ * When any lock is old enough to be a crashed run's, whoever it names. A fetch holds it through up
+ * to nine git commands (three per try over SSH and HTTPS, then rev-parse, read-tree and
+ * checkout-index), so it outlasts them all. A lock whose recorded process has gone is taken at once.
+ */
+const STALE_LOCK = 10 * GIT_TIMEOUT;
+
 function run(
   args: string[],
   options: { cwd?: string; env?: NodeJS.ProcessEnv; timeout?: number } = {},
@@ -205,14 +277,18 @@ function run(
     cwd: options.cwd,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
-    timeout: options.timeout ?? 120_000,
+    timeout: options.timeout ?? GIT_TIMEOUT,
     // No prompt for credentials or SSH host keys, no hooks or filters from a pack's repo, no system or user config.
     env: {
       ...process.env,
       ...options.env,
       GIT_TERMINAL_PROMPT: '0',
+      // An editor's askpass helper would open a window; set empty, git asks nothing.
+      GIT_ASKPASS: '',
       GIT_SSH_COMMAND:
-        options.env?.GIT_SSH_COMMAND ?? process.env.GIT_SSH_COMMAND ?? 'ssh -o BatchMode=yes',
+        options.env?.GIT_SSH_COMMAND ??
+        process.env.GIT_SSH_COMMAND ??
+        'ssh -o BatchMode=yes -o ConnectTimeout=15',
       GIT_CONFIG_NOSYSTEM: '1',
       GIT_CONFIG_GLOBAL: '/dev/null',
     },
@@ -230,26 +306,80 @@ function cacheRoot(root: string): string {
 type Fetched =
   | { folder: string; commit: string; warnings: string[] }
   | { error: string }
-  | { warning: string };
+  | { skip: string; next: string };
 
 /** Upstream tag lookups already made this run, so each source is asked at most once. */
 const upstreamSeen = new Map<string, string | undefined>();
 
 const sleep = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
-/** Holds a per-source lock folder while `work` runs; another run waits up to 30 s, then gives up. */
-function locked<T>(dir: string, work: () => T): T | undefined {
+/** The pid a lock records, or undefined when it has none yet (or one from an older Solo). */
+function lockOwner(lock: string): string | undefined {
+  try {
+    return readFileSync(join(lock, 'pid'), 'utf8');
+  } catch {
+    return undefined;
+  }
+}
+
+function running(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) return true;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+/**
+ * Removes a lock whose recorded process has gone, or that is too old. It looks again just before
+ * removing, so a lock another run cleared and made afresh in the meantime is left alone.
+ */
+function clearStale(lock: string): void {
+  // lstat, so a lock path that is a symlink to nothing still counts as there.
+  const before = lstatSync(lock, { throwIfNoEntry: false });
+  if (!before) return;
+  const owner = lockOwner(lock);
+  const dead = owner !== undefined && !running(Number(owner));
+  if (!dead && Date.now() - before.mtimeMs <= STALE_LOCK) return;
+  const now = lstatSync(lock, { throwIfNoEntry: false });
+  if (
+    !now ||
+    now.ino !== before.ino ||
+    now.birthtimeMs !== before.birthtimeMs ||
+    now.mtimeMs !== before.mtimeMs ||
+    lockOwner(lock) !== owner
+  )
+    return;
+  rmSync(lock, { recursive: true, force: true });
+}
+
+/**
+ * Holds a per-source lock folder while `work` runs; another run waits up to 30 s, then gives up.
+ * A lock left by a run that was killed is taken over as soon as its process is gone. A cache
+ * folder that can't be written is an error, not a wait.
+ */
+function locked<T>(dir: string, work: () => T): T | { busy: string } {
   const lock = `${dir}.lock`;
   for (let waited = 0; ; waited += 250) {
     try {
       mkdirSync(lock);
-      break;
-    } catch {
-      const age = Date.now() - (statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now());
-      if (age > 120_000) rmSync(lock, { recursive: true, force: true });
-      else if (waited >= 30_000) return undefined;
-      else sleep(250);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      clearStale(lock);
+      if (!lstatSync(lock, { throwIfNoEntry: false })) continue;
+      if (waited >= 30_000) return { busy: lock };
+      sleep(250);
+      continue;
     }
+    try {
+      writeFileSync(join(lock, 'pid'), String(process.pid));
+    } catch (error) {
+      rmSync(lock, { recursive: true, force: true });
+      throw error;
+    }
+    break;
   }
   try {
     return work();
@@ -298,10 +428,24 @@ function fetchGit(root: string, source: string, ref: string, offline = false): F
     try {
       if (!upstreamSeen.has(memo)) {
         upstreamSeen.set(memo, undefined);
-        const out = run(
-          ['ls-remote', '--tags', '--', url, `refs/tags/${ref}`, `refs/tags/${ref}^{}`],
-          { timeout: 15_000 },
-        );
+        let out = '';
+        // From the cache's own repo, so the project's local credential helper never runs.
+        reach(url, (from, config) => {
+          out = run(
+            [
+              '--git-dir',
+              bare,
+              ...config,
+              'ls-remote',
+              '--tags',
+              '--',
+              from,
+              `refs/tags/${ref}`,
+              `refs/tags/${ref}^{}`,
+            ],
+            { timeout: 15_000 },
+          );
+        });
         const lines = out.split('\n').filter(Boolean);
         const peeled = lines.find((l) => l.endsWith('^{}')) ?? lines[0];
         upstreamSeen.set(memo, peeled?.split(/\s+/)[0]);
@@ -319,15 +463,25 @@ function fetchGit(root: string, source: string, ref: string, offline = false): F
   }
   if (offline)
     return {
-      warning: `${source}: ${ref} isn't in Solo's cache and --offline fetches nothing; its packs are skipped this run`,
+      skip: `${ref} isn't in Solo's cache and --offline fetches nothing`,
+      next: 'Run solo packs once without --offline to fetch it.',
     };
-  mkdirSync(dirname(dir), { recursive: true });
-  const got = locked(dir, () => fill(dir, bare, refsFile, url, source, ref, tree));
-  return (
-    got ?? {
-      warning: `${source}: another Solo run is fetching it; its packs are skipped this run`,
-    }
-  );
+  let got: Fetched | { busy: string };
+  try {
+    mkdirSync(dirname(dir), { recursive: true });
+    got = locked(dir, () => fill(dir, bare, refsFile, url, source, ref, tree));
+  } catch (error) {
+    return {
+      skip: `can't write Solo's pack cache (${why(error)})`,
+      next: `Check that you can write to ${dirname(dir)}, then run solo packs again.`,
+    };
+  }
+  return 'busy' in got
+    ? {
+        skip: 'another Solo run is fetching it',
+        next: `Run solo packs again once the other run finishes. If none is running, delete ${got.busy}.`,
+      }
+    : got;
 }
 
 /** Fetches a git source into its cache folder and checks out the tree at `ref`. */
@@ -341,23 +495,46 @@ function fill(
   tree: (commit: string) => string,
 ): Fetched {
   const warnings: string[] = [];
+  const has = (commit: string) => {
+    try {
+      run(['--git-dir', bare, 'cat-file', '-e', `${commit}^{commit}`]);
+      return true;
+    } catch {
+      return false;
+    }
+  };
   try {
     mkdirSync(dir, { recursive: true });
-    if (!existsSync(bare)) run(['clone', '--quiet', '--bare', '--no-hardlinks', '--', url, bare]);
-    else run(['--git-dir', bare, 'fetch', '--quiet', '--tags', '--force', 'origin']);
-    if (FULL_SHA.test(ref)) {
-      try {
-        run(['--git-dir', bare, 'cat-file', '-e', `${ref}^{commit}`]);
-      } catch {
-        run(['--git-dir', bare, 'fetch', '--quiet', 'origin', ref]);
-      }
-    }
+    // Always from the URL given (the declared one or its HTTPS form), never a stored remote. After
+    // the first clone only tags and pinned commits are read, never branches or the remote's HEAD:
+    // a branch renamed upstream into a folder (feature to feature/x), or a HEAD naming a branch
+    // that doesn't exist, can't block the fetch.
+    reach(url, (from, config) => {
+      if (!existsSync(bare))
+        run([...config, 'clone', '--quiet', '--bare', '--no-hardlinks', '--', from, bare]);
+      else
+        run([
+          ...config,
+          '--git-dir',
+          bare,
+          'fetch',
+          '--quiet',
+          '--force',
+          '--',
+          from,
+          '+refs/tags/*:refs/tags/*',
+        ]);
+      if (FULL_SHA.test(ref) && !has(ref))
+        run([...config, '--git-dir', bare, 'fetch', '--quiet', '--', from, ref]);
+    });
   } catch (error) {
-    const why = ((error as { stderr?: string }).stderr || (error as Error).message)
-      .trim()
-      .split('\n')
-      .at(-1);
-    return { warning: `${source}: can't fetch it (${why}); its packs are skipped this run` };
+    return {
+      skip: `can't fetch it (${why(error)})`,
+      next:
+        githubHttps(url) && SIGN_IN_FAILURE.test(stderrOf(error))
+          ? 'Add github.com to ~/.ssh/known_hosts or sign in with `gh auth login`, then run solo packs again.'
+          : 'Check the source, its pinned ref and your access to it, then run solo packs again.',
+    };
   }
   let commit: string;
   try {
@@ -374,6 +551,8 @@ function fill(
       rmSync(scratch, { recursive: true, force: true });
       mkdirSync(scratch, { recursive: true });
       const env = { GIT_INDEX_FILE: index };
+      // This run holds the source's lock, so an index lock here is a killed run's.
+      rmSync(`${index}.lock`, { force: true });
       run(['--git-dir', bare, 'read-tree', commit], { env });
       run(['--git-dir', bare, '--work-tree', scratch, 'checkout-index', '--all', '--force'], {
         env,
@@ -383,7 +562,8 @@ function fill(
       rmSync(scratch, { recursive: true, force: true });
       if (!existsSync(tree(commit)))
         return {
-          warning: `${source}: can't check out ${ref} (${(error as Error).message.split('\n')[0]}); its packs are skipped this run`,
+          skip: `can't check out ${ref} (${why(error)})`,
+          next: 'Run solo packs again.',
         };
     } finally {
       rmSync(index, { force: true });
@@ -496,6 +676,20 @@ function resolveIn(root: string, real: string, options: Options): Omit<PacksResu
   // entries only ever add.
   const teamDeclared = declared.some((e) => REPO_LAYERS.has(e.declared_in.split(' ')[0] as string));
   const packs: Pack[] = [];
+  const skipped: Skipped[] = [];
+  const skip = (entry: DeclaredPack, reason: string, next: string, warning = reason) => {
+    warnings.push(`${entry.declared_in}: ${warning}; its packs are skipped this run`);
+    skipped.push({
+      id:
+        entry.pack === undefined
+          ? basename(entry.source.replace(/(\.git)?\/*$/, ''))
+          : asList(entry.pack).join(', '),
+      declared_in: entry.declared_in,
+      source: entry.source,
+      reason,
+      next,
+    });
+  };
   const add = (
     found: { id: string; folder: string }[],
     entry: DeclaredPack,
@@ -521,17 +715,19 @@ function resolveIn(root: string, real: string, options: Options): Omit<PacksResu
   };
   if (!teamDeclared) {
     const folder = join(root, DEFAULT_PACKS);
+    const entry = {
+      source: DEFAULT_PACKS,
+      declared_in: `${DEFAULT_PACKS}/ (no [[packs]] declared)`,
+    };
     if (isDir(folder) && inside(folder, root))
-      add(
-        packsIn(folder),
-        { source: DEFAULT_PACKS, declared_in: `${DEFAULT_PACKS}/ (no [[packs]] declared)` },
-        (f) => f.slice(root.length + 1),
-      );
+      add(packsIn(folder), entry, (f) => f.slice(root.length + 1));
     else if (isDir(folder) || lstatSync(folder, { throwIfNoEntry: false })?.isSymbolicLink())
-      warnings.push(
-        `${DEFAULT_PACKS}/ is a symlink, or leads outside the repo through one; its packs are skipped`,
+      skip(
+        entry,
+        'it is a symlink, or leads outside the repo through one',
+        `Make ${DEFAULT_PACKS}/ a real folder inside the repo.`,
       );
-    if (!declared.length) return { declared: false, packs, warnings, errors };
+    if (!declared.length) return { declared: false, packs, skipped, warnings, errors };
   }
   for (const entry of declared) {
     if (isGitSource(entry.source)) {
@@ -540,8 +736,8 @@ function resolveIn(root: string, real: string, options: Options): Omit<PacksResu
         errors.push(`${entry.declared_in}: ${got.error}`);
         continue;
       }
-      if ('warning' in got) {
-        warnings.push(`${entry.declared_in}: ${got.warning}`);
+      if ('skip' in got) {
+        skip(entry, got.skip, got.next, `${entry.source}: ${got.skip}`);
         continue;
       }
       warnings.push(...got.warnings.map((w) => `${entry.declared_in}: ${w}`));
@@ -568,9 +764,7 @@ function resolveIn(root: string, real: string, options: Options): Omit<PacksResu
         continue;
       }
       if (!isDir(folder)) {
-        warnings.push(
-          `${entry.declared_in}: no folder at ${entry.source}; its packs are skipped this run`,
-        );
+        skip(entry, `no folder at ${entry.source}`, "Create the folder or fix the entry's source.");
         continue;
       }
       const label = (f: string) =>
@@ -589,7 +783,13 @@ function resolveIn(root: string, real: string, options: Options): Omit<PacksResu
       );
     else seen.set(pack.id, pack);
   }
-  return { declared: true, packs: packs.filter((p) => seen.get(p.id) === p), warnings, errors };
+  return {
+    declared: true,
+    packs: packs.filter((p) => seen.get(p.id) === p),
+    skipped,
+    warnings,
+    errors,
+  };
 }
 
 const STOP = new Set(
@@ -667,6 +867,8 @@ export function packsCommand(
         : ''
     }`,
   };
+  if (result.skipped.length)
+    result.note += ` Packs in skipped weren't read, so their rules weren't checked: name each one and its next step in the report, and never read an empty match list as no rules applying.`;
   if (files || base) {
     const root = load(repo).root;
     const change = changeText(root, files, base, head);

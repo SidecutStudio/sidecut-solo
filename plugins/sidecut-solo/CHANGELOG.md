@@ -11,6 +11,28 @@
 
 - `solo worktree` starts a task record when there is none, as `solo merge` does, and refuses while another record has uncertain work. Until work runs under it, that record doesn't hold up a later `solo merge`, and `solo start` takes it over with the real goal.
 - A missing task record names the command that needed it instead of saying merge needs it.
+- solo-ship's steps for removing the session's own host worktree moved to its `host-worktree.md` reference.
+
+## [0.56.0] - 2026-12-03
+
+### Added
+
+- A new status, `in-merged-pr`: the tip, or a commit with the same files, is kept in merged PR #N's history on GitHub (`refs/pull/N/head`), because a PR from a branch of the same name was merged into the target and its head descends from the tip or one of its commits has the tip's files. Its changes may have been revised before the merge, so unlike the other statuses it doesn't say the branch is in the target. This covers a branch left behind when its PR got review fixes and was squash-merged. Solo checks locally when it has the PR head, and asks GitHub otherwise.
+- Deletes accept `in-merged-pr` branches. The restore command recreates one at the commit the PR kept (`pr_commit` when that isn't the tip) and fetches `pull/N/head` only when that commit isn't local, from the remote that points at the PR's repository, so it works in a fork. `solo delete-remote-merged` keeps an `in-merged-pr` branch that is an open PR's head, since the delete would close that PR, and keeps every `in-merged-pr` branch when it can't tell which GitHub repository the remote is.
+- A remote counts as GitHub with a user name or SSH port in its URL, or through an `insteadOf` rewrite. An SSH host alias counts when GitHub CLI resolves the checkout to the repository the alias URL names, and a restore fetches through that remote by name. Restore commands quote each branch name, so pasting one runs nothing else.
+
+### Changed
+
+- `solo delete-merged` and `solo delete-remote-merged` delete the named branches that are in the target or kept in a merged PR's history, and keep the rest, listing each under `kept` with the reason. They still delete the proven ones together, in one ref transaction or one atomic push, and delete nothing when none can go. The `delete_merged_branches` and `delete_remote_branches` tools say the same.
+- `solo merged --into REF BRANCH...` checks only the named branches and names any that don't exist. `list_merged_branches` takes the same list.
+
+## [0.55.0] - 2026-12-03
+
+### Fixed
+
+- `solo packs` no longer loses a GitHub pack to SSH trouble. When a GitHub source over SSH can't be fetched (say, no github.com host key in `known_hosts`), it tries once more over `https://github.com/OWNER/REPO.git` with the GitHub CLI sign-in as the only credential helper. Nothing prompts, and the token is never printed or stored. Both ways share one cache folder, keyed by the source as declared.
+- Every git call `solo packs` makes now sets `GIT_ASKPASS` empty, so an editor's password helper never opens, and SSH gives up after 15 seconds (`ConnectTimeout=15`). After the first clone, a fetch into the cache reads only tags and pinned commits, so neither a branch renamed upstream into a folder (`feature` to `feature/x`) nor a remote `HEAD` naming a missing branch blocks it. The upstream tag check runs from the cache's own repo, so a credential helper in the project's `.git/config` never runs. A lock left by a killed run is taken over as soon as its process is gone (checked again just before it is removed, so a fresh lock is almost never taken); any lock counts as stale after 20 minutes, a killed run's index lock in the cache no longer blocks the checkout, and a run that gives up waiting names the lock folder to delete. A pack cache that can't be written is a skip naming the folder, not a wait. Only a refused sign-in on the HTTPS try (read from all of git's error output) gets the `known_hosts` and `gh auth login` next step; a missing repo or ref gets the plain one.
+- A pack `solo packs` can't read is now listed in a top-level `skipped` list, with its id, source, reason and next step, in plain, `--files` and `--diff` runs alike, and the note tells reviewers to name it rather than read an empty match list as no rules applying. The warning stays. `references/project-guidance.md` and `solo-review` name skipped packs in the report.
 
 ## [0.54.0] - 2026-12-03
 

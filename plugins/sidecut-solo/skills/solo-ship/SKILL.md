@@ -72,21 +72,17 @@ Leave user-owned and other-task worktrees alone. A worktree with no session open
 
 When a command warns that it skipped a worktree Git can't read, tell the user and leave the folder alone. Its fix is `git worktree repair PATH` to keep it, or `git worktree prune` once the folder is gone.
 
-Inspect branch evidence without changes using `solo merged --into REF`. Its categories include ancestor, squash-merged, content-in-target, pr-merged and unproven. Delete branches only when the user asked for that cleanup, and only with `solo delete-merged --into REF BRANCHES`, which proves every requested branch again before deleting any. It refuses checked-out branches and the target branch, then prints restoration commands for what it deleted. Keep unproven branches unless the user decides otherwise.
+Inspect branch evidence without changes using `solo merged --into REF`, or `solo merged --into REF BRANCHES` for just those branches. Its categories include ancestor, squash-merged, content-in-target, pr-merged, in-merged-pr and unproven. All but `in-merged-pr` and `unproven` mean the branch is in the target. `in-merged-pr` means the tip, or a commit with the same files, is kept in merged PR #N's history on GitHub (`refs/pull/N/head`); its changes may have been revised before the merge.
 
-For branches on the remote, use `solo delete-remote-merged --into REF BRANCHES`: it fetches first, proves each remote tip the same way, never deletes the remote's default branch and leases each delete on the tip it checked. Where your shell can't run them (no Git 2.38, no route to the remote), the `fetch_remote`, `delete_merged_branches` and `delete_remote_branches` tools run the same commands on the user's computer.
+Delete branches only when the user asked for that cleanup, and only with `solo delete-merged --into REF BRANCHES`, which checks each requested branch again and deletes the ones in the target or kept in a merged PR together. It keeps checked-out branches, the target and unproven branches, lists each under `kept` with the reason, and prints restoration commands for what it deleted. For an `in-merged-pr` branch the command recreates it at the commit the PR kept, fetching `pull/N/head` when that commit isn't local; say in the report that its changes may have been revised in that PR. When none can go it deletes nothing. Keep unproven branches unless the user decides otherwise.
 
-Never delete a branch with `git branch -d`, `git branch -D` or `git update-ref -d`, even one `solo merged` just called squash-merged. `-d` refuses a squash-merged branch, and `-D` deletes without proof or a way back. If `delete-merged` refuses a branch, keep it and report why.
+For branches on the remote, use `solo delete-remote-merged --into REF BRANCHES`: it fetches first, proves each remote tip the same way, keeps the remote's default branch; on a remote matched to a GitHub repository, any branch an open PR is based on and any `in-merged-pr` branch that is an open PR's head; on one it can't match, every `in-merged-pr` branch; and leases each delete on the tip it checked. If one proven branch moved since the check, the push deletes none of them. Where your shell can't run them (no Git 2.38, no route to the remote), the `fetch_remote`, `delete_merged_branches` and `delete_remote_branches` tools run the same commands on the user's computer.
+
+Never delete a branch with `git branch -d`, `git branch -D` or `git update-ref -d`, even one `solo merged` just called squash-merged. `-d` refuses a squash-merged branch, and `-D` deletes without proof or a way back. If a delete keeps a branch, leave it and report why.
 
 ### The session's own host worktree
 
-A worktree Claude Code created for this session, under `.claude/worktrees/`, belongs to it without a Solo marker. Claude Code keeps it while its branch has commits missing from the remote, the usual state after a squash merge deletes that branch. Remove it after the provider confirms the merge and `solo merged` proves the branch. Keep the branch:
-
-1. Run `git status --porcelain --ignored` in the worktree. Keep the worktree if any ignored file outside dependencies and build output, such as `.env.local`, differs from the original checkout's copy or is missing there. Git removes ignored files without asking.
-2. Call `ExitWorktree` with `keep`. Its `remove` action also deletes the branch.
-3. From the original checkout, run `git worktree remove PATH`, with no option that discards changes. `solo worktree --adopt PATH` then `solo cleanup PATH --preserved-ref BRANCH` also proves the branch holds every commit, but it refuses any ignored file, dependencies and build output included, so it fits only a worktree with none.
-
-If `ExitWorktree` is unavailable or refuses, or git refuses for any reason, keep the worktree and name it in the final report as left for the user to remove. Do the same in hosts with no way to leave the session's worktree, such as Claude Desktop, Codex and Gemini/Antigravity.
+A worktree Claude Code created for this session, under `.claude/worktrees/`, belongs to it without a Solo marker. Remove it only as [host-worktree.md](references/host-worktree.md) says.
 
 ## Red flags
 
@@ -156,3 +152,4 @@ Before `checkpoint finish`, confirm the reviewed head is still current, the work
 | Read | When |
 | --- | --- |
 | [delivery.md](references/delivery.md) | Apply permission, review and exact-head merge gates. |
+| [host-worktree.md](references/host-worktree.md) | Remove the worktree the host created for this session. |

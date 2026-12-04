@@ -15,7 +15,7 @@ import {
   deleteRemoteMerged,
   fetchRemote,
   gate,
-  markPrMerged,
+  listMerged,
   merge,
   push,
 } from './lib/delivery.ts';
@@ -24,7 +24,6 @@ import { run } from './lib/execution.ts';
 import {
   freshRemoteState,
   inventory,
-  mergedBranches,
   WorkflowError,
   worktrees,
   worktreeWarnings,
@@ -63,6 +62,7 @@ type Option = {
 };
 type Spec = {
   options?: Record<string, Option>;
+  /** A name ending in `...` takes the rest; one in brackets may be left out. */
   positionals?: string[];
   rest?: boolean;
   help: string;
@@ -125,11 +125,12 @@ const COMMANDS: Record<string, Spec> = {
   },
   authorization: { help: 'Resolve task permissions; no writes', options: AUTHORIZATION },
   merged: {
-    help: 'Classify local branches by whether their content is already in a ref',
+    help: 'Classify local branches, or only the named ones, by whether their content is already in a ref',
     options: { into: { kind: 'string', required: true } },
+    positionals: ['[branches...]'],
   },
   'delete-merged': {
-    help: 'Delete named local branches that `merged` proves are in a ref',
+    help: 'Delete the named local branches that `merged` proves are in a ref and keep the rest',
     options: { into: { kind: 'string', required: true } },
     positionals: ['branches...'],
   },
@@ -138,7 +139,7 @@ const COMMANDS: Record<string, Spec> = {
     options: { remote: { kind: 'string' } },
   },
   'delete-remote-merged': {
-    help: 'Delete named branches on a remote that `merged` proves are in a ref',
+    help: 'Delete the named branches on a remote that `merged` proves are in a ref and keep the rest',
     options: { into: { kind: 'string', required: true }, remote: { kind: 'string' } },
     positionals: ['branches...'],
   },
@@ -350,8 +351,9 @@ function parse(command: string, args: string[], globals: Globals): Parsed {
       throw new WorkflowError(`${command}: --${name} is required`);
   }
   const wanted = spec.positionals ?? [];
-  const variadic = wanted.at(-1)?.endsWith('...');
-  if (variadic ? out._.length < wanted.length : out._.length !== wanted.length) {
+  const variadic = /\.\.\.\]?$/.test(wanted.at(-1) ?? '');
+  const least = wanted.filter((name) => !name.startsWith('[')).length;
+  if (variadic ? out._.length < least : out._.length !== wanted.length) {
     throw new WorkflowError(`${command}: expects ${wanted.join(' ') || 'no arguments'}`);
   }
   return out;
@@ -375,7 +377,9 @@ function wantsHelp(command: string, args: string[]): boolean {
 
 function commandHelp(command: string): string {
   const spec = COMMANDS[command] as Spec;
-  const positionals = (spec.positionals ?? []).map((name) => `<${name}>`).join(' ');
+  const positionals = (spec.positionals ?? [])
+    .map((name) => (name.startsWith('[') ? name : `<${name}>`))
+    .join(' ');
   const lines = [
     `usage: sh scripts/solo ${command}${positionals ? ` ${positionals}` : ''} [--repo <path>] [--task <id>]${spec.options ? ' [options]' : ''}${spec.rest ? ' -- <argv...>' : ''}`,
     '',
@@ -676,7 +680,7 @@ async function main(argv: string[]): Promise<number> {
       result = permission();
       break;
     case 'merged':
-      result = markPrMerged(repo, mergedBranches(repo, args.into as string));
+      result = listMerged(repo, args.into as string, args._);
       break;
     case 'delete-merged':
       result = deleteMerged(repo, args.into as string, args._);
