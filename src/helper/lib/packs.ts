@@ -250,7 +250,8 @@ function reach(url: string, attempt: (from: string, config: string[]) => void) {
     } catch (retry) {
       throw Object.assign(new Error(why(error)), {
         stderr: `${why(error)}; over HTTPS with the gh sign-in: ${why(retry)}`,
-        detail: `${stderrOf(error)}\n${stderrOf(retry)}`,
+        // The next step follows the HTTPS try: it is the one a gh sign-in can fix.
+        detail: stderrOf(retry),
       });
     }
   }
@@ -258,7 +259,7 @@ function reach(url: string, attempt: (from: string, config: string[]) => void) {
 
 /** Git's words when SSH or HTTPS refused the sign-in, as opposed to a missing repo or ref. */
 const SIGN_IN_FAILURE =
-  /Host key verification failed|Permission denied \(publickey|publickey|Authentication failed|Invalid username or token|could not read Username|terminal prompts disabled|returned error: 40[13]|gh: (command )?not found|You are not logged into/i;
+  /Host key verification failed|publickey|Authentication failed|Invalid username or token|could not read Username|terminal prompts disabled|returned error: 40[13]|gh: (command )?not found|You are not logged into/i;
 
 /** The longest one git command may run. */
 const GIT_TIMEOUT = 120_000;
@@ -313,14 +314,16 @@ const upstreamSeen = new Map<string, string | undefined>();
 
 const sleep = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
-/** Whether the process a lock records is still running; a lock with no record reads as alive. */
-function ownerAlive(lock: string): boolean {
-  let pid: number;
+/** The pid a lock records, or undefined when it has none yet (or one from an older Solo). */
+function lockOwner(lock: string): string | undefined {
   try {
-    pid = Number(readFileSync(join(lock, 'pid'), 'utf8'));
+    return readFileSync(join(lock, 'pid'), 'utf8');
   } catch {
-    return true;
+    return undefined;
   }
+}
+
+function running(pid: number): boolean {
   if (!Number.isInteger(pid) || pid <= 0) return true;
   try {
     process.kill(pid, 0);
@@ -331,38 +334,41 @@ function ownerAlive(lock: string): boolean {
 }
 
 /**
- * Clears a lock whose owner is gone or that is too old, and says whether it did. Only one run can
- * claim a stale lock (the `takeover` folder inside it), and the claim checks it is still the same
- * lock folder, so a run that judged an older lock dead never removes the live one that replaced it.
+ * Removes a lock whose recorded process has gone, or that is too old. It looks again just before
+ * removing, so a lock another run cleared and made afresh in the meantime is left alone.
  */
-function stale(lock: string): boolean {
+function clearStale(lock: string): void {
   const before = statSync(lock, { throwIfNoEntry: false });
-  if (!before) return true;
-  if (ownerAlive(lock) && Date.now() - before.mtimeMs <= STALE_LOCK) return false;
-  try {
-    mkdirSync(join(lock, 'takeover'));
-  } catch {
-    return false;
-  }
-  if (statSync(lock, { throwIfNoEntry: false })?.ino !== before.ino) {
-    rmSync(join(lock, 'takeover'), { recursive: true, force: true });
-    return false;
-  }
+  if (!before) return;
+  const owner = lockOwner(lock);
+  const dead = owner !== undefined && !running(Number(owner));
+  if (!dead && Date.now() - before.mtimeMs <= STALE_LOCK) return;
+  const now = statSync(lock, { throwIfNoEntry: false });
+  if (
+    !now ||
+    now.ino !== before.ino ||
+    now.birthtimeMs !== before.birthtimeMs ||
+    now.mtimeMs !== before.mtimeMs ||
+    lockOwner(lock) !== owner
+  )
+    return;
   rmSync(lock, { recursive: true, force: true });
-  return true;
 }
 
 /**
  * Holds a per-source lock folder while `work` runs; another run waits up to 30 s, then gives up.
- * A lock left by a run that was killed is taken over as soon as its process is gone.
+ * A lock left by a run that was killed is taken over as soon as its process is gone. A cache
+ * folder that can't be written is an error, not a wait.
  */
 function locked<T>(dir: string, work: () => T): T | { busy: string } {
   const lock = `${dir}.lock`;
   for (let waited = 0; ; waited += 250) {
     try {
       mkdirSync(lock);
-    } catch {
-      if (stale(lock)) continue;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      clearStale(lock);
+      if (!existsSync(lock)) continue;
       if (waited >= 30_000) return { busy: lock };
       sleep(250);
       continue;
@@ -460,8 +466,16 @@ function fetchGit(root: string, source: string, ref: string, offline = false): F
       skip: `${ref} isn't in Solo's cache and --offline fetches nothing`,
       next: 'Run solo packs once without --offline to fetch it.',
     };
-  mkdirSync(dirname(dir), { recursive: true });
-  const got = locked(dir, () => fill(dir, bare, refsFile, url, source, ref, tree));
+  let got: Fetched | { busy: string };
+  try {
+    mkdirSync(dirname(dir), { recursive: true });
+    got = locked(dir, () => fill(dir, bare, refsFile, url, source, ref, tree));
+  } catch (error) {
+    return {
+      skip: `can't write Solo's pack cache (${why(error)})`,
+      next: `Check that you can write to ${dirname(dir)}, then run solo packs again.`,
+    };
+  }
   return 'busy' in got
     ? {
         skip: 'another Solo run is fetching it',

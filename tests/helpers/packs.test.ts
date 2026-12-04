@@ -346,27 +346,26 @@ describe('packs', () => {
     expect(existsSync(lock)).toBe(false);
   });
 
-  test('a dead lock another run has already claimed is left to that run', () => {
+  test("a pack cache that can't be written is a skip with the next step, not a wait", () => {
     const { repo, tmp } = makeRepo();
     const bare = houseRepo(tmp);
     write(repo, {
       '.solo/config.toml': `[[packs]]\nsource = "${bare}"\nref = "v1.0.0"\npath = "packs"\n`,
     });
-    const gone = spawnSync(process.execPath, ['-e', '']).pid;
-    const lock = join(
-      repo,
-      '.git',
-      'solo-packs',
-      `${createHash('sha256').update(bare).digest('hex').slice(0, 16)}.lock`,
-    );
-    // Another run already claimed this dead lock and is about to clear it: this run must wait.
-    write(lock, { pid: String(gone), 'takeover/.keep': '' });
-    const started = Date.now();
-    const blocked = packs(repo);
-    expect(Date.now() - started).toBeGreaterThan(25_000);
-    expect(blocked.out.skipped).toEqual([
-      expect.objectContaining({ next: expect.stringContaining(lock) }),
-    ]);
+    const cache = join(repo, '.git', 'solo-packs');
+    mkdirSync(cache, { recursive: true });
+    chmodSync(cache, 0o555);
+    try {
+      const started = Date.now();
+      const run = packs(repo);
+      expect(Date.now() - started).toBeLessThan(15_000);
+      expect(run.code).toBe(0);
+      expect(run.out.skipped).toEqual([
+        expect.objectContaining({ next: expect.stringContaining(`write to ${cache}`) }),
+      ]);
+    } finally {
+      chmodSync(cache, 0o755);
+    }
   }, 60_000);
 
   test("a source whose HEAD names a branch that doesn't exist still fetches new tags", () => {

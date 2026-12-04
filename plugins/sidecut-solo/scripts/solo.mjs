@@ -1605,11 +1605,11 @@ function load(repo) {
   const found = [];
   let userPreferences;
   const fresh = present(join2(root, LAYERS[0]));
-  const stale2 = OLD_LAYERS.filter((name) => present(join2(root, name)));
-  const moveNeeded = !fresh && stale2.length > 0;
+  const stale = OLD_LAYERS.filter((name) => present(join2(root, name)));
+  const moveNeeded = !fresh && stale.length > 0;
   if (moveNeeded) {
     found.push(
-      `${stale2.join(" and ")}: no longer read; settings now live in .solo/config.toml (move them with \`solo config --migrate\`)`
+      `${stale.join(" and ")}: no longer read; settings now live in .solo/config.toml (move them with \`solo config --migrate\`)`
     );
   }
   for (const name of [preferences, ...LAYERS]) {
@@ -1652,14 +1652,14 @@ function load(repo) {
   };
   if (userPreferences) result.user_preferences = userPreferences;
   if (moveNeeded) result.move_needed = true;
-  if (stale2.length) result.stale_files = stale2;
+  if (stale.length) result.stale_files = stale;
   if (setupNeeded) {
     result.hint = "No Solo settings found. Offer setup through solo-setup before acting.";
   } else if (moveNeeded) {
-    const files2 = stale2.join(" and ");
+    const files2 = stale.join(" and ");
     result.hint = pinsOldAgentskills(root) ? `Found ${files2}, which Solo no longer reads: settings now live in .solo/config.toml, so none of its values apply. This repo pins sidecut-agentskills below 2.28.0, whose house-style check needs solo-workflow.toml (SOLO_REQUIRED). Say so plainly: move that pin to 2.28.0 or later, then the settings with \`solo config --migrate\` through solo-setup.` : `Found ${files2}, which Solo no longer reads: settings now live in .solo/config.toml, so none of its values apply. Say so plainly and offer solo-setup, which moves them with \`solo config --migrate\`.`;
-  } else if (stale2.length) {
-    result.hint = `${stale2.join(" and ")} sit beside .solo/ and are no longer read; remove them once their values are in .solo/.`;
+  } else if (stale.length) {
+    result.hint = `${stale.join(" and ")} sit beside .solo/ and are no longer read; remove them once their values are in .solo/.`;
   }
   return result;
 }
@@ -2038,14 +2038,14 @@ var Store = class {
     return this.writer(() => {
       const data = this.load();
       const actual = inventory(this.repo);
-      const stale2 = actual.fingerprint !== data.snapshot.fingerprint;
+      const stale = actual.fingerprint !== data.snapshot.fingerprint;
       const pending = Object.entries(data.actions).filter(([, action]) => OPEN.has(action.status)).map(([key]) => key);
       const intent = data.merge_intent;
       const uncertainMerge = Boolean(intent && OPEN.has(intent.status));
       const reconciliation = {
         at: now(),
         prior_end_state: data.end_state,
-        stale: stale2,
+        stale,
         uncertain_actions: pending,
         uncertain_merge: uncertainMerge ? { ...intent } : null,
         prior_head: data.snapshot.head,
@@ -2055,7 +2055,7 @@ var Store = class {
       data.reconciliations.push(reconciliation);
       data.snapshot = actual;
       data.updated_at = now();
-      if (stale2 || pending.length || uncertainMerge || data.end_state === "needs_reconciliation") {
+      if (stale || pending.length || uncertainMerge || data.end_state === "needs_reconciliation") {
         data.end_state = "needs_reconciliation";
       }
       this.save(data);
@@ -4125,13 +4125,13 @@ function reach(url, attempt) {
     } catch (retry) {
       throw Object.assign(new Error(why(error)), {
         stderr: `${why(error)}; over HTTPS with the gh sign-in: ${why(retry)}`,
-        detail: `${stderrOf(error)}
-${stderrOf(retry)}`
+        // The next step follows the HTTPS try: it is the one a gh sign-in can fix.
+        detail: stderrOf(retry)
       });
     }
   }
 }
-var SIGN_IN_FAILURE = /Host key verification failed|Permission denied \(publickey|publickey|Authentication failed|Invalid username or token|could not read Username|terminal prompts disabled|returned error: 40[13]|gh: (command )?not found|You are not logged into/i;
+var SIGN_IN_FAILURE = /Host key verification failed|publickey|Authentication failed|Invalid username or token|could not read Username|terminal prompts disabled|returned error: 40[13]|gh: (command )?not found|You are not logged into/i;
 var GIT_TIMEOUT = 12e4;
 var STALE_LOCK = 10 * GIT_TIMEOUT;
 function run2(args, options = {}) {
@@ -4162,13 +4162,14 @@ function cacheRoot(root) {
 }
 var upstreamSeen = /* @__PURE__ */ new Map();
 var sleep2 = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-function ownerAlive(lock) {
-  let pid;
+function lockOwner(lock) {
   try {
-    pid = Number(readFileSync8(join10(lock, "pid"), "utf8"));
+    return readFileSync8(join10(lock, "pid"), "utf8");
   } catch {
-    return true;
+    return void 0;
   }
+}
+function running(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return true;
   try {
     process.kill(pid, 0);
@@ -4177,29 +4178,26 @@ function ownerAlive(lock) {
     return error.code === "EPERM";
   }
 }
-function stale(lock) {
+function clearStale(lock) {
   const before = statSync3(lock, { throwIfNoEntry: false });
-  if (!before) return true;
-  if (ownerAlive(lock) && Date.now() - before.mtimeMs <= STALE_LOCK) return false;
-  try {
-    mkdirSync2(join10(lock, "takeover"));
-  } catch {
-    return false;
-  }
-  if (statSync3(lock, { throwIfNoEntry: false })?.ino !== before.ino) {
-    rmSync3(join10(lock, "takeover"), { recursive: true, force: true });
-    return false;
-  }
+  if (!before) return;
+  const owner = lockOwner(lock);
+  const dead = owner !== void 0 && !running(Number(owner));
+  if (!dead && Date.now() - before.mtimeMs <= STALE_LOCK) return;
+  const now2 = statSync3(lock, { throwIfNoEntry: false });
+  if (!now2 || now2.ino !== before.ino || now2.birthtimeMs !== before.birthtimeMs || now2.mtimeMs !== before.mtimeMs || lockOwner(lock) !== owner)
+    return;
   rmSync3(lock, { recursive: true, force: true });
-  return true;
 }
 function locked(dir, work) {
   const lock = `${dir}.lock`;
   for (let waited = 0; ; waited += 250) {
     try {
       mkdirSync2(lock);
-    } catch {
-      if (stale(lock)) continue;
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+      clearStale(lock);
+      if (!existsSync10(lock)) continue;
       if (waited >= 3e4) return { busy: lock };
       sleep2(250);
       continue;
@@ -4285,8 +4283,16 @@ ${ref}`;
       skip: `${ref} isn't in Solo's cache and --offline fetches nothing`,
       next: "Run solo packs once without --offline to fetch it."
     };
-  mkdirSync2(dirname4(dir), { recursive: true });
-  const got = locked(dir, () => fill(dir, bare, refsFile, url, source, ref, tree));
+  let got;
+  try {
+    mkdirSync2(dirname4(dir), { recursive: true });
+    got = locked(dir, () => fill(dir, bare, refsFile, url, source, ref, tree));
+  } catch (error) {
+    return {
+      skip: `can't write Solo's pack cache (${why(error)})`,
+      next: `Check that you can write to ${dirname4(dir)}, then run solo packs again.`
+    };
+  }
   return "busy" in got ? {
     skip: "another Solo run is fetching it",
     next: `Run solo packs again once the other run finishes. If none is running, delete ${got.busy}.`
