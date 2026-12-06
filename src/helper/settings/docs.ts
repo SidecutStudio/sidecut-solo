@@ -4,8 +4,8 @@
 // judge (status, completeness, copied facts) are left to solo-context's reality check.
 import { type Dirent, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, normalize, relative } from 'node:path';
+import { git, gitRun } from '../git/git.ts';
 import { load, repoRoot } from './config.ts';
-import { git, gitRun } from './git.ts';
 import { retiredNames } from './names.ts';
 
 type DocsProblem = {

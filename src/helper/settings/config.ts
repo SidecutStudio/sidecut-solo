@@ -4,9 +4,9 @@ import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { parse } from 'smol-toml';
-import { git } from './git.ts';
+import { git } from '../git/git.ts';
+import { REVIEW_POLICIES } from '../review/review.ts';
 import { PIN_KEYS, TIERS } from './models.ts';
-import { REVIEW_POLICIES } from './review.ts';
 
 const LAYERS = ['.solo/config.toml', '.solo/config.local.toml'] as const;
 /** The settings files before .solo/ (0.49.0). Solo 0.50.0 stopped reading them. */

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.63.1] - 2026-12-06
+
+### Changed
+
+- Moved helper modules out of `src/helper/lib/` into domain folders (`src/helper/git/`, `src/helper/settings/`, `src/helper/review/`, `src/helper/delivery/`) and rebuilt the helper bundle cleanly.
+
 ## [0.63.0] - 2026-12-04
 
 ### Changed

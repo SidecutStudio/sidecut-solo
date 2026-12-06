@@ -3,8 +3,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname, join } from 'node:path';
 import { parse } from 'smol-toml';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { KEYS, load, TEMPLATE_VERSION } from '../../src/helper/lib/config.ts';
-import { renameInComment, templatePath } from '../../src/helper/lib/settings-file.ts';
+import { KEYS, load, TEMPLATE_VERSION } from '../../src/helper/settings/config.ts';
+import { renameInComment, templatePath } from '../../src/helper/settings/settings-file.ts';
 import { cli, makeRepo, scratch } from './fixture.ts';
 
 const FLEET = join(import.meta.dirname, '..', 'fixtures', 'settings');

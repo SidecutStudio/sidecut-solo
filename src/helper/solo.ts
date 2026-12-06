@@ -4,8 +4,11 @@ import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 // The working directory identifies the caller's project; installed assets resolve from import.meta.
 import { cwd } from 'node:process';
-import { HOST_SCOPES, PUBLICATION_EFFECTS, resolveAuthorization } from './lib/authorization.ts';
-import { DEFAULTS, KEYS, load, MERGE_METHODS } from './lib/config.ts';
+import {
+  HOST_SCOPES,
+  PUBLICATION_EFFECTS,
+  resolveAuthorization,
+} from './delivery/authorization.ts';
 import {
   adoptWorktree,
   cleanupWorktree,
@@ -19,24 +22,21 @@ import {
   merge,
   missingRunsNext,
   push,
-} from './lib/delivery.ts';
-import { docsCheck } from './lib/docs.ts';
-import { run } from './lib/execution.ts';
+} from './delivery/delivery.ts';
+import { automerge, waitMerge } from './delivery/handoff.ts';
+import { run } from './git/execution.ts';
 import {
   freshRemoteState,
   inventory,
   WorkflowError,
   worktrees,
   worktreeWarnings,
-} from './lib/git.ts';
-import { automerge, waitMerge } from './lib/handoff.ts';
-import { cachedLister, HOSTS, models, stalePins, TIERS } from './lib/models.ts';
-import { retiredNames } from './lib/names.ts';
-import { packsCommand } from './lib/packs.ts';
-import { pluginRoot } from './lib/paths.ts';
-import { textReport } from './lib/present.ts';
-import { qaCommand } from './lib/qa.ts';
-import type { ReviewPolicy } from './lib/review.ts';
+} from './git/git.ts';
+import { pluginRoot } from './git/paths.ts';
+import { defaultTask, Store, type Task } from './git/state.ts';
+import { textReport } from './review/present.ts';
+import { qaCommand } from './review/qa.ts';
+import type { ReviewPolicy } from './review/review.ts';
 import {
   lastReviewedBefore,
   loadReview,
@@ -45,7 +45,13 @@ import {
   saveReview,
   unreviewedCommits,
   unsavedReviewProblems,
-} from './lib/reviews.ts';
+} from './review/reviews.ts';
+import { userFacing } from './review/surface.ts';
+import { DEFAULTS, KEYS, load, MERGE_METHODS } from './settings/config.ts';
+import { docsCheck } from './settings/docs.ts';
+import { cachedLister, HOSTS, models, stalePins, TIERS } from './settings/models.ts';
+import { retiredNames } from './settings/names.ts';
+import { packsCommand } from './settings/packs.ts';
 import {
   apply as applySettings,
   diffOf,
@@ -53,9 +59,7 @@ import {
   planInit,
   planMigrate,
   planRefresh,
-} from './lib/settings-file.ts';
-import { defaultTask, Store, type Task } from './lib/state.ts';
-import { userFacing } from './lib/surface.ts';
+} from './settings/settings-file.ts';
 
 type Option = {
   kind: 'string' | 'flag' | 'list';

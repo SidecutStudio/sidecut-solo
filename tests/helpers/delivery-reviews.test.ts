@@ -1,9 +1,12 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, test } from 'vitest';
-import { git, inventory } from '../../src/helper/lib/git.ts';
-import { cli, commit, fakeGh, makeRepo, type Rule, settingsPath } from './fixture.ts';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { git, inventory } from '../../src/helper/git/git.ts';
+import { cli, commit, fakeGh, makeRepo, type Rule, scratch, settingsPath } from './fixture.ts';
 import { PR, provider, restPr } from './gh-replies.ts';
+
+beforeEach(() => vi.stubEnv('HOME', scratch()));
+afterEach(() => vi.unstubAllEnvs());
 
 describe('saved reviews and stacked PRs', () => {
   const OPEN_LIST = 'repos/{owner}/{repo}/pulls?state=open&per_page=100';

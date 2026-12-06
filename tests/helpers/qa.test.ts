@@ -8,7 +8,7 @@ import {
   runNotes,
   runProblems,
   schemaErrors,
-} from '../../src/helper/lib/qa.ts';
+} from '../../src/helper/review/qa.ts';
 import { runCommand } from '../process.ts';
 import { cli } from './fixture.ts';
 

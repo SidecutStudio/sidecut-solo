@@ -4,7 +4,7 @@
 // (review_model, codex_review_model, agy_review_model) wins only while the host still lists it.
 // Sources: Claude Code's model aliases (code.claude.com/docs/en/model-config), Codex's models
 // page (developers.openai.com/codex/models) and Antigravity's (antigravity.google/docs/models).
-import { spawn, WorkflowError } from './git.ts';
+import { spawn, WorkflowError } from '../git/git.ts';
 
 export const HOSTS = ['claude', 'codex', 'agy'] as const;
 export const TIERS = ['fast', 'standard', 'deep'] as const;

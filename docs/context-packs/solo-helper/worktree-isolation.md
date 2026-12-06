@@ -1,7 +1,7 @@
 ---
 title: Tolerate broken sibling worktrees
 applies_when:
-  - Editing worktree inventory in src/helper/lib/git.ts
+  - Editing worktree inventory in src/helper/git/git.ts
   - Changing worktree cleanup or branch deletion checks
 tags: [git, worktrees, helper]
 ---

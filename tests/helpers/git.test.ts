@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
-import { deleteMerged, markPrMerged, testHooks } from '../../src/helper/lib/delivery.ts';
+import { deleteMerged, markPrMerged, testHooks } from '../../src/helper/delivery/delivery.ts';
 import {
   cUnquote,
   forceGitVersion,
@@ -9,7 +9,7 @@ import {
   gitRun,
   inventory,
   mergedBranches,
-} from '../../src/helper/lib/git.ts';
+} from '../../src/helper/git/git.ts';
 import { runCommand } from '../process.ts';
 import { cli, commit, fakeGh, makeRepo, scratch } from './fixture.ts';
 import { branchLine, fetchFirst, runRestore } from './restore.ts';

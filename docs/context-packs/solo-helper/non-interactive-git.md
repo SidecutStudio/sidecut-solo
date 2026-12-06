@@ -1,7 +1,7 @@
 ---
 title: Non-interactive Git and SSH
 applies_when:
-  - Editing src/helper/lib/packs.ts or subprocess Git calls
+  - Editing src/helper/settings/packs.ts or subprocess Git calls
   - Adding remote Git fetch or ls-remote commands
 tags: [git, ssh, helper]
 ---
@@ -16,7 +16,7 @@ Every subprocess `git` call that can reach a remote must disable interactive pro
 
 ## How to check
 
-Inspect `run()` in `src/helper/lib/packs.ts` and confirm these environment variables are set before calling `git`.
+Inspect `run()` in `src/helper/settings/packs.ts` and confirm these environment variables are set before calling `git`.
 
 ## Evidence
 

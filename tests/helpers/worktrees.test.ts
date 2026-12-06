@@ -8,16 +8,16 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { cleanupWorktree, createWorktree } from '../../src/helper/lib/delivery.ts';
-import { run } from '../../src/helper/lib/execution.ts';
-import { git } from '../../src/helper/lib/git.ts';
+import { cleanupWorktree, createWorktree } from '../../src/helper/delivery/delivery.ts';
+import { run } from '../../src/helper/git/execution.ts';
+import { git } from '../../src/helper/git/git.ts';
 import {
   defaultTask,
   type OwnedWorktree,
   owns,
   Store,
   type Task,
-} from '../../src/helper/lib/state.ts';
+} from '../../src/helper/git/state.ts';
 import { runCommand } from '../process.ts';
 import { cli, makeRepo } from './fixture.ts';
 

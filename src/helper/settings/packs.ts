@@ -18,8 +18,8 @@ import {
 } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
+import { commonDir, git, WorkflowError } from '../git/git.ts';
 import { type DeclaredPack, isGitSource, load, REPO_LAYERS } from './config.ts';
-import { commonDir, git, WorkflowError } from './git.ts';
 
 const DEFAULT_PACKS = 'docs/context-packs';
 const FULL_SHA = /^[0-9a-f]{40}$/;

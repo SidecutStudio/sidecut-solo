@@ -3,7 +3,7 @@
 // visual change can't pass as code-only because nobody looked at its file list.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { git } from './git.ts';
+import { git } from '../git/git.ts';
 import { type ReviewPolicy, reviewLevel } from './review.ts';
 
 // The deep-review workflow keeps a copy of these patterns (it can't import); a test keeps them equal.

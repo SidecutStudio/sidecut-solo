@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { failedCheckSteps, missingRunsStep } from '../../src/helper/lib/handoff.ts';
+import { failedCheckSteps, missingRunsStep } from '../../src/helper/delivery/handoff.ts';
 
 describe('steps after a failed check', () => {
   test('a PR named by URL reruns in its own repo, once per workflow run', () => {

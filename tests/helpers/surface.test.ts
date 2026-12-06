@@ -3,8 +3,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { git } from '../../src/helper/lib/git.ts';
-import { classify } from '../../src/helper/lib/surface.ts';
+import { git } from '../../src/helper/git/git.ts';
+import { classify } from '../../src/helper/review/surface.ts';
 import { cli, commit, makeRepo } from './fixture.ts';
 
 type Case = {

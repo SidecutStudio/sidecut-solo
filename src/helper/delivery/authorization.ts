@@ -1,5 +1,5 @@
 // Resolves existing task permissions; no provider calls, stored grants or config additions.
-import { MERGE_POLICIES } from './config.ts';
+import { MERGE_POLICIES } from '../settings/config.ts';
 
 export const PUBLICATION_EFFECTS = ['none', 'automatic', 'unknown'] as const;
 export const HOST_SCOPES = ['allowed', 'approval_required', 'unknown'] as const;

@@ -75,7 +75,7 @@ const areaOf = file => {
 }
 // This workflow reviews code. Files people see also need Design review of the rendered pages (the
 // review skill runs it); the report says so rather than letting a visual change read as fully covered.
-// The patterns are src/helper/lib/surface.ts's (`solo user-facing`); a test keeps them in step.
+// The patterns are src/helper/review/surface.ts's (`solo user-facing`); a test keeps them in step.
 const NOT_SEEN_FILES = [
   /(^|\/)(tests?|__tests__|e2e|fixtures|__snapshots__|node_modules|\.github)\//i,
   /^(dist|build|out)\//,

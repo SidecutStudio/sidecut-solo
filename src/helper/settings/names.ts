@@ -3,9 +3,9 @@
 // add the old name here so every project's next setup refresh reports it.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { git } from '../git/git.ts';
+import { pluginRoot } from '../git/paths.ts';
 import { load, repoRoot } from './config.ts';
-import { git } from './git.ts';
-import { pluginRoot } from './paths.ts';
 
 /** Current Solo skills (0.47.0). */
 const SOLO_SKILLS = [

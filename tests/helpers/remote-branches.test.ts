@@ -6,8 +6,8 @@ import {
   fetchRemote,
   githubRepo,
   remoteGithubRepo,
-} from '../../src/helper/lib/delivery.ts';
-import { git, gitRun } from '../../src/helper/lib/git.ts';
+} from '../../src/helper/delivery/delivery.ts';
+import { git, gitRun } from '../../src/helper/git/git.ts';
 import { cli, commit, fakeGh, makeRepo } from './fixture.ts';
 import { branchLine, fetchFirst, githubRemote, prune, pushLine, runRestore } from './restore.ts';
 
