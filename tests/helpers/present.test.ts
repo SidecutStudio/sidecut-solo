@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { safeText, textReport } from '../../src/helper/lib/present.ts';
+import { safeText, textReport } from '../../src/helper/review/present.ts';
 
 function report() {
   return {

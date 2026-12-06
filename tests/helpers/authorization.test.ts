@@ -1,7 +1,7 @@
 import { readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { resolveAuthorization } from '../../src/helper/lib/authorization.ts';
+import { resolveAuthorization } from '../../src/helper/delivery/authorization.ts';
 import scenarios from '../fixtures/delivery-scenarios.json';
 import { cli, fakeGh, makeRepo, settingsPath } from './fixture.ts';
 

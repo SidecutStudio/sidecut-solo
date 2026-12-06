@@ -12,6 +12,14 @@
 // the record and GitHub's own PR state; it never reads shell commands.
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { commonDir, git, spawn, WorkflowError } from '../git/git.ts';
+import { atomicJson, now } from '../git/state.ts';
+import {
+  lastReviewedBefore,
+  loadReview,
+  reviewProblems,
+  unreviewedCommits,
+} from '../review/reviews.ts';
 import {
   collectChecks,
   noRunsText,
@@ -22,9 +30,6 @@ import {
   validatePr,
   workflowRuns,
 } from './delivery.ts';
-import { commonDir, git, spawn, WorkflowError } from './git.ts';
-import { lastReviewedBefore, loadReview, reviewProblems, unreviewedCommits } from './reviews.ts';
-import { atomicJson, now } from './state.ts';
 
 type Handoff = {
   ref?: string;

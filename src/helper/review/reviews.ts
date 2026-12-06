@@ -6,8 +6,8 @@
 // a review the helper would refuse, the record keeps their words as owner_approval.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { commonDir, gitRun, WorkflowError } from './git.ts';
-import { atomicJson, now } from './state.ts';
+import { commonDir, gitRun, WorkflowError } from '../git/git.ts';
+import { atomicJson, now } from '../git/state.ts';
 
 const REVIEWERS = ['same-agent', 'independent', 'user'];
 export const REVIEW_LEVELS = ['light', 'standard', 'deep'] as const;

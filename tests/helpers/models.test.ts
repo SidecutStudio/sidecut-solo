@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { KEY_ARRIVALS, KEYS, load, TEMPLATE_VERSION } from '../../src/helper/lib/config.ts';
+import { KEY_ARRIVALS, KEYS, load, TEMPLATE_VERSION } from '../../src/helper/settings/config.ts';
 import {
   cachedLister,
   type HostList,
@@ -11,8 +11,8 @@ import {
   parseCodexModels,
   stalePins,
   TIER_TABLE,
-} from '../../src/helper/lib/models.ts';
-import { templatePath } from '../../src/helper/lib/settings-file.ts';
+} from '../../src/helper/settings/models.ts';
+import { templatePath } from '../../src/helper/settings/settings-file.ts';
 import { cli, commit, makeRepo, scratch } from './fixture.ts';
 
 // Recorded host output: never the network.

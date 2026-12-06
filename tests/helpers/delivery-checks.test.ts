@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
-import { collectChecks, gate, protectedChecks } from '../../src/helper/lib/delivery.ts';
+import { collectChecks, gate, protectedChecks } from '../../src/helper/delivery/delivery.ts';
 import {
   cleanReview,
   cli,

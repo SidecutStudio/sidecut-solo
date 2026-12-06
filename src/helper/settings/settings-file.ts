@@ -17,6 +17,8 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { parse, stringify } from 'smol-toml';
+import { gitRun, WorkflowError } from '../git/git.ts';
+import { pluginRoot } from '../git/paths.ts';
 import {
   DEFAULTS,
   KEY_ARRIVALS,
@@ -26,8 +28,6 @@ import {
   TEMPLATE_VERSION,
   templateVersionOf,
 } from './config.ts';
-import { gitRun, WorkflowError } from './git.ts';
-import { pluginRoot } from './paths.ts';
 
 const SETTINGS_FILE = '.solo/config.toml';
 const LOCAL_SETTINGS_FILE = '.solo/config.local.toml';

@@ -1,9 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { run } from '../../src/helper/lib/execution.ts';
-import { commonDir, git, inventory } from '../../src/helper/lib/git.ts';
-import { atomicJson, Store, type Task } from '../../src/helper/lib/state.ts';
+import { run } from '../../src/helper/git/execution.ts';
+import { commonDir, git, inventory } from '../../src/helper/git/git.ts';
+import { atomicJson, Store, type Task } from '../../src/helper/git/state.ts';
 import { runCommand } from '../process.ts';
 import { cli, makeRepo, scratch } from './fixture.ts';
 
@@ -40,7 +40,7 @@ describe('task records', () => {
     const { repo } = makeRepo();
     const store = new Store(repo, 'interrupted');
     store.start('Survive stop', []);
-    const lib = join(import.meta.dirname, '..', '..', 'src/helper/lib/state.ts');
+    const lib = join(import.meta.dirname, '..', '..', 'src/helper/git/state.ts');
     const script = `
       import { Store, atomicJson } from ${JSON.stringify(lib)};
       const s = new Store(process.argv[2], 'interrupted');

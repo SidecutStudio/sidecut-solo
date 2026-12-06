@@ -1,7 +1,6 @@
 // Fail-closed current-head checks, verified merges and conservative cleanup of task-owned work.
 import { existsSync, lstatSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { MERGE_METHODS } from './config.ts';
 import {
   type Branch,
   branches,
@@ -16,15 +15,7 @@ import {
   WorkflowError,
   worktrees,
   worktreeWarnings,
-} from './git.ts';
-import { safeText } from './present.ts';
-import {
-  commitsAfter,
-  type Review,
-  reviewProblems,
-  saveReview,
-  unreviewedCommits,
-} from './reviews.ts';
+} from '../git/git.ts';
 import {
   finished,
   type MergeIntent,
@@ -34,7 +25,16 @@ import {
   owns,
   type Store,
   unstartedMerge,
-} from './state.ts';
+} from '../git/state.ts';
+import { safeText } from '../review/present.ts';
+import {
+  commitsAfter,
+  type Review,
+  reviewProblems,
+  saveReview,
+  unreviewedCommits,
+} from '../review/reviews.ts';
+import { MERGE_METHODS } from '../settings/config.ts';
 
 // `merged` statuses a delete accepts. All but `in-merged-pr` prove the branch's content is in the
 // target. `in-merged-pr` proves only that the tip, or a commit with the same files, is kept in a

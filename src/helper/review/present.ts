@@ -1,6 +1,6 @@
 // A concise, shareable text report from actual results. Reports leave out credentials and
 // private paths, and only show links that are safe to share.
-import { WorkflowError } from './git.ts';
+import { WorkflowError } from '../git/git.ts';
 
 type Report = {
   title: string;

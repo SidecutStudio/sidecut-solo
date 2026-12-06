@@ -3,7 +3,7 @@
 // node:fs and node:path; the bundled helper runs the same checks.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { pluginRoot } from './paths.ts';
+import { pluginRoot } from '../git/paths.ts';
 
 // biome-ignore lint/suspicious/noExplicitAny: documents and schemas are validated structurally below.
 type Json = any;

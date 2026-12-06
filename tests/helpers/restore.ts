@@ -1,6 +1,6 @@
 // Runs a delete's restore command the way a person would paste it, and builds the expected text.
 import { join } from 'node:path';
-import { git } from '../../src/helper/lib/git.ts';
+import { git } from '../../src/helper/git/git.ts';
 import { runCommand } from '../process.ts';
 
 /** The restore line for an `in-merged-pr` branch: fetch the PR head only when `sha` isn't here. */

@@ -1,8 +1,8 @@
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { push } from '../../src/helper/lib/delivery.ts';
-import { git, gitRun } from '../../src/helper/lib/git.ts';
+import { push } from '../../src/helper/delivery/delivery.ts';
+import { git, gitRun } from '../../src/helper/git/git.ts';
 import { cli, commit, makeRepo } from './fixture.ts';
 
 /** A repo whose main is pushed to a bare origin, with Git's default push.default. */

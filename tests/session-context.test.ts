@@ -4,8 +4,8 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { TEMPLATE_VERSION } from '../src/helper/lib/config.ts';
-import { git } from '../src/helper/lib/git.ts';
+import { git } from '../src/helper/git/git.ts';
+import { TEMPLATE_VERSION } from '../src/helper/settings/config.ts';
 import { cli, commit, makeRepo, scratch, settingsPath } from './helpers/fixture.ts';
 import { PLUGIN } from './package-rules.ts';
 

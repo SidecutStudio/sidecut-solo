@@ -2,8 +2,8 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { describe, expect, test } from 'vitest';
-import { run } from '../../src/helper/lib/execution.ts';
-import { atomicJson, Store } from '../../src/helper/lib/state.ts';
+import { run } from '../../src/helper/git/execution.ts';
+import { atomicJson, Store } from '../../src/helper/git/state.ts';
 import { makeRepo } from './fixture.ts';
 
 describe('run', () => {
