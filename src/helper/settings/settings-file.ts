@@ -466,7 +466,9 @@ function initial(answers: string[], known: Set<string>): Rebuilt {
     try {
       parse(line);
     } catch {
-      throw new WorkflowError(`--set ${answer}: the value isn't TOML (quote strings: key="value")`);
+      throw new WorkflowError(
+        `--set ${answer}: the value isn't TOML (quote strings: key="value", or key="" to clear a string)`,
+      );
     }
     if (key === 'packs')
       throw new WorkflowError(
@@ -641,7 +643,7 @@ function answerLines(
       data = parse(line) as Record<string, unknown>;
     } catch {
       throw new WorkflowError(
-        `--answer ${answer}: the value isn't TOML (quote strings: key="value")`,
+        `--answer ${answer}: the value isn't TOML (quote strings: key="value", or key="" to clear a string)`,
       );
     }
     const name = personal ? PERSONAL_FILE : SETTINGS_FILE;

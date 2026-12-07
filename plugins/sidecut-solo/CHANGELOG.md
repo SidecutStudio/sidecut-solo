@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.63.2] - 2026-12-07
+
+### Fixed
+
+- Report every missing required option and list valid options on unknown options in `solo`, include a list-option repeat hint on unexpected positionals, include sample dirty/ignored paths and remote-tracking ref hints in `solo cleanup` refusals, and mention `key=""` in `solo config --answer` TOML errors.
+- Clarified in `helper-launcher.md` and `solo` that `solo` is never on `$PATH` and `solo brief` is for subagents running Solo delivery rather than read-only reviewers.
+
 ## [0.63.1] - 2026-12-06
 
 ### Changed

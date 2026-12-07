@@ -1301,13 +1301,28 @@ export function cleanupWorktree(
     if (!owns(owned))
       throw new WorkflowError('Worktree creation identity changed; preserve replacement worktree');
     // Includes ignored files: they may contain valuable local artifacts.
-    if (git(path, ['status', '--porcelain', '--untracked-files=all', '--ignored'])) {
-      throw new WorkflowError('Worktree has tracked, untracked or ignored work; preserve first');
+    const dirty = git(path, ['status', '--porcelain', '--untracked-files=all', '--ignored']);
+    if (dirty) {
+      const entries = dirty
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean);
+      const sample = entries.slice(0, 3).join(', ');
+      const more = entries.length > 3 ? ', ...' : '';
+      throw new WorkflowError(
+        `Worktree has tracked, untracked or ignored work; preserve first (${sample}${more})`,
+      );
     }
     const durableRef = git(store.repo, ['rev-parse', '--symbolic-full-name', preservedRef]);
-    if (!durableRef.startsWith('refs/heads/') && !durableRef.startsWith('refs/tags/')) {
+    if (
+      preservedRef === 'HEAD' ||
+      (!durableRef.startsWith('refs/heads/') && !durableRef.startsWith('refs/tags/'))
+    ) {
+      const remoteHint = durableRef.startsWith('refs/remotes/')
+        ? ` (got remote-tracking ref ${preservedRef}; pass a local branch such as main)`
+        : '';
       throw new WorkflowError(
-        'Preservation requires a named local branch or tag, not HEAD or a SHA',
+        `Preservation requires a named local branch or tag, not HEAD or a SHA${remoteHint}`,
       );
     }
     const target = git(store.repo, ['rev-parse', '--verify', `${durableRef}^{commit}`]);
