@@ -81,7 +81,7 @@ describe('.solo/config.toml', () => {
 
   test('a bad answer is refused', () => {
     const { repo } = makeRepo();
-    expect(() => config(repo, '--init', '--set', 'merge=when-green')).toThrow(/isn't TOML/);
+    expect(() => config(repo, '--init', '--set', 'merge=when-green')).toThrow(/isn't TOML.*key=""/);
     expect(() => config(repo, '--init', '--set', 'colour="red"')).toThrow(/unknown key/);
   });
 

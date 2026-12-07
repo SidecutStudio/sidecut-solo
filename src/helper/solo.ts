@@ -365,10 +365,13 @@ function parse(command: string, args: string[], globals: Globals): Parsed {
         continue;
       }
       const option = options[name];
-      if (!option)
+      if (!option) {
+        const valid = Object.keys(options).map((item) => `--${item}`);
+        const list = valid.length ? valid.join(', ') : 'none (global: --repo, --task)';
         throw new WorkflowError(
-          `${command}: unknown option --${name}; \`${command} --help\` lists its options`,
+          `${command}: unknown option --${name}; \`${command} --help\` lists its options (valid: ${list})`,
         );
+      }
       if (option.kind === 'flag') {
         // A flag takes no value: --authorized=false must never read as a grant.
         if (inline !== undefined) throw new WorkflowError(`${command}: --${name} takes no value`);
@@ -389,15 +392,22 @@ function parse(command: string, args: string[], globals: Globals): Parsed {
       break;
     } else out._.push(arg);
   }
-  for (const [name, option] of Object.entries(options)) {
-    if (option.required && out[name] === undefined)
-      throw new WorkflowError(`${command}: --${name} is required`);
-  }
+  const missing = Object.entries(options)
+    .filter(([name, option]) => option.required && out[name] === undefined)
+    .map(([name]) => `--${name} is required`);
+  if (missing.length) throw new WorkflowError(`${command}: ${missing.join('; ')}`);
   const wanted = spec.positionals ?? [];
   const variadic = /\.\.\.\]?$/.test(wanted.at(-1) ?? '');
   const least = wanted.filter((name) => !name.startsWith('[')).length;
   if (variadic ? out._.length < least : out._.length !== wanted.length) {
-    throw new WorkflowError(`${command}: expects ${wanted.join(' ') || 'no arguments'}`);
+    const lists = Object.entries(options)
+      .filter(([, option]) => option.kind === 'list')
+      .map(([name]) => `--${name}`);
+    const hint =
+      !wanted.length && lists.length
+        ? ` (got ${out._.map((item) => JSON.stringify(item)).join(' ')}; repeat ${lists.join('/')})`
+        : '';
+    throw new WorkflowError(`${command}: expects ${wanted.join(' ') || 'no arguments'}${hint}`);
   }
   return out;
 }

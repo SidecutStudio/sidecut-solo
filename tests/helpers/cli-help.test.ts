@@ -34,4 +34,16 @@ test('each command has --help listing its options, and unknown options point to 
   const bad = cli(['--repo', repo, 'merge', '1', '--head', 'x']);
   expect(bad.code).toBe(2);
   expect(bad.stderr).toContain('unknown option --head; `merge --help` lists its options');
+  expect(bad.stderr).toContain('--reviewed-head');
+
+  const missing = cli(['--repo', repo, 'review', '--reviewed-head', 'abc']);
+  expect(missing.code).toBe(2);
+  expect(missing.stderr).toContain('--reviewer is required');
+  expect(missing.stderr).toContain('--review-notes is required');
+  expect(missing.stderr).toContain('--level is required');
+  expect(missing.stderr).toContain('--blocking-findings is required');
+
+  const positionalList = cli(['--repo', repo, 'packs', '--files', 'a.ts', 'b.ts']);
+  expect(positionalList.code).toBe(2);
+  expect(positionalList.stderr).toContain('repeat --files');
 });

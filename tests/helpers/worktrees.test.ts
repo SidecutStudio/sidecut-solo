@@ -102,7 +102,15 @@ describe('task worktrees', () => {
     git(repo, ['branch', 'archive/ignored', git(path, ['rev-parse', 'HEAD'])]);
     mkdirSync(join(path, 'cache'));
     writeFileSync(join(path, 'cache/private'), 'valuable ignored work');
-    expect(() => cleanupWorktree(store, path, 'archive/ignored')).toThrow('preserve first');
+    expect(() => cleanupWorktree(store, path, 'archive/ignored')).toThrow(
+      /preserve first \(!! cache\/private\)/,
+    );
+    unlinkSync(join(path, 'cache/private'));
+    expect(() => cleanupWorktree(store, path, 'HEAD')).toThrow(/not HEAD or a SHA/);
+    git(repo, ['update-ref', 'refs/remotes/origin/main', git(repo, ['rev-parse', 'HEAD'])]);
+    expect(() => cleanupWorktree(store, path, 'origin/main')).toThrow(
+      /remote-tracking ref origin\/main; pass a local branch such as main/,
+    );
   });
 
   test('new worktrees get a Solo marker; older markers still prove ownership', () => {

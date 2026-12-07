@@ -46,7 +46,7 @@ When several routes fit, choose the smallest chain that completes the request. R
 
 A request to merge always reaches `solo-ship`, including review then merge. Missing delivery checks do not prevent diagnosis, fixes or review.
 
-Use independent agents only when the host, repository and user permit them. Keep small jobs with one agent and never repeat another worker's assigned work. A subagent gets the helper's path only from the `solo brief` paragraph in its brief, which prints the absolute launcher.
+Use independent agents only when the host, repository and user permit them. Keep small jobs with one agent and never repeat another worker's assigned work. A subagent running Solo build or delivery work gets the helper's path only from the `solo brief` paragraph in its brief, which prints the absolute launcher; read-only reviewers report findings back to the parent.
 
 For work that benefits from visual explanation, follow `references/visual-reports.md` from the loaded plugin root. Direct skills use the same report guidance.
 

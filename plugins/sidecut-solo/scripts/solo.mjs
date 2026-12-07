@@ -3737,13 +3737,20 @@ function cleanupWorktree(store, destination, preservedRef, task) {
     const before = inventory(path);
     if (!owns(owned))
       throw new WorkflowError("Worktree creation identity changed; preserve replacement worktree");
-    if (git(path, ["status", "--porcelain", "--untracked-files=all", "--ignored"])) {
-      throw new WorkflowError("Worktree has tracked, untracked or ignored work; preserve first");
+    const dirty = git(path, ["status", "--porcelain", "--untracked-files=all", "--ignored"]);
+    if (dirty) {
+      const entries = dirty.split("\n").map((line) => line.trim()).filter(Boolean);
+      const sample = entries.slice(0, 3).join(", ");
+      const more = entries.length > 3 ? ", ..." : "";
+      throw new WorkflowError(
+        `Worktree has tracked, untracked or ignored work; preserve first (${sample}${more})`
+      );
     }
     const durableRef = git(store.repo, ["rev-parse", "--symbolic-full-name", preservedRef]);
-    if (!durableRef.startsWith("refs/heads/") && !durableRef.startsWith("refs/tags/")) {
+    if (preservedRef === "HEAD" || !durableRef.startsWith("refs/heads/") && !durableRef.startsWith("refs/tags/")) {
+      const remoteHint = durableRef.startsWith("refs/remotes/") ? ` (got remote-tracking ref ${preservedRef}; pass a local branch such as main)` : "";
       throw new WorkflowError(
-        "Preservation requires a named local branch or tag, not HEAD or a SHA"
+        `Preservation requires a named local branch or tag, not HEAD or a SHA${remoteHint}`
       );
     }
     const target = git(store.repo, ["rev-parse", "--verify", `${durableRef}^{commit}`]);
@@ -6275,7 +6282,9 @@ function initial(answers, known) {
     try {
       parse(line);
     } catch {
-      throw new WorkflowError(`--set ${answer}: the value isn't TOML (quote strings: key="value")`);
+      throw new WorkflowError(
+        `--set ${answer}: the value isn't TOML (quote strings: key="value", or key="" to clear a string)`
+      );
     }
     if (key === "packs")
       throw new WorkflowError(
@@ -6418,7 +6427,7 @@ function answerLines(answers, known, root, personal) {
       data = parse(line);
     } catch {
       throw new WorkflowError(
-        `--answer ${answer}: the value isn't TOML (quote strings: key="value")`
+        `--answer ${answer}: the value isn't TOML (quote strings: key="value", or key="" to clear a string)`
       );
     }
     const name = personal ? PERSONAL_FILE : SETTINGS_FILE;
@@ -6821,10 +6830,13 @@ function parse2(command2, args, globals) {
         continue;
       }
       const option = options[name];
-      if (!option)
+      if (!option) {
+        const valid = Object.keys(options).map((item) => `--${item}`);
+        const list = valid.length ? valid.join(", ") : "none (global: --repo, --task)";
         throw new WorkflowError(
-          `${command2}: unknown option --${name}; \`${command2} --help\` lists its options`
+          `${command2}: unknown option --${name}; \`${command2} --help\` lists its options (valid: ${list})`
         );
+      }
       if (option.kind === "flag") {
         if (inline !== void 0) throw new WorkflowError(`${command2}: --${name} takes no value`);
         out[name] = true;
@@ -6844,15 +6856,15 @@ function parse2(command2, args, globals) {
       break;
     } else out._.push(arg);
   }
-  for (const [name, option] of Object.entries(options)) {
-    if (option.required && out[name] === void 0)
-      throw new WorkflowError(`${command2}: --${name} is required`);
-  }
+  const missing = Object.entries(options).filter(([name, option]) => option.required && out[name] === void 0).map(([name]) => `--${name} is required`);
+  if (missing.length) throw new WorkflowError(`${command2}: ${missing.join("; ")}`);
   const wanted = spec.positionals ?? [];
   const variadic = /\.\.\.\]?$/.test(wanted.at(-1) ?? "");
   const least = wanted.filter((name) => !name.startsWith("[")).length;
   if (variadic ? out._.length < least : out._.length !== wanted.length) {
-    throw new WorkflowError(`${command2}: expects ${wanted.join(" ") || "no arguments"}`);
+    const lists = Object.entries(options).filter(([, option]) => option.kind === "list").map(([name]) => `--${name}`);
+    const hint = !wanted.length && lists.length ? ` (got ${out._.map((item) => JSON.stringify(item)).join(" ")}; repeat ${lists.join("/")})` : "";
+    throw new WorkflowError(`${command2}: expects ${wanted.join(" ") || "no arguments"}${hint}`);
   }
   return out;
 }
