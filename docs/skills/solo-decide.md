@@ -17,4 +17,4 @@ Not for looking up current facts such as prices or versions: that's `solo-resear
 - It leads with one recommendation and its reason.
 - It names the options it rejected and the result that would change its mind.
 - It says what each option asks of you, with no guessed time estimates.
-- Design directions for a new page reach you already reviewed by `solo-design` and fixed.
+- Design directions for a new page reach you already reviewed by `solo-review-screens` and fixed.

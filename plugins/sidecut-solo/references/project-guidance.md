@@ -9,4 +9,4 @@ For a PR or branch review, resolve the index, standards pointers and referenced 
 3. Report `solo packs` warnings once (a rule with no frontmatter, an unfetched source, a moved tag) and stop on its errors: a bad entry or duplicate pack id is the project's to fix. Name each pack in `skipped` as unchecked, with its `next` step.
 4. Follow existing coding standards pointers for affected areas. During review, also read the repository's review guidance. Report conflicts that matter to the task and apply the repository's established instruction precedence.
 
-`solo-context` creates and refreshes these packs and docs.
+`solo-update-context` creates and refreshes these packs and docs.

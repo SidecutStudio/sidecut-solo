@@ -10,7 +10,7 @@ Finds out why something fails or is slow when nobody knows yet. It reproduces th
 - "checkout is slow and i don't know why"
 - "this error keeps showing in the logs, what's causing it"
 
-Not for a mistake that keeps coming back every session: that's `solo-retro`.
+Not for a mistake that keeps coming back every session: that's `solo-prevent-mistake`.
 
 ## It's working if
 

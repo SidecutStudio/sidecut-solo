@@ -55,7 +55,7 @@ describe('package', () => {
     [
       'skill that runs the helper without the launcher path',
       async (r) => {
-        const path = join(r, 'skills/solo-status/SKILL.md');
+        const path = join(r, 'skills/solo-list-work/SKILL.md');
         const text = await readFile(path, 'utf8');
         const body = text.slice(text.indexOf('\n---\n'));
         await writeFile(
@@ -64,7 +64,7 @@ describe('package', () => {
             body.replaceAll(`"${ROOT}/scripts/solo"`, '"PLUGIN_ROOT/scripts/solo"'),
         );
       },
-      `solo-status: runs the helper without sh "${ROOT}/scripts/solo" in its body`,
+      `solo-list-work: runs the helper without sh "${ROOT}/scripts/solo" in its body`,
     ],
     [
       'launcher guide that sends Claude Code to the variable',
@@ -107,19 +107,19 @@ const USER_INPUT_POINTERS = [
   'skills/solo/references/helpers-and-hosts.md',
   'skills/solo-build/SKILL.md',
   'skills/solo-decide/SKILL.md',
-  'skills/solo-model/SKILL.md',
+  'skills/solo-shape-domain/SKILL.md',
   'skills/solo-decide/references/bake-off.md',
   'skills/solo-decide/references/directions.md',
   'skills/solo-setup/SKILL.md',
   'skills/solo-setup/references/first-run.md',
   'skills/solo-debug/SKILL.md',
   'skills/solo-ship/SKILL.md',
-  'skills/solo-context/SKILL.md',
+  'skills/solo-update-context/SKILL.md',
   'skills/solo-plan/SKILL.md',
   'skills/solo-research/SKILL.md',
-  'skills/solo-review/SKILL.md',
-  'skills/solo-design/SKILL.md',
-  'skills/solo-qa/SKILL.md',
+  'skills/solo-review-code/SKILL.md',
+  'skills/solo-review-screens/SKILL.md',
+  'skills/solo-test-product/SKILL.md',
   'skills/solo-write/SKILL.md',
   'references/hands-off.md',
 ];

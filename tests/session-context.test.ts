@@ -6,7 +6,14 @@ import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { git } from '../src/helper/git/git.ts';
 import { TEMPLATE_VERSION } from '../src/helper/settings/config.ts';
-import { cli, commit, makeRepo, scratch, settingsPath } from './helpers/fixture.ts';
+import {
+  cli,
+  commit,
+  makeRepo,
+  pluginWithUserOnlySkill,
+  scratch,
+  settingsPath,
+} from './helpers/fixture.ts';
 import { PLUGIN } from './package-rules.ts';
 
 const HOOKS = join(PLUGIN, 'hooks');
@@ -28,9 +35,16 @@ function hook(script: string, input: unknown, home: string, env: Record<string, 
 }
 
 /** The context a SessionStart hook added, or '' when it added none. */
-function context(repo: string, home: string, source = 'startup', session = 's1', env = {}) {
+function context(
+  repo: string,
+  home: string,
+  source = 'startup',
+  session = 's1',
+  env = {},
+  start = START,
+) {
   const out = hook(
-    START,
+    start,
     { hook_event_name: 'SessionStart', session_id: session, cwd: repo, source },
     home,
     env,
@@ -354,20 +368,30 @@ describe('across a summary', () => {
   test("after a summary, a user-only skill is the user's to send again, not one to reload", () => {
     const repo = currentRepo();
     const home = scratch();
+    const hooks = join(pluginWithUserOnlySkill(PLUGIN), 'hooks');
     hook(
-      PROMPT,
+      join(hooks, 'user-prompt-submit-named-skills.mjs'),
       {
         hook_event_name: 'UserPromptSubmit',
         session_id: 's1',
         cwd: repo,
-        prompt: 'Record it. /sidecut-solo:solo-dogfood and /sidecut-solo:solo-ship',
+        prompt: 'Record it. /sidecut-solo:solo-fixture-user-only and /sidecut-solo:solo-ship',
       },
       home,
     );
-    const back = context(repo, home, 'compact');
+    const back = context(
+      repo,
+      home,
+      'compact',
+      's1',
+      {},
+      join(hooks, 'session-start-task-context.mjs'),
+    );
     expect(back).toContain('run: sidecut-solo:solo-ship.');
-    expect(back).not.toMatch(/run: [^\n]*solo-dogfood/);
-    expect(back).toContain('`/sidecut-solo:solo-dogfood` only starts when the user sends it');
+    expect(back).not.toMatch(/run: [^\n]*solo-fixture-user-only/);
+    expect(back).toContain(
+      '`/sidecut-solo:solo-fixture-user-only` only starts when the user sends it',
+    );
   });
 
   test('with nothing saved, a summary still says to reload the skills the session used', () => {

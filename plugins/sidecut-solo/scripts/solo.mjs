@@ -2562,7 +2562,7 @@ function judge(repo, head, review, cap, base) {
   const saved = loadReview(repo, head);
   const fatal = [];
   const refusals = [];
-  const latest = linked.at(-1);
+  const latest2 = linked.at(-1);
   const deep = linked.filter((item) => item.review.level === "deep").at(-1);
   if (deep && leftFindings(deep.review) && !(level === "deep" && scope === "whole"))
     refusals.push({
@@ -2570,26 +2570,26 @@ function judge(repo, head, review, cap, base) {
       overrode: `a ${level ?? "unlevelled"} review ${scope === "fix-diff" ? "of only the fix diff" : "of the whole change"}, after the deep review of ${short(deep.head)} ${left(deep)}`
     });
   if (scope === "fix-diff") {
-    if (!latest)
+    if (!latest2)
       fatal.push(
         `no earlier review of this change is saved, so this head needs a review of the whole change (--scope whole)${target ? "" : `; ${NO_TARGET}`}`
       );
-    else if (leftFindings(latest.review) && !latest.review.level)
+    else if (leftFindings(latest2.review) && !latest2.review.level)
       fatal.push(
-        `the review of ${short(latest.head)} states no level and ${left(latest)}, so this head needs a review of the whole change (--scope whole)`
+        `the review of ${short(latest2.head)} states no level and ${left(latest2)}, so this head needs a review of the whole change (--scope whole)`
       );
-    else if (leftFindings(latest.review) && latest.review.level !== "deep" && (latest.review.scope ?? "whole") === "fix-diff")
+    else if (leftFindings(latest2.review) && latest2.review.level !== "deep" && (latest2.review.scope ?? "whole") === "fix-diff")
       refusals.push({
-        reason: `the review of ${short(latest.head)} was a review of only a fix diff and ${left(latest)}: review the full change again at its own level (--scope whole). ${APPROVE}`,
-        overrode: `a review of only the fix diff, after the fix-diff review of ${short(latest.head)} ${left(latest)}`
+        reason: `the review of ${short(latest2.head)} was a review of only a fix diff and ${left(latest2)}: review the full change again at its own level (--scope whole). ${APPROVE}`,
+        overrode: `a review of only the fix diff, after the fix-diff review of ${short(latest2.head)} ${left(latest2)}`
       });
-  } else if (latest && leftFindings(latest.review) && (latest.review.scope ?? "whole") === "fix-diff") {
+  } else if (latest2 && leftFindings(latest2.review) && (latest2.review.scope ?? "whole") === "fix-diff") {
     const own = linked.reduce((top, item) => Math.max(top, RANK[item.review.level ?? ""] ?? 0), 0);
     const name = Object.keys(RANK).find((key) => RANK[key] === own);
     if (name && (RANK[level ?? ""] ?? 0) < own)
       refusals.push({
-        reason: `the fix-diff review of ${short(latest.head)} ${left(latest)}, so review the full change again at its own level (--level ${name}). ${APPROVE}`,
-        overrode: `a ${level ?? "unlevelled"} review of the whole change, after the fix-diff review of ${short(latest.head)} ${left(latest)}`
+        reason: `the fix-diff review of ${short(latest2.head)} ${left(latest2)}, so review the full change again at its own level (--level ${name}). ${APPROVE}`,
+        overrode: `a ${level ?? "unlevelled"} review of the whole change, after the fix-diff review of ${short(latest2.head)} ${left(latest2)}`
       });
   }
   let round;
@@ -4751,17 +4751,30 @@ var SOLO_SKILLS = [
   "solo-plan",
   "solo-build",
   "solo-debug",
-  "solo-status",
-  "solo-review",
-  "solo-design",
-  "solo-qa",
+  "solo-list-work",
+  "solo-review-code",
+  "solo-review-screens",
+  "solo-test-product",
+  "solo-test-plugin",
   "solo-ship",
   "solo-setup",
-  "solo-context",
-  "solo-retro",
-  "solo-dogfood",
+  "solo-update-context",
+  "solo-shape-domain",
+  "solo-prevent-mistake",
   "solo-write"
 ];
+var ONE_WORD_NAMES = [
+  ["solo-status", "solo-list-work"],
+  ["solo-review", "solo-review-code"],
+  ["solo-design", "solo-review-screens"],
+  ["solo-qa", "solo-test-product"],
+  ["solo-dogfood", "solo-test-plugin"],
+  ["solo-context", "solo-update-context"],
+  ["solo-model", "solo-shape-domain"],
+  ["solo-retro", "solo-prevent-mistake"]
+];
+var NOW = new Map(ONE_WORD_NAMES);
+var latest = (name) => NOW.get(name) ?? name;
 var VERB_OBJECT_NAMES = [
   ["solo-choose-approach", "solo-decide"],
   ["solo-research-topic", "solo-research"],
@@ -4779,39 +4792,42 @@ var VERB_OBJECT_NAMES = [
   ["solo-compare-plugin", "solo-dogfood"],
   ["solo-write-copy", "solo-write"]
 ];
-var SOLO_SKILL_ALIASES = new Map([
-  ...VERB_OBJECT_NAMES,
-  // The Solo Workflow plugin's names: solo-workflow- and then the verb-object name's words.
-  ...VERB_OBJECT_NAMES.map(([old, now2]) => [
-    old.replace(/^solo-/, "solo-workflow-"),
-    now2
-  ]),
-  ["solo-workflow", "solo"],
-  ["solo-review-change", "solo-review"],
-  ["solo-workflow-review-change", "solo-review"],
-  ["solo-verify-change", "solo-qa"],
-  ["solo-workflow-verify-change", "solo-qa"],
-  ["solo-finish-change", "solo-ship"],
-  ["solo-workflow-finish-change", "solo-ship"],
-  ["solo-troubleshoot", "solo-debug"],
-  ["solo-design-review", "solo-design"],
-  ["solo-verify", "solo-qa"],
-  ["solo-finish", "solo-ship"],
-  ["solo-improve-workflow", "solo-retro"],
-  ["solo-workflow-improve-workflow", "solo-retro"],
-  ["solo-check-status", "solo-status"],
-  ["solo-workflow-check-status", "solo-status"],
-  // Retired in 0.45.0: Sidecut Agentskills reads every plugin's skill log.
-  ["solo-show-usage", "agentskills-usage"],
-  ["solo-workflow-show-usage", "agentskills-usage"]
-]);
+var SOLO_SKILL_ALIASES = new Map(
+  [
+    ...VERB_OBJECT_NAMES,
+    // The Solo Workflow plugin's names: solo-workflow- and then the verb-object name's words.
+    ...VERB_OBJECT_NAMES.map(([old, now2]) => [
+      old.replace(/^solo-/, "solo-workflow-"),
+      now2
+    ]),
+    ["solo-workflow", "solo"],
+    ["solo-review-change", "solo-review"],
+    ["solo-workflow-review-change", "solo-review"],
+    ["solo-verify-change", "solo-qa"],
+    ["solo-workflow-verify-change", "solo-qa"],
+    ["solo-finish-change", "solo-ship"],
+    ["solo-workflow-finish-change", "solo-ship"],
+    ["solo-troubleshoot", "solo-debug"],
+    ["solo-design-review", "solo-design"],
+    ["solo-verify", "solo-qa"],
+    ["solo-finish", "solo-ship"],
+    ["solo-improve-workflow", "solo-retro"],
+    ["solo-workflow-improve-workflow", "solo-retro"],
+    ["solo-check-status", "solo-status"],
+    ["solo-workflow-check-status", "solo-status"],
+    // Retired in 0.45.0: Sidecut Agentskills reads every plugin's skill log.
+    ["solo-show-usage", "agentskills-show-usage"],
+    ["solo-workflow-show-usage", "agentskills-show-usage"],
+    ...ONE_WORD_NAMES
+  ].filter(([old]) => !SOLO_SKILLS.includes(old)).map(([old, now2]) => [old, latest(now2)])
+);
 for (const name of SOLO_SKILLS) {
   if (SOLO_SKILL_ALIASES.has(name)) throw new Error(`${name} is both a current skill and an alias`);
 }
 var BARE_SKILLS = {
-  dogfood: "solo-dogfood",
-  "improve-workflow": "solo-retro",
-  "design-review": "solo-design",
+  dogfood: "solo-test-plugin",
+  "improve-workflow": "solo-prevent-mistake",
+  "design-review": "solo-review-screens",
   troubleshoot: "solo-debug",
   investigate: "solo-debug",
   explore: "solo-research",
@@ -4819,11 +4835,11 @@ var BARE_SKILLS = {
   research: "solo-research",
   plan: "solo-plan",
   build: "solo-build",
-  review: "solo-review",
-  verify: "solo-qa",
+  review: "solo-review-code",
+  verify: "solo-test-product",
   finish: "solo-ship",
   setup: "solo-setup",
-  status: "solo-status"
+  status: "solo-list-work"
 };
 var COMMON_WORDS = /* @__PURE__ */ new Set([
   "explore",
@@ -5386,7 +5402,7 @@ function readRules(id, folder, label, warnings) {
     if (!meta) ({ title, when } = fromHeadings(text, rows.get(name)));
     if (!title || !when.length) {
       warnings.push(
-        `${shown}: no ${title ? "applies_when" : "title"} in its frontmatter; skipped (solo-context refresh adds it)`
+        `${shown}: no ${title ? "applies_when" : "title"} in its frontmatter; skipped (solo-update-context refresh adds it)`
       );
       continue;
     }

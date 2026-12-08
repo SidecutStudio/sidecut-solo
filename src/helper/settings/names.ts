@@ -7,7 +7,7 @@ import { git } from '../git/git.ts';
 import { pluginRoot } from '../git/paths.ts';
 import { load, repoRoot } from './config.ts';
 
-/** Current Solo skills (0.47.0). */
+/** Current Solo skills (0.64.0). */
 const SOLO_SKILLS = [
   'solo',
   'solo-decide',
@@ -15,17 +15,36 @@ const SOLO_SKILLS = [
   'solo-plan',
   'solo-build',
   'solo-debug',
-  'solo-status',
-  'solo-review',
-  'solo-design',
-  'solo-qa',
+  'solo-list-work',
+  'solo-review-code',
+  'solo-review-screens',
+  'solo-test-product',
+  'solo-test-plugin',
   'solo-ship',
   'solo-setup',
-  'solo-context',
-  'solo-retro',
-  'solo-dogfood',
+  'solo-update-context',
+  'solo-shape-domain',
+  'solo-prevent-mistake',
   'solo-write',
 ];
+
+/**
+ * The one-word names from 0.47.0 to 0.63, and what each is called from 0.64.0. Names that said
+ * their job in one word kept it; solo-dogfood's plugin half and solo-qa's became solo-test-plugin.
+ */
+const ONE_WORD_NAMES: [string, string][] = [
+  ['solo-status', 'solo-list-work'],
+  ['solo-review', 'solo-review-code'],
+  ['solo-design', 'solo-review-screens'],
+  ['solo-qa', 'solo-test-product'],
+  ['solo-dogfood', 'solo-test-plugin'],
+  ['solo-context', 'solo-update-context'],
+  ['solo-model', 'solo-shape-domain'],
+  ['solo-retro', 'solo-prevent-mistake'],
+];
+const NOW = new Map(ONE_WORD_NAMES);
+/** The name an older name's target goes by today. */
+const latest = (name: string) => NOW.get(name) ?? name;
 
 /** The verb-object names from 0.10 to 0.46, and what each is called from 0.47.0. */
 const VERB_OBJECT_NAMES: [string, string][] = [
@@ -47,32 +66,40 @@ const VERB_OBJECT_NAMES: [string, string][] = [
 ];
 
 /** Old skill names and what to use now. No current name is a key. */
-const SOLO_SKILL_ALIASES = new Map<string, string>([
-  ...VERB_OBJECT_NAMES,
-  // The Solo Workflow plugin's names: solo-workflow- and then the verb-object name's words.
-  ...VERB_OBJECT_NAMES.map(([old, now]): [string, string] => [
-    old.replace(/^solo-/, 'solo-workflow-'),
-    now,
-  ]),
-  ['solo-workflow', 'solo'],
-  ['solo-review-change', 'solo-review'],
-  ['solo-workflow-review-change', 'solo-review'],
-  ['solo-verify-change', 'solo-qa'],
-  ['solo-workflow-verify-change', 'solo-qa'],
-  ['solo-finish-change', 'solo-ship'],
-  ['solo-workflow-finish-change', 'solo-ship'],
-  ['solo-troubleshoot', 'solo-debug'],
-  ['solo-design-review', 'solo-design'],
-  ['solo-verify', 'solo-qa'],
-  ['solo-finish', 'solo-ship'],
-  ['solo-improve-workflow', 'solo-retro'],
-  ['solo-workflow-improve-workflow', 'solo-retro'],
-  ['solo-check-status', 'solo-status'],
-  ['solo-workflow-check-status', 'solo-status'],
-  // Retired in 0.45.0: Sidecut Agentskills reads every plugin's skill log.
-  ['solo-show-usage', 'agentskills-usage'],
-  ['solo-workflow-show-usage', 'agentskills-usage'],
-]);
+const SOLO_SKILL_ALIASES = new Map<string, string>(
+  (
+    [
+      ...VERB_OBJECT_NAMES,
+      // The Solo Workflow plugin's names: solo-workflow- and then the verb-object name's words.
+      ...VERB_OBJECT_NAMES.map(([old, now]): [string, string] => [
+        old.replace(/^solo-/, 'solo-workflow-'),
+        now,
+      ]),
+      ['solo-workflow', 'solo'],
+      ['solo-review-change', 'solo-review'],
+      ['solo-workflow-review-change', 'solo-review'],
+      ['solo-verify-change', 'solo-qa'],
+      ['solo-workflow-verify-change', 'solo-qa'],
+      ['solo-finish-change', 'solo-ship'],
+      ['solo-workflow-finish-change', 'solo-ship'],
+      ['solo-troubleshoot', 'solo-debug'],
+      ['solo-design-review', 'solo-design'],
+      ['solo-verify', 'solo-qa'],
+      ['solo-finish', 'solo-ship'],
+      ['solo-improve-workflow', 'solo-retro'],
+      ['solo-workflow-improve-workflow', 'solo-retro'],
+      ['solo-check-status', 'solo-status'],
+      ['solo-workflow-check-status', 'solo-status'],
+      // Retired in 0.45.0: Sidecut Agentskills reads every plugin's skill log.
+      ['solo-show-usage', 'agentskills-show-usage'],
+      ['solo-workflow-show-usage', 'agentskills-show-usage'],
+      ...ONE_WORD_NAMES,
+    ] as [string, string][]
+  )
+    // Several 0.64.0 names were verb-object names before 0.47.0; they are current again.
+    .filter(([old]) => !SOLO_SKILLS.includes(old))
+    .map(([old, now]): [string, string] => [old, latest(now)]),
+);
 
 // An alias whose key is a current name would report that name as retired (0.47.0 reused several).
 for (const name of SOLO_SKILLS) {
@@ -81,9 +108,9 @@ for (const name of SOLO_SKILLS) {
 
 /** Earlier skill names with no `solo-` prefix, from before the 0.10 rename. */
 const BARE_SKILLS: Record<string, string> = {
-  dogfood: 'solo-dogfood',
-  'improve-workflow': 'solo-retro',
-  'design-review': 'solo-design',
+  dogfood: 'solo-test-plugin',
+  'improve-workflow': 'solo-prevent-mistake',
+  'design-review': 'solo-review-screens',
   troubleshoot: 'solo-debug',
   investigate: 'solo-debug',
   explore: 'solo-research',
@@ -91,11 +118,11 @@ const BARE_SKILLS: Record<string, string> = {
   research: 'solo-research',
   plan: 'solo-plan',
   build: 'solo-build',
-  review: 'solo-review',
-  verify: 'solo-qa',
+  review: 'solo-review-code',
+  verify: 'solo-test-product',
   finish: 'solo-ship',
   setup: 'solo-setup',
-  status: 'solo-status',
+  status: 'solo-list-work',
 };
 /** Bare names that are ordinary words, so reported only when written as a skill. */
 const COMMON_WORDS = new Set([

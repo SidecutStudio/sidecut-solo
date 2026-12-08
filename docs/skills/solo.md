@@ -10,7 +10,7 @@ You say the outcome you want, such as a bug fixed and merged. It runs the Solo s
 - "lfg, take the waitlist bug all the way to a merged pr"
 - "run this change end to end and tell me what's left"
 
-Not for a job you can already name: ask that skill directly, such as `solo-review` for a review or `solo-ship` to merge.
+Not for a job you can already name: ask that skill directly, such as `solo-review-code` for a review or `solo-ship` to merge.
 
 ## It's working if
 

@@ -1,6 +1,6 @@
 ---
 name: solo-build
-description: "Implements a requested change and checks its behavior. Use when a feature, bug fix or small edit is clear, or built from a mockup. Not for diagnosing an unknown cause (use solo-debug) or merging work (use solo-ship)."
+description: "Implements a requested change and checks its behavior. Use when a feature, bug fix or small edit is clear, or a screen is built from a mockup. Not for diagnosing an unknown cause (use solo-debug) or merging work (use solo-ship)."
 argument-hint: "[change to make]"
 allowed-tools:
   - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" config *)
@@ -25,8 +25,8 @@ Make the requested change using the project's own patterns and checks.
 6. Run a focused check after each slice. Add tests that protect behavior someone could break. Skip new tests for trivial copy edits or checks that repeat implementation.
 7. Stop adding features when a check fails. Resolve build problems below says what to do next.
 8. Read your diff and simplify it as Simplify the diff below says, then run the repository's full required checks on the final result. Continue independent work.
-9. Use solo-qa for behavior the checks cannot prove. Run solo user-facing to identify design coverage. For visible changes, inspect the rendered result using solo-design.
-10. Use solo-review at the level `solo user-facing` suggests. Verify review claims before applying fixes.
+9. Use solo-test-product for behavior the checks cannot prove. Run solo user-facing to identify design coverage. For visible changes, inspect the rendered result using solo-review-screens.
+10. Use solo-review-code at the level `solo user-facing` suggests. Verify review claims before applying fixes.
 11. Review the changed head after fixes. If starting from a design, follow Build from a design below and report intentional differences.
 12. Commit only this task's changes using repository conventions, in the `commit_style` from `solo config`. Use `solo push` to confirm the remote tip. Open a PR when the repository uses them, titled in that style.
 13. Use `solo-ship` in the same run whenever the user's request asks to merge or ship, or `merge = "when-green"` permits it — do not stop after editing or testing when merging was already requested. Carry forward the setup decision from the start of the task.
@@ -83,7 +83,7 @@ Use this when the change starts from a screenshot, mockup, artifact, captured de
 2. Read the product's design rules, tokens, component library and nearest comparable screen. Map every visible piece to an existing component, token or layout before building.
 3. Use the product token when the reference value nearly matches it. Add new tokens or components only through the product's established process. Fill missing phone, dark, empty, error and long-content states from the nearest established screen. Ask about unresolved design decisions the user would care about.
 4. Build in working slices. Compare rendered screenshots at the reference sizes and themes, using screenshot differences when the reference is a screenshot at the same dimensions.
-5. Use `solo-qa` to exercise controls at affected widths. Use `solo-design` to compare the rendered layout, themes, contrast and touch targets, and again before delivery.
+5. Use `solo-test-product` to exercise controls at affected widths. Use `solo-review-screens` to compare the rendered layout, themes, contrast and touch targets, and again before delivery.
 6. Report intentional differences and their reasons, including product tokens and states the reference omitted.
 
 ## Simplify the diff

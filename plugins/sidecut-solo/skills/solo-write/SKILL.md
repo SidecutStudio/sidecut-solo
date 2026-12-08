@@ -1,6 +1,6 @@
 ---
 name: solo-write
-description: "Writes words people read so they're specific, sound like their author and carry no AI-writing tells. Use when writing or rewriting a page, a README, release notes, an email, a post or a repo's agent docs, or when text reads like AI, generic or flat. Not for critiquing a rendered screen (use solo-design) or picking a page direction (use solo-decide)."
+description: "Writes words people read so they're specific, sound like their author and carry no AI-writing tells. Use when writing or rewriting a page, README, release notes, email, post or agent docs, or when text reads like AI, generic or flat. Not for critiquing a screen (use solo-review-screens) or picking a page direction (use solo-decide)."
 argument-hint: "[text, file or page]"
 allowed-tools:
   - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" config *)
@@ -28,7 +28,7 @@ Write words a stranger reads to the end: built from the subject's real specifics
 
 ## Agent docs
 
-When the text is a repo's agent docs (`AGENTS.md`, `docs/`, config comments) rather than a page or post, its readers are agents working in that repo. Check its facts first with `solo-context` in match reality mode: paths, scripts, status claims, retired names, facts repeated in two places and the repo's line layout. Then edit the wording here:
+When the text is a repo's agent docs (`AGENTS.md`, `docs/`, config comments) rather than a page or post, its readers are agents working in that repo. Check its facts first with `solo-update-context` in match reality mode: paths, scripts, status claims, retired names, facts repeated in two places and the repo's line layout. Then edit the wording here:
 
 1. Cut dated notes and history the code or git already keeps.
 2. Cut the same rule said again in other words, and keep it in the file that owns it.

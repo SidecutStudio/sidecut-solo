@@ -89,14 +89,14 @@ test('the deep-review workflow flags the same files as the helper', async () => 
 
 describe('a visual change invoked through review gets the design pass', () => {
   test('design review is its own skill, and the method lives only there', () => {
-    expect(read('skills/solo-design/SKILL.md')).toContain('name: solo-design');
-    expect(existsSync(join(PLUGIN, 'skills/solo-review/references/design.md'))).toBe(false);
+    expect(read('skills/solo-review-screens/SKILL.md')).toContain('name: solo-review-screens');
+    expect(existsSync(join(PLUGIN, 'skills/solo-review-code/references/design.md'))).toBe(false);
   });
 
   test('review checks for files people see and runs both reviews, or says design was skipped', () => {
-    const review = read('skills/solo-review/SKILL.md');
+    const review = read('skills/solo-review-code/SKILL.md');
     expect(review).toContain('solo user-facing');
-    expect(review).toContain('solo-design');
+    expect(review).toContain('solo-review-screens');
     expect(review).toMatch(
       /Design not reviewed|design (?:was |is )?(?:not reviewed|unavailable)|unavailable.*design/i,
     );
@@ -110,8 +110,8 @@ describe('a visual change invoked through review gets the design pass', () => {
       'skills/solo-build/SKILL.md',
       'skills/solo-ship/SKILL.md',
     ])
-      expect(read(path)).toContain('solo-design');
-    expect(read('skills/solo-review/references/reviewer-agent.md')).toMatch(
+      expect(read(path)).toContain('solo-review-screens');
+    expect(read('skills/solo-review-code/references/reviewer-agent.md')).toMatch(
       /rendered design (?:wasn't|was not) reviewed/,
     );
   });

@@ -1,0 +1,7 @@
+interface:
+  display_name: "Test plugin"
+  short_description: "Tries a plugin or skill in real host sessions and compares recorded runs."
+  icon_small: "../../assets/icon.png"
+  icon_large: "../../assets/icon.png"
+  brand_color: "#FF6B00"
+  default_prompt: "Use $solo-test-plugin to try a plugin or skill in real host sessions and compares recorded runs."

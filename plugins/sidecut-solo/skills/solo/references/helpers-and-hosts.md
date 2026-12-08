@@ -58,16 +58,16 @@ Only the repository's generator changes protected paths. Invalid settings block 
 
 `worktrees` chooses always, when-overlapping or never. Under never, overlapping edits need a safe decision rather than a hidden alternate worktree.
 
-`review` chooses auto, deep or light. The reviewer's model comes from a tier, not a name: `review_tier` for standard reviews and `deep_review_tier` for deep ones (fast, standard or deep). `solo models` maps the tier to each host, reading Codex's and Antigravity's live model lists, and a pin (`review_model`, `codex_review_model`, `agy_review_model`) wins only while its host lists it. solo-review explains how to pass them.
+`review` chooses auto, deep or light. The reviewer's model comes from a tier, not a name: `review_tier` for standard reviews and `deep_review_tier` for deep ones (fast, standard or deep). `solo models` maps the tier to each host, reading Codex's and Antigravity's live model lists, and a pin (`review_model`, `codex_review_model`, `agy_review_model`) wins only while its host lists it. solo-review-code explains how to pass them.
 
 ## Agents
 
 | Role | Scope | Prompt |
 | --- | --- | --- |
-| Reviewer | Independent review of the exact change | solo-review's `references/reviewer-agent.md` |
-| Refuter | Attempt to disprove one finding | solo-review's `references/refuter-agent.md` |
+| Reviewer | Independent review of the exact change | solo-review-code's `references/reviewer-agent.md` |
+| Refuter | Attempt to disprove one finding | solo-review-code's `references/refuter-agent.md` |
 | Investigator | Broad inventories and noisy evidence | solo-debug's `references/investigator-agent.md` |
-| Verifier | One allowed journey and its observations | solo-qa's `references/verifier-agent.md` |
+| Verifier | One allowed journey and its observations | solo-test-product's `references/verifier-agent.md` |
 
 Solo ships no agent types. Each role is a general subagent started with its prompt file's whole text, then the brief. The path is under `skills/<skill>/` in the loaded plugin root.
 

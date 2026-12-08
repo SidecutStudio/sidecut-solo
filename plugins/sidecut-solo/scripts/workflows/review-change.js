@@ -6,7 +6,7 @@ export const meta = {
   phases: [{ title: 'Review' }, { title: 'Refute' }],
 }
 
-// Started by the review skill (see skills/solo-review/references/deep-review.md) with args
+// Started by the review skill (see skills/solo-review-code/references/deep-review.md) with args
 // { repo, base, head, files: [...], requirements, high_risk?, behavior_docs?, max_agents?,
 // first_pass_model?, strong_model? }, the models `solo models --host claude` gives. The skill
 // lists the changed files itself (git diff --name-only base...head), so no agent is spent on that.
@@ -39,7 +39,7 @@ const FAST = named(input.first_pass_model) ?? 'sonnet'
 const STRONG = named(input.strong_model) ?? 'opus'
 const REVIEWER = 'reviewer'
 const REFUTER = 'refuter'
-// Each role's prompt: the text of skills/solo-review/references/reviewer-agent.md and
+// Each role's prompt: the text of skills/solo-review-code/references/reviewer-agent.md and
 // refuter-agent.md, copied here because a workflow can't read the plugin's files (a test keeps them
 // equal; copy the file's text here when it changes). Solo ships no agent types, so every role runs as
 // a general-purpose agent with its prompt at the top. Its tool limits are instructions in that prompt.
