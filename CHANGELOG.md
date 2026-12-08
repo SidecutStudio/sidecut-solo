@@ -6,6 +6,7 @@
 
 - Refresh the README with first-use examples, a task-oriented skill guide, theme-aware cover art, and current settings and privacy guidance.
 - Isolate the work-view test from the developer’s personal Solo settings.
+- Sync Agentskills 3.0.0 shared templates and verify the local usage hook records only its six allowed fields, including version and invocation method.
 
 ### Fixed
 
