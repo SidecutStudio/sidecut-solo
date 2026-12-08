@@ -3239,6 +3239,7 @@ function viewPr(repo, pr) {
   const raw = gh(repo, ["api", ...api.host, api.prPath]);
   return {
     number: raw?.number,
+    title: raw?.title,
     url: raw?.html_url,
     headRefOid: raw?.head?.sha,
     headRefName: raw?.head?.ref,
@@ -3252,9 +3253,63 @@ function viewPr(repo, pr) {
     mergeCommit: raw?.merged_at && raw.merge_commit_sha ? { oid: raw.merge_commit_sha } : null
   };
 }
-function commitChecks(repo, pr, sha) {
+function currentActionChecks(repo, pr, current, checks) {
+  const positive = (v) => Number.isSafeInteger(v) && Number(v) > 0;
+  const isAction = (check) => check?.app?.slug === "github-actions" && check.head_sha === current.headRefOid && positive(check.check_suite?.id);
+  if (!checks.some(isAction) || !current.headRefName || !current.headRepo) return checks;
   const api = prApi(pr);
-  const commit = `${api.repoPath}/commits/${sha}`;
+  const pages = gh(repo, [
+    "api",
+    ...api.host,
+    "--paginate",
+    "--slurp",
+    `${api.repoPath}/actions/runs?head_sha=${current.headRefOid}&event=pull_request&per_page=100`
+  ]);
+  const all = pages.flatMap((page) => page?.workflow_runs ?? []);
+  if (pages.some((page) => Number(page?.total_count) > all.length))
+    throw new WorkflowError("GitHub did not return every workflow run for the reviewed head");
+  const bySuite = /* @__PURE__ */ new Map();
+  const latest2 = /* @__PURE__ */ new Map();
+  for (const run3 of all) {
+    if (run3.event !== "pull_request" || run3.head_sha !== current.headRefOid || run3.head_branch !== current.headRefName || run3.head_repository?.full_name?.toLowerCase() !== current.headRepo.toLowerCase() || !Array.isArray(run3.pull_requests) || run3.pull_requests.length !== 1 || run3.pull_requests[0]?.number !== current.number || run3.pull_requests[0]?.base?.ref !== current.baseRefName || !positive(run3.workflow_id) || !positive(run3.check_suite_id) || !positive(run3.run_number) || !positive(run3.run_attempt))
+      continue;
+    if (bySuite.has(run3.check_suite_id))
+      throw new WorkflowError("GitHub returned ambiguous workflow suite metadata");
+    bySuite.set(run3.check_suite_id, run3);
+    const prior = latest2.get(run3.workflow_id);
+    if (prior?.run_number === run3.run_number)
+      throw new WorkflowError("GitHub returned ambiguous workflow run numbers");
+    if (!prior || prior.run_number < run3.run_number) latest2.set(run3.workflow_id, run3);
+  }
+  const reported = new Set(
+    checks.filter(isAction).map((check) => `${check.check_suite.id}:${check.name}`)
+  );
+  const missing = /* @__PURE__ */ new Set();
+  const currentChecks = [];
+  for (const check of checks) {
+    const run3 = isAction(check) ? bySuite.get(check.check_suite.id) : void 0;
+    const replacement = run3 && latest2.get(run3.workflow_id);
+    if (!run3 || !replacement) {
+      currentChecks.push(check);
+      continue;
+    }
+    if (replacement.check_suite_id === run3.check_suite_id) {
+      if (run3.run_attempt > 1 && run3.status !== "completed")
+        currentChecks.push({ ...check, status: "in_progress", conclusion: null });
+      else currentChecks.push(check);
+      continue;
+    }
+    const key = `${replacement.check_suite_id}:${check.name}`;
+    if (!reported.has(key) && !missing.has(key)) {
+      missing.add(key);
+      currentChecks.push({ name: check.name, status: "missing" });
+    }
+  }
+  return currentChecks;
+}
+function commitChecks(repo, pr, current, names) {
+  const api = prApi(pr);
+  const commit = `${api.repoPath}/commits/${current.headRefOid}`;
   const pages = gh(repo, [
     "api",
     ...api.host,
@@ -3262,13 +3317,14 @@ function commitChecks(repo, pr, sha) {
     "--slurp",
     `${commit}/check-runs?per_page=100`
   ]);
-  const runs = pages.flatMap((page) => page?.check_runs ?? []).map((run3) => {
+  const raw = pages.flatMap((page) => page?.check_runs ?? []).filter((run3) => names.includes(run3.name));
+  const runs = currentActionChecks(repo, pr, current, raw).map((run3) => {
     const done = run3.status === "completed";
     const outcome = String((done ? run3.conclusion : run3.status) ?? "").toLowerCase();
     return {
       name: run3.name,
       state: outcome.toUpperCase(),
-      bucket: done ? BUCKETS[outcome] ?? "fail" : "pending",
+      bucket: outcome === "missing" ? "missing" : done ? BUCKETS[outcome] ?? "fail" : "pending",
       link: run3.html_url ?? ""
     };
   });
@@ -3353,7 +3409,7 @@ function collectChecks(repo, pr, require2 = [], reviewedHead) {
     );
   }
   const names = require2.length ? require2 : protectedChecks(repo, pr, before.baseRefName);
-  const checks = commitChecks(repo, pr, before.headRefOid).filter(
+  const checks = commitChecks(repo, pr, before, names).filter(
     (check) => names.includes(check.name)
   );
   const seen = new Set(checks.map((check) => check.name));
@@ -3363,6 +3419,8 @@ function collectChecks(repo, pr, require2 = [], reviewedHead) {
   const after = viewPr(repo, pr);
   if (before.headRefOid !== after.headRefOid)
     throw new WorkflowError("PR head changed during check collection");
+  if (before.title !== after.title || before.baseRefName !== after.baseRefName)
+    throw new WorkflowError("PR title or base changed during check collection");
   return {
     head: after.headRefOid,
     ...reviewedHead === void 0 ? {} : { reviewed_head: reviewedHead },

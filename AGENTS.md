@@ -7,6 +7,8 @@ Sidecut Solo is an engineering workflow plugin for AI coding agents. Preserve it
 | You're working on | Read |
 | --- | --- |
 | What the plugin does, installing it | [README.md](README.md) |
+| Where to start changing this repo | [context.md](docs/context.md) |
+| Settings, boundaries, and usage | [usage.md](docs/usage.md) |
 | Solo's vocabulary, lifecycles, and repo-owned rules | [domain.md](docs/domain.md) and [context packs](docs/context-packs/README.md) |
 | Solo's behavior, package boundaries or delivery guarantees | [specification.md](docs/specification.md) |
 | Versioning, releasing, the marketplace handoff | [RELEASING.md](RELEASING.md) |
@@ -47,6 +49,10 @@ dogfood/            scrubbed example records; the full history is in the private
 ```
 
 ## Rules
+
+- Keep the README centred on the reader's first useful task. Keep the installed copy byte-identical, link detailed guidance rather than repeating it, and check the source before making claims about hosts, permissions, or costs.
+- README artwork follows the Builder palette in the shared Sidecut design system; keep light and dark exports in the plugin assets and verify both against the copy.
+- Do not repeat a completed check on an unchanged commit solely to duplicate CI evidence. Keep the exact-head merge gate; run affected checks locally and the complete suite when changed package content or broader behaviour needs coverage.
 
 <!-- sidecut:start house-style -->
 - Run `npm run build` after changing anything in `src/server/`, and commit what it writes.

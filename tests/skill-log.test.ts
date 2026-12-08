@@ -38,10 +38,13 @@ const codexRead = {
   },
 };
 
-test('the hook stores only time, plugin, skill and host, never arguments, output or paths', () => {
-  for (const [input, host, skill] of [
-    [claudeSkill, 'claude-code', 'solo-build'],
-    [codexRead, 'codex', 'solo-plan'],
+test('the hook stores only time, plugin, version, skill, host and invocation method, never arguments, output or paths', () => {
+  const { version } = JSON.parse(
+    readFileSync(join(HOOK, '..', '..', '.claude-plugin', 'plugin.json'), 'utf8'),
+  );
+  for (const [input, host, skill, via] of [
+    [claudeSkill, 'claude-code', 'solo-build', 'skill-tool'],
+    [codexRead, 'codex', 'solo-plan', 'file-read'],
   ] as const) {
     const { status, text } = run(input);
     expect(status).toBe(0);
@@ -51,8 +54,15 @@ test('the hook stores only time, plugin, skill and host, never arguments, output
       .split('\n')
       .map((line) => JSON.parse(line));
     expect(rows).toHaveLength(1);
-    expect(Object.keys(rows[0]).sort()).toEqual(['host', 'plugin', 'skill', 'time']);
-    expect(rows[0]).toMatchObject({ plugin: 'sidecut-solo', skill, host });
+    expect(Object.keys(rows[0]).sort()).toEqual([
+      'host',
+      'plugin',
+      'skill',
+      'time',
+      'version',
+      'via',
+    ]);
+    expect(rows[0]).toMatchObject({ plugin: 'sidecut-solo', skill, host, version, via });
   }
 });
 
