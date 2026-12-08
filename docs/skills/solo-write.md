@@ -10,7 +10,7 @@ Writes or fixes words people read: a page, a README, release notes, a PR descrip
 - "write the release notes for this version"
 - "this readme sounds like ai, fix it"
 
-Not for checking whether your docs still match the code: that's `solo-context`.
+Not for checking whether your docs still match the code: that's `solo-update-context`.
 
 ## It's working if
 

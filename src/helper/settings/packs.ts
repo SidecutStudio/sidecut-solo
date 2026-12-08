@@ -191,7 +191,7 @@ function readRules(id: string, folder: string, label: string, warnings: string[]
     if (!meta) ({ title, when } = fromHeadings(text, rows.get(name)));
     if (!title || !when.length) {
       warnings.push(
-        `${shown}: no ${title ? 'applies_when' : 'title'} in its frontmatter; skipped (solo-context refresh adds it)`,
+        `${shown}: no ${title ? 'applies_when' : 'title'} in its frontmatter; skipped (solo-update-context refresh adds it)`,
       );
       continue;
     }

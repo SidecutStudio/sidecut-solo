@@ -146,3 +146,19 @@ export function evidence(head: string) {
 export function cleanReview(head: string) {
   return { head, reviewer: 'same-agent', blocking_findings: 0, notes: 'review' };
 }
+
+/**
+ * A copy of the installed plugin with one extra skill only the user can start
+ * (`disable-model-invocation: true`), so the hooks' user-only handling has a skill to find now that
+ * no shipped Solo skill is user-only. Returns the copy's folder.
+ */
+export function pluginWithUserOnlySkill(plugin: string, name = 'solo-fixture-user-only'): string {
+  const dir = join(scratch(), 'sidecut-solo');
+  cpSync(plugin, dir, { recursive: true });
+  mkdirSync(join(dir, 'skills', name), { recursive: true });
+  writeFileSync(
+    join(dir, 'skills', name, 'SKILL.md'),
+    `---\nname: ${name}\ndescription: "Starts only when the user sends it."\ndisable-model-invocation: true\n---\n\n# Fixture\n`,
+  );
+  return dir;
+}

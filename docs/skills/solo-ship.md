@@ -10,7 +10,7 @@ Takes reviewed work the rest of the way: pushes it, waits for the required check
 - "ship this change now that it's reviewed"
 - "delete the merged branches and old worktrees"
 
-Not for finding out which branches are safe to delete without deleting them: that's `solo-status`.
+Not for finding out which branches are safe to delete without deleting them: that's `solo-list-work`.
 
 ## It's working if
 

@@ -39,7 +39,7 @@
         }
       ]
     },
-    "solo-context": {
+    "solo-update-context": {
       "requests": [
         {
           "request": "Create a context pack for the billing module"
@@ -73,7 +73,7 @@
       "negatives": [
         {
           "request": "The agent keeps running the wrong test command in this repo every session",
-          "owner": "solo-retro"
+          "owner": "solo-prevent-mistake"
         }
       ]
     },
@@ -96,7 +96,7 @@
         }
       ]
     },
-    "solo-design": {
+    "solo-review-screens": {
       "requests": [
         {
           "request": "Review the layout of the pricing screen for clarity"
@@ -111,11 +111,11 @@
       "negatives": [
         {
           "request": "Test whether saving settings works through the app",
-          "owner": "solo-qa"
+          "owner": "solo-test-product"
         }
       ]
     },
-    "solo-dogfood": {
+    "solo-test-plugin": {
       "requests": [
         {
           "request": "Dogfood the plugin and compare its sessions with and without it"
@@ -124,17 +124,17 @@
           "request": "Compare plugin versions 0.46 and 0.47 from the recorded runs"
         },
         {
-          "request": "Run controlled plugin runs and compare the evidence"
+          "request": "Try the notes plugin in a fresh session and check its skill starts on its own"
         }
       ],
       "negatives": [
         {
           "request": "QA the login flow in the product before release",
-          "owner": "solo-qa"
+          "owner": "solo-test-product"
         }
       ]
     },
-    "solo-model": {
+    "solo-shape-domain": {
       "requests": [
         {
           "request": "This codebase has gotten messy, half the logic is in utils. How should it be structured? Show me before you move anything"
@@ -172,7 +172,7 @@
         }
       ]
     },
-    "solo-qa": {
+    "solo-test-product": {
       "requests": [
         {
           "request": "QA the signup flow through the real interface"
@@ -187,7 +187,11 @@
       "negatives": [
         {
           "request": "Review this diff for defects before merge",
-          "owner": "solo-review"
+          "owner": "solo-review-code"
+        },
+        {
+          "request": "QA the plugin's skills in a fresh session",
+          "owner": "solo-test-plugin"
         }
       ]
     },
@@ -210,7 +214,7 @@
         }
       ]
     },
-    "solo-retro": {
+    "solo-prevent-mistake": {
       "requests": [
         {
           "request": "The same wrong command keeps happening every session, fix the cause"
@@ -229,7 +233,7 @@
         }
       ]
     },
-    "solo-review": {
+    "solo-review-code": {
       "requests": [
         {
           "request": "Review the code in PR 51"
@@ -244,7 +248,7 @@
       "negatives": [
         {
           "request": "Review the rendered checkout screen's layout",
-          "owner": "solo-design"
+          "owner": "solo-review-screens"
         }
       ]
     },
@@ -282,11 +286,11 @@
       "negatives": [
         {
           "request": "Which of my branches is safe to delete?",
-          "owner": "solo-status"
+          "owner": "solo-list-work"
         }
       ]
     },
-    "solo-status": {
+    "solo-list-work": {
       "requests": [
         {
           "request": "What's unfinished here and what could be lost?"
@@ -320,7 +324,7 @@
       "negatives": [
         {
           "request": "Critique the onboarding screen's design",
-          "owner": "solo-design"
+          "owner": "solo-review-screens"
         }
       ]
     }

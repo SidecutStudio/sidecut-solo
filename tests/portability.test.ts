@@ -50,7 +50,7 @@ type Rule = { what: string; re: RegExp; allow?: { files: string[]; why: string }
 const RULES: Rule[] = [
   {
     what: 'a private Sidecut repo',
-    re: /\bsidecut-(ops|plugins|rules|cookbook|builder|solo-dogfood)\b/i,
+    re: /\bsidecut-(ops|plugins|rules|cookbook|builder|solo-test-plugin)\b/i,
     allow: {
       files: ['AGENTS.md', 'package.json', 'RELEASING.md'],
       why: 'maintainer guidance says where the full dogfood records and the shared marketplace live',

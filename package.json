@@ -27,12 +27,12 @@
     "yaml": "2.9.1",
     "zod": "4.6.7"
   },
-  "version": "0.63.3",
+  "version": "0.64.0",
   "sidecut": {
     "links": {
       "ui.shadcn.com": "solo-build checks shadcn/ui registry items against the framework's docs.",
       "docs.expo.dev": "solo-build checks Expo Router routes against the framework's docs.",
-      "www.w3.org/WAI": "solo-design checks contrast against the WCAG spec."
+      "www.w3.org/WAI": "solo-review-screens checks contrast against the WCAG spec."
     },
     "keep": {
       "knip.json": "Knip's settings for the unused-code step in npm run check.",

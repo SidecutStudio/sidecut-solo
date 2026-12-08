@@ -1,6 +1,6 @@
 ---
 name: solo-ship
-description: "Delivers authorized work through project checks, merge and cleanup. Use when asked to merge a PR, ship a change, resume delivery, or clean up or delete merged branches and old worktrees. Not for a review verdict (use solo-review)."
+description: "Delivers authorized work through project checks, merge and cleanup. Use when asked to merge a PR, ship a change, resume delivery, or clean up or delete merged branches and old worktrees. Not for a review verdict (use solo-review-code)."
 argument-hint: "[PR number or branch]"
 allowed-tools:
   - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" config *)
@@ -32,11 +32,11 @@ Bring the requested work to a verified end state while preserving everything the
 5. Resume existing task records and reconcile uncertain actions against Git and the provider. Follow Recover interrupted work below. Never repeat an uncertain commit or merge blindly.
 6. Establish remaining work and its acceptance checks. Use solo-debug, solo-plan or solo-build as needed within existing authorization.
 7. Resolve conflicts while preserving unrelated edits. Rerun checks after resolutions. Ask before including unknown ownership or overlapping changes.
-8. Confirm review and test results cover the current head. Fill missing coverage with `solo-review` at the suggested level and `solo-qa` for runtime behavior.
+8. Confirm review and test results cover the current head. Fill missing coverage with `solo-review-code` at the suggested level and `solo-test-product` for runtime behavior.
 9. Run `solo docs-check` on the head. Fix the problems this change caused, such as a doc it edited or a path or script it renamed or removed, and report the rest without blocking.
    In a plugin repo that follows the Agentskills house style, list the tree each plugin ships (`git ls-files plugins/<id>`), check it against the house style's Plugin layout and report every file outside it. A file outside the layout passes only when the CHANGELOG names that exact path as kept; any other one blocks delivery until it is removed or named. Of the checker's own findings, only blocking ones block delivery.
-   Run `solo user-facing` and use solo-design when needed. Record unavailable design coverage and its reason. Open Critical design findings block delivery.
-10. After fixes, review the new head as solo-review's after-fixes rules say. Name only workers that actually reviewed it. A same-agent reread remains same-agent, including heads that only merge main.
+   Run `solo user-facing` and use solo-review-screens when needed. Record unavailable design coverage and its reason. Open Critical design findings block delivery.
+10. After fixes, review the new head as solo-review-code's after-fixes rules say. Name only workers that actually reviewed it. A same-agent reread remains same-agent, including heads that only merge main.
 11. Push through `solo push` and confirm that the PR head matches. Check the PR title follows `commit_style`. Save the review of that head with `solo review`, stating its level, then run `solo checks PR --reviewed-head SHA` for that exact commit.
 12. Require every configured check to pass. Missing, queued, skipped, cancelled, pending or failed checks block merge. Continue independent work while blocked. When a required check fails, repair it as Repair a failed check below describes: at most two rounds, and one rerun of a flaky job.
 13. Inspect automatic release, deployment and publication effects. Resolve existing merge, publication and host permission using `solo authorization`. Follow [delivery.md](references/delivery.md).
@@ -117,7 +117,7 @@ When `solo automerge` or `solo wait-merge` returns `check-failed`, it has alread
    - **Pre-existing or unrelated:** it fails on the base branch too, or in code the task didn't touch. Stop and report it. Never fix it inside this change.
 3. Fix through solo-build within the task's scope. Reproduce the failure locally when you can. Never weaken an assertion, skip a test or change a check's configuration to get green.
 4. Commit, push through `solo push`, and confirm the PR head moved to the new commit.
-5. Review the new head as solo-review's after-fixes rules say, then run `solo checks PR --reviewed-head SHA` again, or `commands.hand_back` when automerge does the merge.
+5. Review the new head as solo-review-code's after-fixes rules say, then run `solo checks PR --reviewed-head SHA` again, or `commands.hand_back` when automerge does the merge.
 
 Stop and report a blocker when two rounds haven't produced green, when the fix needs a change outside the task, or when the failure needs access, secrets or spending you don't have. Name the failing check, its log, what you tried and the next step.
 

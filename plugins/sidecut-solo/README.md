@@ -56,25 +56,25 @@ The `solo` skill routes each request to the right step, or you can name one:
 | --- | --- |
 | [`solo`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo.md) | Coordinates project work through the appropriate Solo skills. |
 | [`solo-build`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-build.md) | Implements a requested change and checks its behavior. |
-| [`solo-context`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-context.md) | Maintains repo-owned context packs and evidence-backed coding standards and review guidance. |
 | [`solo-debug`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-debug.md) | Investigates a failure or performance problem using evidence. |
 | [`solo-decide`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-decide.md) | Compares workable approaches for a grounded recommendation. |
-| [`solo-design`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-design.md) | Reviews rendered screens for concrete design improvements. |
-| [`solo-dogfood`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-dogfood.md) | Compares plugin sessions and controlled runs from recorded evidence. |
-| [`solo-model`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-model.md) | Shapes an app's domain model: names, states, routes and folder layout. |
+| [`solo-list-work`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-list-work.md) | Shows unfinished work and what could be lost. |
 | [`solo-plan`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-plan.md) | Turns a settled change into ordered steps with checks. |
-| [`solo-qa`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-qa.md) | Tests what a product does through its real interface. |
+| [`solo-prevent-mistake`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-prevent-mistake.md) | Removes the cause of a recurring project mistake. |
 | [`solo-research`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-research.md) | Finds outside facts with current sources. |
-| [`solo-retro`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-retro.md) | Removes the cause of a recurring project mistake. |
-| [`solo-review`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-review.md) | Reviews code for defects and delivery risks. |
+| [`solo-review-code`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-review-code.md) | Reviews code for defects and delivery risks. |
+| [`solo-review-screens`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-review-screens.md) | Reviews rendered screens for concrete design improvements. |
 | [`solo-setup`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-setup.md) | Maintains Solo settings and repository instruction wiring. |
+| [`solo-shape-domain`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-shape-domain.md) | Shapes an app's domain model: names, states, routes and folder layout. |
 | [`solo-ship`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-ship.md) | Delivers authorized work through project checks, merge and cleanup. |
-| [`solo-status`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-status.md) | Shows unfinished work and what could be lost. |
+| [`solo-test-plugin`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-test-plugin.md) | Tries a plugin or skill in real host sessions and compares recorded runs. |
+| [`solo-test-product`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-test-product.md) | Tests what a product does through its real interface. |
+| [`solo-update-context`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-update-context.md) | Maintains repo-owned context packs, coding standards and review guidance. |
 | [`solo-write`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-write.md) | Writes words people read so they're specific, sound like their author and carry no AI-writing tells. |
 
 ## Skills
 
-Each skill's page says when to reach for it and how to tell it's working: follow its name in the table above. `solo-dogfood` starts only when you type its name.
+Each skill's page says when to reach for it and how to tell it's working: follow its name in the table above.
 
 Solo 0.47.0 renamed every skill. `solo retired-names` lists the old names a project still uses, with the new one for each.
 
@@ -103,7 +103,7 @@ Personal review, worktree and voice defaults can go in `~/.config/solo/preferenc
 
 Before 0.49.0 the settings lived in `solo-workflow.toml` and `solo-workflow.local.toml` at the repo root. Since 0.50.0 Solo no longer reads them: `solo config` says it found the old file and that settings now live in `.solo/config.toml`, and lists it under `problems`. `solo config --migrate` (run by `solo-setup`) moves them into `.solo/`, keeping every value and comment, and `solo config --refresh` rebuilds a file on a newer template.
 
-For writing, set `voice_guide` to a path or keep a `VOICE.md` at the repo root. You can start a guide from your own examples, adapt Solo's general guidance or use a guide you already have. To teach the agent your codebase, ask `solo-context` to scaffold context packs and review guidance from your history. To change Solo itself, fork this repo, edit the skills under `plugins/sidecut-solo/skills/`, and add your fork as the marketplace instead.
+For writing, set `voice_guide` to a path or keep a `VOICE.md` at the repo root. You can start a guide from your own examples, adapt Solo's general guidance or use a guide you already have. To teach the agent your codebase, ask `solo-update-context` to scaffold context packs and review guidance from your history. To change Solo itself, fork this repo, edit the skills under `plugins/sidecut-solo/skills/`, and add your fork as the marketplace instead.
 
 ## Privacy
 
@@ -123,7 +123,7 @@ Nothing is sent anywhere. This record stays in a file on your machine:
 | --- | --- | --- | --- |
 | Skill log, on by default | `~/.sidecut/skill-log.jsonl` | Time, plugin, skill and host for each Solo skill run | `SIDECUT_SKILL_LOG=0` or `DO_NOT_TRACK=1`; off in CI |
 
-`tests/skill-log.test.ts` fails if the skill log ever stores an argument, output or path. To see which skills ran, install [Sidecut Agentskills](https://github.com/SidecutStudio/sidecut-agentskills) and ask "show my skill usage": its `agentskills-usage` skill reads this log for every Sidecut plugin.
+`tests/skill-log.test.ts` fails if the skill log ever stores an argument, output or path. To see which skills ran, install [Sidecut Agentskills](https://github.com/SidecutStudio/sidecut-agentskills) and ask "show my skill usage": its `agentskills-show-usage` skill reads this log for every Sidecut plugin.
 
 ## Develop
 

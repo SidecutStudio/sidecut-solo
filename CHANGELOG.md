@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.64.0] - 2026-12-08
+
+### Changed
+
+- **Breaking:** skill names say their job in the words a user would use, instead of always the prefix and one word. A skill keeps one word when that word says the job in Solo, and gets a verb and its object when one word leaves "of what?" or sits next to a sibling that does something close. `solo retired-names` reports each old name with its new one, and `solo-setup`'s refresh runs it:
+
+  | Was | Now |
+  | --- | --- |
+  | `solo-review` | `solo-review-code` |
+  | `solo-design` | `solo-review-screens` |
+  | `solo-qa` | `solo-test-product` |
+  | `solo-dogfood` | `solo-test-plugin` |
+  | `solo-model` | `solo-shape-domain` |
+  | `solo-context` | `solo-update-context` |
+  | `solo-retro` | `solo-prevent-mistake` |
+  | `solo-status` | `solo-list-work` |
+
+  `solo`, `solo-build`, `solo-debug`, `solo-decide`, `solo-plan`, `solo-research`, `solo-setup`, `solo-ship` and `solo-write` keep their names. Older names that pointed at the one-word names (such as `solo-maintain-context` or `solo-verify`) now point at the current ones, and the verb-object names that are current again (`solo-review-code`, `solo-list-work`, `solo-prevent-mistake`) are no longer reported as retired.
+- **Testing is split by what's under test, not by method.** `solo-test-product` tests and dogfoods a product through its real interface. `solo-test-plugin` tests a plugin or skill in real host sessions (whether the right skill starts, on its own or by name, and whether it does the job) and keeps everything `solo-dogfood` did: session records, version comparisons and with-and-without-plugin pairs. It can now start when asked like any other skill; a controlled comparison or a run that spends still waits for the user's yes.
+- Names of Sidecut Agentskills' and Sidecut Home's renamed skills are current everywhere Solo mentions them: `agentskills-write-skill`, `agentskills-show-usage`, `agentskills-build-server`, `agentskills-add-automation` and `home-set-voice`.
+- The user-only handling from 0.63.3 stays for any skill that sets `disable-model-invocation: true`; its tests use a fixture skill, since no shipped Solo skill is user-only now.
+
 ## [0.63.3] - 2026-12-08
 
 ### Fixed

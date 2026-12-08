@@ -43,12 +43,12 @@ const finding = (location: string, severity = 'major'): Finding => ({
   trigger: 't',
   fix: 'f',
 });
-// A role's prompt: the whole text of its reference file in solo-review.
+// A role's prompt: the whole text of its reference file in solo-review-code.
 const rolePrompt = (role: string) =>
   readFileSync(
     join(
       import.meta.dirname,
-      `../../plugins/sidecut-solo/skills/solo-review/references/${role}-agent.md`,
+      `../../plugins/sidecut-solo/skills/solo-review-code/references/${role}-agent.md`,
     ),
     'utf8',
   ).trim();

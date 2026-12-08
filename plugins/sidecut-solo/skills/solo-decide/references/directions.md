@@ -10,10 +10,10 @@ The user chooses by looking. Copy alone in chat is never the draft of a new page
 2. Research the space. Capture eight to twelve real sites with screenshots, group them by what they lead with and note what each does well.
 3. Decide the page's sections and write its words for that reader with `solo-write` before any layout. Reuse a line from another page only when its reader is the same.
 4. Build two or three directions as rendered pages, each from a different idea in the research. Use the same words and real images in each, so the choice is about look and identity.
-5. Review every direction with `solo-design` before the user sees any, at phone and desktop widths and in each theme the product has, its cold look included. It reports; you fix what it finds in every direction, not only the one you lean toward, then run it again on the fixes. A new page usually has no known items yet. Take the recommendation from that review, not from which direction you drafted first.
+5. Review every direction with `solo-review-screens` before the user sees any, at phone and desktop widths and in each theme the product has, its cold look included. It reports; you fix what it finds in every direction, not only the one you lean toward, then run it again on the fixes. A new page usually has no known items yet. Take the recommendation from that review, not from which direction you drafted first.
 6. Follow the shared visual-report guidance named in `solo-decide`. Show the first screen of each direction at matched scale, link each full draft, and include the words, the research and one recommendation with the review findings behind it.
 7. Once the drafts are visible, ask which direction to build. Follow `references/user-input.md` from the loaded plugin root. Build only the direction the user picks.
 
 ## Done when
 
-The user can open every direction in place, each already reviewed by `solo-design` and fixed, and the page states the recommendation, the findings it rests on and the observation that would change it.
+The user can open every direction in place, each already reviewed by `solo-review-screens` and fixed, and the page states the recommendation, the findings it rests on and the observation that would change it.
