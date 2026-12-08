@@ -228,6 +228,142 @@ describe('REST check data', () => {
     );
   });
 
+  // Each title edit starts another workflow run at the same SHA. A check suite id connects
+  // the check run to its workflow, so an unrelated check with the same name cannot supersede it.
+  const head = 'a'.repeat(40);
+  const pr = {
+    ...restPr(head),
+    head: { sha: head, ref: 'deps', repo: { full_name: 'o/r' } },
+  };
+  const actionRun = (suite: number, workflow: number, run: number, status = 'completed') => ({
+    id: suite + 1000,
+    check_suite_id: suite,
+    workflow_id: workflow,
+    run_number: run,
+    run_attempt: 1,
+    status,
+    head_sha: head,
+    event: 'pull_request',
+    head_branch: 'deps',
+    head_repository: { full_name: 'o/r' },
+    pull_requests: [{ number: 1, base: { ref: 'main' } }],
+  });
+  const check = (suite: number, conclusion: string, app = 'github-actions') => ({
+    name: 'pr-title',
+    head_sha: head,
+    status: 'completed',
+    conclusion,
+    check_suite: { id: suite },
+    app: { slug: app },
+    html_url: 'https://ci/' + suite,
+  });
+  const observe = (checks: unknown[], workflows: unknown[]) => {
+    const { repo } = makeRepo();
+    fakeGh([
+      { args: ['api', PR], replies: [{ stdout: pr }] },
+      {
+        args: [
+          'api',
+          '--paginate',
+          '--slurp',
+          'repos/{owner}/{repo}/commits/' + head + '/check-runs?per_page=100',
+        ],
+        replies: [{ stdout: [{ check_runs: checks }] }],
+      },
+      {
+        args: [
+          'api',
+          '--paginate',
+          '--slurp',
+          'repos/{owner}/{repo}/actions/runs?head_sha=' + head + '&event=pull_request&per_page=100',
+        ],
+        replies: [{ stdout: [{ total_count: workflows.length, workflow_runs: workflows }] }],
+      },
+      NO_STATUSES,
+    ]);
+    return collectChecks(repo, '1', ['pr-title'], head);
+  };
+
+  test('a replacement title check on the same PR and workflow supersedes its old failure', () => {
+    const result = observe(
+      [check(11, 'failure'), check(12, 'success')],
+      [actionRun(11, 7, 8), actionRun(12, 7, 9)],
+    );
+    expect(result.required_checks).toEqual([
+      { name: 'pr-title', state: 'SUCCESS', bucket: 'pass', link: 'https://ci/12' },
+    ]);
+    expect(gate(head, result, true, cleanReview(head)).allowed).toBe(true);
+  });
+
+  test('the newer failure wins, even when the old check succeeded', () => {
+    const result = observe(
+      [check(12, 'failure'), check(11, 'success')],
+      [actionRun(11, 7, 8), actionRun(12, 7, 9)],
+    );
+    expect(result.required_checks).toEqual([
+      { name: 'pr-title', state: 'FAILURE', bucket: 'fail', link: 'https://ci/12' },
+    ]);
+    expect(gate(head, result, true, cleanReview(head)).allowed).toBe(false);
+  });
+
+  test('a newer workflow whose required check is not yet created does not reuse old success', () => {
+    const result = observe(
+      [check(11, 'success')],
+      [actionRun(11, 7, 8), actionRun(12, 7, 9, 'queued')],
+    );
+    expect(result.required_checks).toEqual([
+      { name: 'pr-title', state: 'MISSING', bucket: 'missing', link: '' },
+    ]);
+    expect(gate(head, result, true, cleanReview(head)).allowed).toBe(false);
+  });
+
+  test('same-name checks from different workflows, apps or PRs remain ambiguous', () => {
+    const cases: [unknown[], unknown[]][] = [
+      [
+        [check(11, 'failure'), check(12, 'success')],
+        [actionRun(11, 7, 8), actionRun(12, 9, 9)],
+      ],
+      [
+        [check(11, 'failure', 'other-app'), check(12, 'success')],
+        [actionRun(11, 7, 8), actionRun(12, 7, 9)],
+      ],
+      [
+        [check(11, 'failure'), check(12, 'success')],
+        [
+          actionRun(11, 7, 8),
+          { ...actionRun(12, 7, 9), pull_requests: [{ number: 2, base: { ref: 'main' } }] },
+        ],
+      ],
+      [[check(11, 'failure'), check(11, 'success')], [actionRun(11, 7, 8)]],
+    ];
+    for (const [checks, workflows] of cases) {
+      const result = observe(checks, workflows);
+      expect(result.required_checks).toHaveLength(2);
+      expect(gate(head, result, true, cleanReview(head)).allowed).toBe(false);
+    }
+  });
+
+  test('an absent replacement does not let a different same-name workflow supply its success', () => {
+    const result = observe(
+      [check(11, 'success'), check(13, 'success')],
+      [actionRun(11, 7, 8), actionRun(12, 7, 9, 'queued'), actionRun(13, 9, 1)],
+    );
+    expect(result.required_checks).toHaveLength(2);
+    expect(result.required_checks.some((r) => r.bucket === 'missing')).toBe(true);
+    expect(gate(head, result, true, cleanReview(head)).allowed).toBe(false);
+  });
+
+  test('a running second attempt cannot reuse its suite’s old success', () => {
+    const result = observe(
+      [check(11, 'success')],
+      [{ ...actionRun(11, 7, 8, 'in_progress'), run_attempt: 2 }],
+    );
+    expect(result.required_checks).toEqual([
+      { name: 'pr-title', state: 'IN_PROGRESS', bucket: 'pending', link: 'https://ci/11' },
+    ]);
+    expect(gate(head, result, true, cleanReview(head)).allowed).toBe(false);
+  });
+
   test('running checks are pending and commit statuses count', () => {
     const { repo } = makeRepo();
     fakeGh([

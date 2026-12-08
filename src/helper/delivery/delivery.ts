@@ -627,6 +627,7 @@ function viewPr(repo: string, pr: string): Json {
   const raw = gh(repo, ['api', ...api.host, api.prPath]);
   return {
     number: raw?.number,
+    title: raw?.title,
     url: raw?.html_url,
     headRefOid: raw?.head?.sha,
     headRefName: raw?.head?.ref,
@@ -642,10 +643,89 @@ function viewPr(repo: string, pr: string): Json {
   };
 }
 
-/** Check runs and commit statuses on one commit, as name, state, bucket and link. */
-function commitChecks(repo: string, pr: string, sha: string): Json[] {
+/**
+ * GitHub's latest check-runs filter is per suite, not per workflow. A title edit, for example,
+ * creates a second Actions suite on the same head. Supersede only a suite proven to belong to
+ * an older run of the same workflow for this PR. Distinct apps, workflows, events and PRs
+ * remain separate; an unreported check in the replacement suite is missing, never successful.
+ */
+function currentActionChecks(repo: string, pr: string, current: Json, checks: Json[]): Json[] {
+  const positive = (v: unknown): v is number => Number.isSafeInteger(v) && Number(v) > 0;
+  const isAction = (check: Json) =>
+    check?.app?.slug === 'github-actions' &&
+    check.head_sha === current.headRefOid &&
+    positive(check.check_suite?.id);
+  if (!checks.some(isAction) || !current.headRefName || !current.headRepo) return checks;
   const api = prApi(pr);
-  const commit = `${api.repoPath}/commits/${sha}`;
+  const pages: Json[] = gh(repo, [
+    'api',
+    ...api.host,
+    '--paginate',
+    '--slurp',
+    `${api.repoPath}/actions/runs?head_sha=${current.headRefOid}&event=pull_request&per_page=100`,
+  ]);
+  const all = pages.flatMap((page) => page?.workflow_runs ?? []);
+  if (pages.some((page) => Number(page?.total_count) > all.length))
+    throw new WorkflowError('GitHub did not return every workflow run for the reviewed head');
+  const bySuite = new Map<number, Json>();
+  const latest = new Map<number, Json>();
+  for (const run of all) {
+    if (
+      run.event !== 'pull_request' ||
+      run.head_sha !== current.headRefOid ||
+      run.head_branch !== current.headRefName ||
+      run.head_repository?.full_name?.toLowerCase() !== current.headRepo.toLowerCase() ||
+      !Array.isArray(run.pull_requests) ||
+      run.pull_requests.length !== 1 ||
+      run.pull_requests[0]?.number !== current.number ||
+      run.pull_requests[0]?.base?.ref !== current.baseRefName ||
+      !positive(run.workflow_id) ||
+      !positive(run.check_suite_id) ||
+      !positive(run.run_number) ||
+      !positive(run.run_attempt)
+    )
+      continue;
+    if (bySuite.has(run.check_suite_id))
+      throw new WorkflowError('GitHub returned ambiguous workflow suite metadata');
+    bySuite.set(run.check_suite_id, run);
+    const prior = latest.get(run.workflow_id);
+    if (prior?.run_number === run.run_number)
+      throw new WorkflowError('GitHub returned ambiguous workflow run numbers');
+    if (!prior || prior.run_number < run.run_number) latest.set(run.workflow_id, run);
+  }
+  const reported = new Set(
+    checks.filter(isAction).map((check) => `${check.check_suite.id}:${check.name}`),
+  );
+  const missing = new Set<string>();
+  const currentChecks: Json[] = [];
+  for (const check of checks) {
+    const run = isAction(check) ? bySuite.get(check.check_suite.id) : undefined;
+    const replacement = run && latest.get(run.workflow_id);
+    if (!run || !replacement) {
+      currentChecks.push(check);
+      continue;
+    }
+    if (replacement.check_suite_id === run.check_suite_id) {
+      // The check-runs endpoint may still show a prior attempt's completed job while a rerun
+      // is starting. Wait for that suite to settle instead of reusing its previous success.
+      if (run.run_attempt > 1 && run.status !== 'completed')
+        currentChecks.push({ ...check, status: 'in_progress', conclusion: null });
+      else currentChecks.push(check);
+      continue;
+    }
+    const key = `${replacement.check_suite_id}:${check.name}`;
+    if (!reported.has(key) && !missing.has(key)) {
+      missing.add(key);
+      currentChecks.push({ name: check.name, status: 'missing' });
+    }
+  }
+  return currentChecks;
+}
+
+/** Check runs and commit statuses on one commit, as name, state, bucket and link. */
+function commitChecks(repo: string, pr: string, current: Json, names: string[]): Json[] {
+  const api = prApi(pr);
+  const commit = `${api.repoPath}/commits/${current.headRefOid}`;
   const pages: Json[] = gh(repo, [
     'api',
     ...api.host,
@@ -653,18 +733,19 @@ function commitChecks(repo: string, pr: string, sha: string): Json[] {
     '--slurp',
     `${commit}/check-runs?per_page=100`,
   ]);
-  const runs = pages
+  const raw = pages
     .flatMap((page) => page?.check_runs ?? [])
-    .map((run: Json) => {
-      const done = run.status === 'completed';
-      const outcome = String((done ? run.conclusion : run.status) ?? '').toLowerCase();
-      return {
-        name: run.name,
-        state: outcome.toUpperCase(),
-        bucket: done ? (BUCKETS[outcome] ?? 'fail') : 'pending',
-        link: run.html_url ?? '',
-      };
-    });
+    .filter((run) => names.includes(run.name));
+  const runs = currentActionChecks(repo, pr, current, raw).map((run: Json) => {
+    const done = run.status === 'completed';
+    const outcome = String((done ? run.conclusion : run.status) ?? '').toLowerCase();
+    return {
+      name: run.name,
+      state: outcome.toUpperCase(),
+      bucket: outcome === 'missing' ? 'missing' : done ? (BUCKETS[outcome] ?? 'fail') : 'pending',
+      link: run.html_url ?? '',
+    };
+  });
   const combined = gh(repo, ['api', ...api.host, `${commit}/status?per_page=100`]);
   const statuses = (combined?.statuses ?? []).map((status: Json) => ({
     name: status.context,
@@ -791,7 +872,7 @@ export function collectChecks(
     );
   }
   const names = require.length ? require : protectedChecks(repo, pr, before.baseRefName);
-  const checks = commitChecks(repo, pr, before.headRefOid).filter((check) =>
+  const checks = commitChecks(repo, pr, before, names).filter((check) =>
     names.includes(check.name),
   );
   const seen = new Set(checks.map((check) => check.name));
@@ -801,6 +882,8 @@ export function collectChecks(
   const after = viewPr(repo, pr);
   if (before.headRefOid !== after.headRefOid)
     throw new WorkflowError('PR head changed during check collection');
+  if (before.title !== after.title || before.baseRefName !== after.baseRefName)
+    throw new WorkflowError('PR title or base changed during check collection');
   return {
     head: after.headRefOid as string,
     ...(reviewedHead === undefined ? {} : { reviewed_head: reviewedHead }),

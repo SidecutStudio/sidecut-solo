@@ -156,7 +156,7 @@ A hands-off task ([hands-off.md](../plugins/sidecut-solo/references/hands-off.md
 
 Every helper command provides its own help. Push confirms the read-back remote tip and never forces. A branch whose upstream is the base branch, as `git switch -c NAME origin/main` leaves it, pushes to a remote branch of its own name, makes that its upstream and says so; the base branch itself is still refused.
 
-A merge requires an inline or file review record for the current head. It rechecks permission, working state and provider checks before merging.
+A merge requires an inline or file review record for the current head. It rechecks permission, working state and provider checks before merging. Repeated GitHub Actions runs on the same pull request head supersede earlier check suites only when their workflow id, event, pull request, base and head identity match. An unreported check in the newer suite stays missing, and an unsettled rerun stays pending. Same-name checks from different sources or unproven lineages remain distinct and block the gate.
 
 Expected host-generated untracked state does not invalidate task snapshots. Other state changes require inspection and reconciliation.
 

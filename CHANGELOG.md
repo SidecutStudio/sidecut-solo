@@ -7,6 +7,10 @@
 - Refresh the README with first-use examples, a task-oriented skill guide, theme-aware cover art, and current settings and privacy guidance.
 - Isolate the work-view test from the developer’s personal Solo settings.
 
+### Fixed
+
+- Distinguish superseded GitHub Actions check suites on the same pull request and exact head; preserve failures, pending or missing replacements, and unrelated duplicate checks.
+
 ## [0.65.0] - 2026-12-08
 
 ### Added
