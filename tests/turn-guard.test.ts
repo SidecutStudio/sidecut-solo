@@ -1068,6 +1068,32 @@ describe('named skills', () => {
     expect(hook(stop(repo), home)).toBeNull();
   });
 
+  test('a user-only skill asked for mid-message is handed back to the user, not loaded', () => {
+    const home = scratch();
+    const repo = scratch();
+    // solo-dogfood sets disable-model-invocation, so the skill tool refuses it.
+    const ask = 'Ship it, then /sidecut-solo:solo-dogfood and /sidecut-solo:solo-review.';
+    hook(prompt(repo, ask), home, 'UserPromptSubmit');
+    const raised = hook(stop(repo), home);
+    expect(raised?.decision).toBe('block');
+    expect(raised?.reason).toContain('You asked for sidecut-solo:solo-review with a slash command');
+    expect(raised?.reason).toContain(
+      '`/sidecut-solo:solo-dogfood` only starts when the user sends it',
+    );
+    expect(raised?.reason).toContain("Don't load it");
+    expect(raised?.reason).not.toMatch(/sidecut-solo:solo-review, sidecut-solo:solo-dogfood/);
+    expect(hook(stop(repo), home)).toBeNull();
+  });
+
+  test('a user-only skill alone never asks for the skill tool', () => {
+    const home = scratch();
+    const repo = scratch();
+    hook(prompt(repo, 'Thanks. /sidecut-solo:solo-dogfood'), home, 'UserPromptSubmit');
+    const raised = hook(stop(repo), home);
+    expect(raised?.reason).not.toContain('the Skill tool');
+    expect(raised?.reason).toContain('ask the user in one line to send the command by itself');
+  });
+
   test('prose names in a brief never trigger it', () => {
     const home = scratch();
     const repo = scratch();

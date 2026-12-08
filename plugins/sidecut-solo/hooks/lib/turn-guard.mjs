@@ -367,6 +367,25 @@ export function mentionedSkills(prompt) {
 const isSkill = (name) => existsSync(join(SKILLS, name, 'SKILL.md'));
 
 /**
+ * Whether only the user can start a skill: its SKILL.md frontmatter sets
+ * `disable-model-invocation: true`, so the host's skill tool refuses it, and a slash command for it
+ * starts it only when it is a message of its own.
+ */
+export function userOnly(name) {
+  try {
+    const text = readFileSync(join(SKILLS, name, 'SKILL.md'), 'utf8').replaceAll('\r\n', '\n');
+    const head = /^---\n([\s\S]*?)\n---/.exec(text)?.[1] ?? '';
+    return /^disable-model-invocation:[ \t]*['"]?true['"]?[ \t]*(?:#.*)?$/m.test(head);
+  } catch {
+    return false;
+  }
+}
+
+/** The slash command the user sends on its own to start a user-only skill. */
+export const userOnlyAsk = (names) =>
+  `${names.map((name) => `\`/${PLUGIN}:${name}\``).join(', ')} only start${names.length > 1 ? '' : 's'} when the user sends ${names.length > 1 ? 'each' : 'it'} as a message of its own: the skill tool refuses ${names.length > 1 ? 'them' : 'it'}, and a slash command inside a longer message doesn't start ${names.length > 1 ? 'them' : 'it'}. Don't load ${names.length > 1 ? 'them' : 'it'} or read ${names.length > 1 ? 'their' : 'its'} SKILL.md; ask the user in one line to send the command by itself.`;
+
+/**
  * The Solo skills a prompt asks for with a slash command, split by whether the host already loaded
  * them. Claude Code expands a slash command that opens the prompt and Codex injects a `$` mention,
  * so those are loaded; any other `/sidecut-solo:solo-x` in the user's own words is still owed.
@@ -455,8 +474,17 @@ function namedReason(input) {
   );
   if (!missing.length) return '';
   writeJson(path, { ...notes, raised: [...(notes.raised ?? []), ...missing] });
-  const list = missing.map((name) => `${PLUGIN}:${name}`).join(', ');
-  return `You asked for ${list} with a slash command, and this session hasn't loaded ${missing.length > 1 ? 'them' : 'it'}. Load each one whose step is still to do (the Skill tool, or read its SKILL.md where the host has none) and follow it. For one that didn't apply, say why in one line. This reminder won't repeat.`;
+  const userStarts = missing.filter(userOnly);
+  const loadable = missing.filter((name) => !userStarts.includes(name));
+  const parts = [];
+  if (loadable.length) {
+    const list = loadable.map((name) => `${PLUGIN}:${name}`).join(', ');
+    parts.push(
+      `You asked for ${list} with a slash command, and this session hasn't loaded ${loadable.length > 1 ? 'them' : 'it'}. Load each one whose step is still to do (the Skill tool, or read its SKILL.md where the host has none) and follow it. For one that didn't apply, say why in one line.`,
+    );
+  }
+  if (userStarts.length) parts.push(userOnlyAsk(userStarts));
+  return `${parts.join(' ')} This reminder won't repeat.`;
 }
 
 /** Drops session notes older than a week so the folder doesn't grow forever. */

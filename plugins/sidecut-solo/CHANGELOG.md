@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.63.3] - 2026-12-08
+
+### Fixed
+
+- The Stop hook and the after-summary context no longer tell the agent to load a skill only the user can start (`disable-model-invocation: true`, such as `solo-dogfood`) when its slash command came inside a longer message. They tell the agent to ask the user to send the command as a message of its own, since the skill tool refuses it. The hooks read this from each skill's frontmatter.
+
 ## [0.63.2] - 2026-12-07
 
 ### Fixed

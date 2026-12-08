@@ -351,6 +351,25 @@ describe('across a summary', () => {
     expect(context(repo, home, 'compact')).toBe('');
   });
 
+  test("after a summary, a user-only skill is the user's to send again, not one to reload", () => {
+    const repo = currentRepo();
+    const home = scratch();
+    hook(
+      PROMPT,
+      {
+        hook_event_name: 'UserPromptSubmit',
+        session_id: 's1',
+        cwd: repo,
+        prompt: 'Record it. /sidecut-solo:solo-dogfood and /sidecut-solo:solo-ship',
+      },
+      home,
+    );
+    const back = context(repo, home, 'compact');
+    expect(back).toContain('run: sidecut-solo:solo-ship.');
+    expect(back).not.toMatch(/run: [^\n]*solo-dogfood/);
+    expect(back).toContain('`/sidecut-solo:solo-dogfood` only starts when the user sends it');
+  });
+
   test('with nothing saved, a summary still says to reload the skills the session used', () => {
     const repo = currentRepo();
     const home = scratch();
