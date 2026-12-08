@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.65.0] - 2026-12-08
+
+### Added
+
+- `server.mjs --serve` answers read-only JSON for Sidecut Desk on `http://127.0.0.1:8780` (`SOLO_PAGE_PORT`): `GET /api/work?repo=<checkout>` gives one checkout's unfinished task records from the last two weeks, work that could be lost (unpushed commits, branches with no upstream or a gone one, worktrees with unsaved files), each branch's newest saved review and whether the branch moved since, retired Solo names in its instructions, settings setup, and the branches and clean worktrees `merged` proves are in `origin/<base_branch>`, with the `delete-merged` command and `solo-ship` beside them. It reads local Git and Solo's own records only, with no fetch or GitHub call, and each section says why when its read fails. Only checkouts inside `SIDECUT_DEVELOPER_DIR` (default: `Developer` in the home folder) are read; another host, a browser origin or any method but GET is refused. The MCP server over stdio is unchanged.
+
+### Changed
+
+- The domain model names task records where they actually live, `<git common dir>/solo-workflow/<id>/task.json`.
+
 ## [0.64.0] - 2026-12-08
 
 ### Changed

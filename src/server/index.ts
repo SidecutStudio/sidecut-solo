@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { McpServer } from '@modelcontextprotocol/server';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import * as z from 'zod/v4';
+import { PORT, servePage } from './page.ts';
 
 const helper = fileURLToPath(new URL('./solo', import.meta.url));
 const manifest = JSON.parse(
@@ -370,4 +371,12 @@ server.registerTool(
   },
 );
 
-await server.connect(new StdioServerTransport());
+// `--serve` answers Sidecut Desk's read-only JSON routes on 127.0.0.1 instead of MCP over stdio.
+if (process.argv.includes('--serve')) {
+  const port = Number(process.env.SOLO_PAGE_PORT ?? PORT);
+  servePage(port).on('listening', () => {
+    console.log(`Sidecut Solo's page is at http://127.0.0.1:${port}`);
+  });
+} else {
+  await server.connect(new StdioServerTransport());
+}
