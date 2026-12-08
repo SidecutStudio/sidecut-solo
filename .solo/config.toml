@@ -9,7 +9,12 @@ base_branch = "main"
 merge = "when-green"
 merge_method = "squash"
 worktrees = "when-overlapping"
-# protected_paths = []             # generated or vendored paths nobody edits by hand
+protected_paths = [
+  "plugins/sidecut-solo/scripts/server.mjs", # npm run build
+  "plugins/sidecut-solo/scripts/THIRD_PARTY_LICENSES.txt", # npm run build
+  "plugins/sidecut-solo/scripts/solo.mjs", # npm run build
+  "plugins/sidecut-solo/scripts/solo.THIRD_PARTY_LICENSES.txt", # npm run build
+]
 
 # --- Checks ---
 

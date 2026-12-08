@@ -3,10 +3,14 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 // Solo's `--serve` view for Sidecut Desk: each section from a fixture checkout, the route's
 // refusals, and the bundle answering over HTTP from an unrelated folder.
-import { expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { commonDir, git } from '../src/helper/git/git.ts';
 import { answer, workOf } from '../src/server/page.ts';
 import { commit, makeRepo, scratch } from './helpers/fixture.ts';
+
+// A fixture without settings must not inherit the developer's personal preferences.
+beforeEach(() => vi.stubEnv('HOME', scratch()));
+afterEach(() => vi.unstubAllEnvs());
 
 /** A checkout with one of each thing Desk shows, and its pushed remote. */
 function fixture() {

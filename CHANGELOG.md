@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.65.1] - 2026-12-08
+
+### Changed
+
+- Refresh the README with first-use examples, a task-oriented skill guide, theme-aware cover art, and current settings and privacy guidance.
+- Isolate the work-view test from the developer’s personal Solo settings.
+
 ## [0.65.0] - 2026-12-08
 
 ### Added

@@ -1,95 +1,113 @@
 # Sidecut Solo
 
-Hand your coding agent a whole change and get back a reviewed pull request that follows your repo's rules.
+A plugin for taking a coding task from your first prompt to a reviewed pull request.
 
-Say "fix signup and get it merged" and Solo walks your agent through the whole job. It finds the cause, makes the fix, and gets a second pair of eyes on the diff, then merges once every required check passes on that exact commit. It works in Claude Code, Codex, and Antigravity, stopping only when a decision or permission is yours.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/SidecutStudio/sidecut-solo/main/plugins/sidecut-solo/assets/readme/cover-dark.png">
+  <img alt="Sidecut Solo: plan, build, review and ship. Exact commit, required checks, safe handoff." src="https://raw.githubusercontent.com/SidecutStudio/sidecut-solo/main/plugins/sidecut-solo/assets/readme/cover-light.png">
+</picture>
 
-The hard part isn't writing the code. It's everything an agent tends to skip after that: calling a queued check a pass, merging an unreviewed commit, or losing uncommitted work during cleanup. Solo moves those gates out of the agent's judgment and into a small local helper that verifies them against Git and GitHub.
+[Install](#install) · [Try it](#try-it) · [Skills](#skills) · [Settings](#settings) · [Releases](https://github.com/SidecutStudio/sidecut-solo/releases)
+
+You ask your agent to fix something. It writes the code. Then a check fails, or you discover the agent never reviewed its own change. Solo gives it a way to finish the job without you shepherding every step.
+
+It runs in your existing Claude Code, Codex, or Antigravity session. A local helper reads Git and GitHub using your existing sign-in. Your project's rules decide what it can deliver; permissions and host approvals still apply.
 
 ## Install
 
-You need Git, Node.js 24 or newer, and, to deliver through GitHub, the GitHub CLI (`gh`) signed in.
+You'll need Git, Node.js 24.2 or newer, and the GitHub CLI (`gh`) signed in for GitHub delivery. Install at user level so every project uses the same plugin.
 
-In Claude Code, add this repo's marketplace, then install the plugin:
+<details open>
+<summary><b>Claude Code</b></summary>
 
 ```text
 /plugin marketplace add SidecutStudio/sidecut-solo
 /plugin install sidecut-solo@sidecut-solo
 ```
 
-In Codex, run:
+</details>
+
+<details>
+<summary><b>Codex</b></summary>
 
 ```bash
 codex plugin marketplace add SidecutStudio/sidecut-solo
 codex plugin add sidecut-solo@sidecut-solo
 ```
 
-In Antigravity, from a clone of this repo:
+</details>
+
+<details>
+<summary><b>Antigravity</b></summary>
 
 ```bash
-agy plugin install ./plugins/sidecut-solo
+git clone https://github.com/SidecutStudio/sidecut-solo
+agy plugin install ./sidecut-solo/plugins/sidecut-solo
 ```
 
-Install it at user level rather than in a repository's own settings, so every worktree uses the same current copy.
+</details>
 
-## Use
+## Try it
 
-Open a project and ask in plain words:
+Open an existing Git project and ask your agent:
 
-- "Set up Solo for this repo."
-- "Fix signup and get it merged."
-- "Why is checkout slow? Find the cause before changing anything."
-- "Review this change and test whether saved settings survive a refresh."
-- "What's unfinished here, and is anything at risk of being lost?"
+```text
+Set up Solo for this repo.
+```
 
-## What it does
+Solo looks at the project, proposes its base branch and required checks, and asks how you want delivery to work. Save those choices once. Then try a real task:
 
-- **Merges only what was reviewed.** The helper merges a pull request at the exact commit that was reviewed, and only once every required check passed on that commit. A missing, skipped, queued or cancelled check is never a pass.
-- **A second pair of eyes, sized to the risk.** A typo gets a careful pass from the agent itself. An ordinary fix goes to an independent reviewer agent that reads the exact diff cold, and the agent then checks the reviewer's claims against the code. Sign-in, payments, CI or hooks get a deep review, and a refuter agent challenges any surprising serious finding before you see it.
-- **Work survives the session.** Each task keeps a record of what's been pushed and merged, so the next session resumes from what's really on disk and on GitHub instead of what an old message claimed.
-- **Nothing lost in cleanup.** Branches and worktrees are deleted only once the helper proves their commits are already in the target branch.
-- **Your rules, per repo.** One small settings file per project says when the agent may merge and which checks and files it must respect.
+```text
+Fix the signup error, test it, review the change and get it merged.
+```
 
-The `solo` skill routes each request to the right step, or you can name one:
+When the project permits merging, Solo can carry the approved job through to the merge. Otherwise, it brings you the review and check results and asks for approval.
 
-| Skill | Does |
+### What happens next
+
+| Step | What you get |
 | --- | --- |
-| [`solo`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo.md) | Coordinates project work through the appropriate Solo skills. |
-| [`solo-build`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-build.md) | Implements a requested change and checks its behavior. |
-| [`solo-debug`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-debug.md) | Investigates a failure or performance problem using evidence. |
-| [`solo-decide`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-decide.md) | Compares workable approaches for a grounded recommendation. |
-| [`solo-list-work`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-list-work.md) | Shows unfinished work and what could be lost. |
-| [`solo-plan`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-plan.md) | Turns a settled change into ordered steps with checks. |
-| [`solo-prevent-mistake`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-prevent-mistake.md) | Removes the cause of a recurring project mistake. |
-| [`solo-research`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-research.md) | Finds outside facts with current sources. |
-| [`solo-review-code`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-review-code.md) | Reviews code for defects and delivery risks. |
-| [`solo-review-screens`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-review-screens.md) | Reviews rendered screens for concrete design improvements. |
-| [`solo-setup`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-setup.md) | Maintains Solo settings and repository instruction wiring. |
-| [`solo-shape-domain`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-shape-domain.md) | Shapes an app's domain model: names, states, routes and folder layout. |
-| [`solo-ship`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-ship.md) | Delivers authorized work through project checks, merge and cleanup. |
-| [`solo-test-plugin`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-test-plugin.md) | Tries a plugin or skill in real host sessions and compares recorded runs. |
-| [`solo-test-product`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-test-product.md) | Tests what a product does through its real interface. |
-| [`solo-update-context`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-update-context.md) | Maintains repo-owned context packs, coding standards and review guidance. |
-| [`solo-write`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-write.md) | Writes words people read so they're specific, sound like their author and carry no AI-writing tells. |
+| Plan | A scoped change with a way to tell when it works. |
+| Build | The fix, relevant tests, and a branch that keeps other work intact. |
+| Review | Findings tied to the diff; review depth sized to the risk. |
+| Ship | A merge decision based on the reviewed commit and its required checks. |
+
+Review depth follows the risk of the change. A light review can be a separate self-review; higher-risk work calls for an independent reviewer when available. Findings are checked against the code, and any fallback is identified as such.
+
+The helper checks the exact pull request head again before merging. A queued, missing, skipped, or failed check isn't a pass. If the branch moves, its earlier review no longer covers it. Solo keeps task records in Git's common directory so a resumed session can reconcile what happened rather than guessing.
+
+Try other jobs without committing to a merge:
+
+```text
+Find out why checkout is slow. Don't change anything yet.
+Review this PR and test whether saved settings survive a refresh.
+What's unfinished here? Is anything at risk of being lost?
+```
 
 ## Skills
 
-Each skill's page says when to reach for it and how to tell it's working: follow its name in the table above.
+Ask in ordinary language, or invoke a skill by name. `solo` routes the job to the relevant skill.
 
-Solo 0.47.0 renamed every skill. `solo retired-names` lists the old names a project still uses, with the new one for each.
+| When you need to… | Reach for |
+| --- | --- |
+| Decide what to do | [solo-decide](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-decide.md), [solo-research](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-research.md), [solo-plan](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-plan.md), [solo-shape-domain](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-shape-domain.md) |
+| Make a change | [solo-debug](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-debug.md), [solo-build](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-build.md), [solo-write](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-write.md) |
+| Prove it works | [solo-test-product](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-test-product.md), [solo-test-plugin](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-test-plugin.md), [solo-review-code](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-review-code.md), [solo-review-screens](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-review-screens.md) |
+| Finish or recover work | [solo-ship](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-ship.md), [solo-list-work](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-list-work.md) |
+| Make the next job easier | [solo-setup](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-setup.md), [solo-update-context](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-update-context.md), [solo-prevent-mistake](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo-prevent-mistake.md) |
+
+[Read how the router works](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/skills/solo.md).
 
 ## Settings
 
-The first time Solo works in a Git project without settings or personal preferences, it offers one short setup. It proposes the base branch and checks it can verify and asks how you want merges, reviews, worktrees, writing and optional integrations to work. You can save your choices or continue with the defaults.
-
-Shared choices go in `.solo/config.toml`. Setup writes it from a template that lists every key, commented out with its default, and uncomments your answers. A typical file, with the template's comments left out:
+Your repo keeps the delivery policy in `.solo/config.toml`. Start with a configuration that matches checks your CI really reports:
 
 ```toml
 base_branch = "main"
-merge = "ask"                    # ask | when-green | never
+merge = "ask"
 required_checks = ["test", "lint"]
-worktrees = "when-overlapping"   # always | when-overlapping | never
-review = "auto"                  # auto | deep | light
+worktrees = "when-overlapping"
+review = "auto"
 protected_paths = ["dist/"]
 
 [checks]
@@ -97,38 +115,28 @@ test = "npm test"
 lint = "npm run lint"
 ```
 
-`merge = "ask"` is the default. The agent prepares everything and waits for your yes. `when-green` lets it merge once the required checks pass on the reviewed commit and the other delivery gates are met. Optional integrations are left unset until you select them for the project.
+| Setting | What it controls |
+| --- | --- |
+| `merge` | `ask` waits for approval. `when-green` permits a merge through the gates. `never` prevents merging. |
+| `required_checks` | Exact names of the GitHub checks that must pass. |
+| `worktrees` | When to isolate work in a linked checkout. |
+| `review` | How much scrutiny a change needs; the default is automatic. |
+| `protected_paths` | Generated or vendored files to preserve and regenerate from source. |
 
-Personal review, worktree and voice defaults can go in `~/.config/solo/preferences.toml`. Shared project settings take precedence. Put personal changes for one project in `.solo/config.local.toml`, which stays out of Git and takes precedence over both files.
+Use `solo-update-context` to record rules your agent should read for particular files. Set `voice_guide` or keep a `VOICE.md` for writing preferences.
 
-Before 0.49.0 the settings lived in `solo-workflow.toml` and `solo-workflow.local.toml` at the repo root. Since 0.50.0 Solo no longer reads them: `solo config` says it found the old file and that settings now live in `.solo/config.toml`, and lists it under `problems`. `solo config --migrate` (run by `solo-setup`) moves them into `.solo/`, keeping every value and comment, and `solo config --refresh` rebuilds a file on a newer template.
+[Full settings, helper commands, and privacy details](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/usage.md).
 
-For writing, set `voice_guide` to a path or keep a `VOICE.md` at the repo root. You can start a guide from your own examples, adapt Solo's general guidance or use a guide you already have. To teach the agent your codebase, ask `solo-update-context` to scaffold context packs and review guidance from your history. To change Solo itself, fork this repo, edit the skills under `plugins/sidecut-solo/skills/`, and add your fork as the marketplace instead.
+## Where Solo runs
 
-## Privacy
-
-Solo is mostly instructions. The parts that execute are:
-
-- **The helper**, `plugins/sidecut-solo/scripts/solo`: a small shell launcher that runs the bundled Node.js file (`solo.mjs`) with no dependencies to install. It reads Git and GitHub with your existing sign-in and does the pushes, merges and deletions the skills ask for, after its own checks.
-- **An MCP server** with views of settings, work state, PR checks, merged branches and user-facing changes, plus tools that push a branch and delete merged branches with Solo's checks, on your computer even when the agent's shell is sandboxed (Cowork). Started with `--serve`, the same file answers read-only JSON for Sidecut Desk, the studio's local dashboard, on `http://127.0.0.1:8780` instead: `GET /api/work?repo=<checkout>` lists unfinished tasks, work that could be lost, saved reviews and whether each branch moved since, and branches proven to be in `main`, read from local Git and Solo's own records with no fetch and no GitHub call. It reads only checkouts inside `SIDECUT_DEVELOPER_DIR` (default: `Developer` in the home folder) and refuses another host, a browser origin and any method but GET.
-- **Hooks.** In projects with Solo settings, a merge guard sends every merge through the helper, and a turn guard keeps the session going until a PR it handed to automerge has merged, reading GitHub so a handoff made by hand is caught too. They guard against mistakes and aren't a security boundary. At session start, a line says when there are new settings to answer, a pinned reviewer model its host dropped, or an unfinished task here. Before the conversation is summarized, Solo saves the task, branch, PR, last reviewed commit, skills and helper path in the checkout's Git folder, and hands them back afterwards with a reminder to reload the skills. Another hook writes the skill log below.
-
-- **Packs.** When the settings declare a git source under `[[packs]]`, `solo packs` clones it into `.git/solo-packs/` (or `~/.cache/solo/packs/` outside a repo) and checks out the pinned tag or commit; for a tag it runs `git ls-remote` once a run to report a tag that moved. It reads the rules as text and runs nothing from them, with your global and system Git config switched off, so credential helpers don't apply: a private source needs SSH. `--offline` reads the cache only.
-
-Codex runs hooks only after you trust them.
-
-Nothing is sent anywhere. This record stays in a file on your machine:
-
-| Record | File | Holds | Turn off |
-| --- | --- | --- | --- |
-| Skill log, on by default | `~/.sidecut/skill-log.jsonl` | Time, plugin, skill and host for each Solo skill run | `SIDECUT_SKILL_LOG=0` or `DO_NOT_TRACK=1`; off in CI |
-
-`tests/skill-log.test.ts` fails if the skill log ever stores an argument, output or path. To see which skills ran, install [Sidecut Agentskills](https://github.com/SidecutStudio/sidecut-agentskills) and ask "show my skill usage": its `agentskills-show-usage` skill reads this log for every Sidecut plugin.
+Solo is an installed plugin, not a hosted coding agent. The helper performs the Git and GitHub operations the workflow authorizes; the hooks are mistake guards, not a security boundary. Review may use other agents on your host and their plan or API limits. The optional local skill log records skill names and timing, not prompts or output. Turn it off with `SIDECUT_SKILL_LOG=0` or `DO_NOT_TRACK=1`.
 
 ## Develop
 
-The commands and repo rules are in [AGENTS.md](https://github.com/SidecutStudio/sidecut-solo/blob/main/AGENTS.md). [CONTRIBUTING.md](https://github.com/SidecutStudio/sidecut-solo/blob/main/.github/CONTRIBUTING.md) covers pull requests, and [SECURITY.md](https://github.com/SidecutStudio/sidecut-solo/blob/main/SECURITY.md) covers reporting a vulnerability. The full product contract is [`docs/specification.md`](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/specification.md).
+See [repository guidance](https://github.com/SidecutStudio/sidecut-solo/blob/main/AGENTS.md), the [product specification](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/specification.md), and [contributing](https://github.com/SidecutStudio/sidecut-solo/blob/main/.github/CONTRIBUTING.md). Run `npm ci` followed by `npm run check` in a clone to verify the source and package.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+Licensed under the [MIT licence](LICENSE).
+
+Built by [Sidecut Studio](https://sidecut.dev). If you're building plugins of your own, see [Sidecut Agentskills](https://github.com/SidecutStudio/sidecut-agentskills).
