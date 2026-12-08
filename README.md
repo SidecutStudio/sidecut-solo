@@ -137,6 +137,6 @@ See [repository guidance](https://github.com/SidecutStudio/sidecut-solo/blob/mai
 
 ## License
 
-Licensed under the [MIT licence](LICENSE).
+MIT. See [LICENSE](LICENSE).
 
 Built by [Sidecut Studio](https://sidecut.dev). If you're building plugins of your own, see [Sidecut Agentskills](https://github.com/SidecutStudio/sidecut-agentskills).
