@@ -101,6 +101,8 @@ Preserve existing tool names and output fields. Unknown information stays unknow
 
 The server never merges, writes task records or saves output files.
 
+With `--serve` the same bundle answers HTTP instead of MCP, for Sidecut Desk: `GET /health` and `GET /api/work?repo=<absolute path>` on `127.0.0.1` (`SOLO_PAGE_PORT`, default 8780). It reads local Git and Solo's task and review records only: no fetch, no GitHub. A checkout outside `SIDECUT_DEVELOPER_DIR` (default: `Developer` in the home folder, symlinks resolved) is a 400, another Host or any browser Origin a 403, and anything but GET or HEAD a 405. Each section of the answer is its value or `{ "unknown": reason }`, so one failed read hides nothing else. Cleanup lists branches `merged` proves are in `origin/<base_branch>` as of the last fetch (`fetchedAt`), with the `delete-merged` command and `solo-ship` to run; it deletes nothing. Stale pins aren't checked there, since that asks each host for its model list.
+
 ## Hooks and roles
 
 Separate Claude Code and Codex hook files register the same installed scripts with each host's event names, and root `hooks.json` registers the skill-log hook, the merge guard, the turn guard's Stop hook and the session context hook for Gemini/Antigravity. Codex requires user trust before running hooks.
