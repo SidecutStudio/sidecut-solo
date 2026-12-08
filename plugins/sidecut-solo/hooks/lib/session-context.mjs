@@ -28,7 +28,7 @@ import {
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { normal, readJson, sessionFile, writeJson } from './turn-guard.mjs';
+import { normal, readJson, sessionFile, userOnly, userOnlyAsk, writeJson } from './turn-guard.mjs';
 
 const PLUGIN_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const LAUNCHER = join(PLUGIN_DIR, 'scripts', 'solo');
@@ -403,10 +403,10 @@ function checkoutLine(entry) {
 /** The context added after a summary: the saved state and the skills to reload. */
 function summaryContext(input, co) {
   const { state, notes } = savedState(input, co);
-  const { skills, named } = state
+  const { skills: listed, named } = state
     ? { skills: state.skills ?? [], named: state.named ?? [] }
     : skillLists(notes);
-  if (!state && !skills.length && !named.length) return '';
+  if (!state && !listed.length && !named.length) return '';
   const lines = [];
   if (state) {
     lines.push(
@@ -417,11 +417,16 @@ function summaryContext(input, co) {
       `- Helper launcher this session used: \`sh "${state.helper}" COMMAND --repo <checkout>\`. Keep using it.`,
     );
   }
+  // A user-only skill can't be reloaded: the skill tool refuses it, so the user is asked instead.
+  const own = (name) => name.startsWith('sidecut-solo:') && userOnly(name.slice(13));
+  const userStarts = listed.filter(own).map((name) => name.slice(13));
+  const skills = listed.filter((name) => !own(name));
   lines.push(
     skills.length
       ? `- Skills this session loaded or was told to run: ${skills.join(', ')}. Reload each one whose step is still to do with the host's skill tool before going on, never by reading its SKILL.md from disk, and follow it. Do the same for any other skill the task named.`
       : "- Reload any skill the task named with the host's skill tool before going on, never by reading its SKILL.md from disk.",
   );
+  if (userStarts.length) lines.push(`- If its step is still to do: ${userOnlyAsk(userStarts)}`);
   if (named.length)
     lines.push(
       `- Skills the prompts named without running them: ${named.join(', ')}. Load one the same way only if the task still calls for it.`,
