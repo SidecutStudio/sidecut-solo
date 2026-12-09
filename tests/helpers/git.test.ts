@@ -223,8 +223,8 @@ describe('merged', () => {
     expect(found.diverged?.status).toBe('unproven');
   });
 
-  // sidecut-evals and sidecut-plugins (9 Dec 2026): a branch from before a large commit on main
-  // threw `spawnSync git ENOBUFS`, because the patches since its base passed through a buffer.
+  // A branch from before a large commit on main threw `spawnSync git ENOBUFS` (9 Dec 2026),
+  // because every patch since its base passed through a spawn buffer.
   test('classifies a squash-merged branch when main later gained a patch bigger than any buffer', () => {
     const { repo } = makeRepo();
     git(repo, ['checkout', '-b', 'squashed']);

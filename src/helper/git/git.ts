@@ -377,7 +377,7 @@ export function inventory(repo: string): Inventory {
 /**
  * The stable patch IDs of what `args` (a `git diff` or `git log -p`) prints. Git writes the patch
  * to a temporary file that `git patch-id` reads as stdin, so only the short ID lines pass through
- * Node: a patch can be far bigger than any spawn buffer (sidecut-evals, 9 Dec 2026).
+ * Node: a patch can be far bigger than any spawn buffer.
  */
 function patchIds(repo: string, args: string[]): Set<string> {
   const dir = mkdtempSync(join(tmpdir(), 'solo-patch-'));

@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- `merged`, `delete-merged` and `delete-remote-merged` (and the `list_merged_branches`, `delete_merged_branches` and `delete_remote_branches` tools) no longer fail with `spawnSync git ENOBUFS` on a branch whose base is far behind a busy target. The patches compared for a squash merge now go from Git to `git patch-id` through a temporary file, so only the patch IDs pass through Solo; before, every patch since the branch's base did, and in sidecut-evals and sidecut-plugins that passed 32 MB.
+- `merged`, `delete-merged` and `delete-remote-merged` (and the `list_merged_branches`, `delete_merged_branches` and `delete_remote_branches` tools) no longer fail with `spawnSync git ENOBUFS` on a branch whose base is far behind a busy target. The patches compared for a squash merge now go from Git to `git patch-id` through a temporary file, so only the patch IDs pass through Solo; before, every patch since the branch's base did, which in two busy repos passed the 32 MB buffer.
 
 ## [0.65.1] - 2026-12-08
 
