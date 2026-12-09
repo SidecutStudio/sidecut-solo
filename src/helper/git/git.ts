@@ -2,13 +2,18 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 // Reads real Git state without fetching, changing branches or hiding user work.
 import {
+  closeSync,
   existsSync,
   lstatSync,
+  mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
   readlinkSync,
   realpathSync,
+  rmSync,
 } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { isAbsolute, join, normalize, resolve } from 'node:path';
 
 export class WorkflowError extends Error {}
@@ -369,15 +374,40 @@ export function inventory(repo: string): Inventory {
   };
 }
 
-function patchIds(repo: string, patch: string): Set<string> {
-  const result = gitRun(repo, ['patch-id', '--stable'], patch);
-  if (result.code) throw new WorkflowError(`git patch-id: ${result.stderr.trim()}`);
-  return new Set(
-    result.stdout
-      .split('\n')
-      .filter((line) => line.trim())
-      .map((line) => line.split(/\s+/)[0] as string),
-  );
+/**
+ * The stable patch IDs of what `args` (a `git diff` or `git log -p`) prints. Git writes the patch
+ * to a temporary file that `git patch-id` reads as stdin, so only the short ID lines pass through
+ * Node: a patch can be far bigger than any spawn buffer.
+ */
+function patchIds(repo: string, args: string[]): Set<string> {
+  const dir = mkdtempSync(join(tmpdir(), 'solo-patch-'));
+  try {
+    const file = join(dir, 'patch');
+    git(repo, [...args, `--output=${file}`], false);
+    const fd = openSync(file, 'r');
+    let result: ReturnType<typeof spawnSync>;
+    try {
+      result = spawnSync('git', ['-C', repo, 'patch-id', '--stable'], {
+        env: process.env,
+        stdio: [fd, 'pipe', 'pipe'],
+        encoding: 'utf8',
+        timeout: 30_000,
+        maxBuffer: 32 * 1024 * 1024,
+      });
+    } finally {
+      closeSync(fd);
+    }
+    if (result.error) throw new WorkflowError(`git patch-id: ${result.error.message}`);
+    if (result.status) throw new WorkflowError(`git patch-id: ${String(result.stderr).trim()}`);
+    return new Set(
+      String(result.stdout)
+        .split('\n')
+        .filter((line) => line.trim())
+        .map((line) => line.split(/\s+/)[0] as string),
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 type MergedRow = Branch & {
@@ -414,11 +444,8 @@ export function mergedBranches(repo: string, into: string, only?: Branch[]): Mer
       }
       if (base.code) throw new WorkflowError(`git merge-base: ${base.stderr.trim()}`);
       const baseSha = base.stdout.trim();
-      const own = patchIds(root, git(root, ['diff', baseSha, row.tip], false));
-      const landed = patchIds(
-        root,
-        git(root, ['log', '-p', '--format=commit %H', `${baseSha}..${target}`], false),
-      );
+      const own = patchIds(root, ['diff', baseSha, row.tip]);
+      const landed = patchIds(root, ['log', '-p', '--format=commit %H', `${baseSha}..${target}`]);
       const merge = gitRun(root, ['merge-tree', '--write-tree', target, row.tip]);
       if (merge.code !== 0 && merge.code !== 1) {
         throw new WorkflowError(mergeTreeFailure(merge.stderr));
@@ -442,12 +469,9 @@ export function isPreservedIn(root: string, tip: string, target: string): boolea
   if (base.code) return false;
   const baseSha = base.stdout.trim();
   const targetTree = git(root, ['rev-parse', `${target}^{tree}`]);
-  const own = patchIds(root, git(root, ['diff', baseSha, tip], false));
+  const own = patchIds(root, ['diff', baseSha, tip]);
   if (!own.size) return false;
-  const landed = patchIds(
-    root,
-    git(root, ['log', '-p', '--format=commit %H', `${baseSha}..${target}`], false),
-  );
+  const landed = patchIds(root, ['log', '-p', '--format=commit %H', `${baseSha}..${target}`]);
   const merge = gitRun(root, ['merge-tree', '--write-tree', target, tip]);
   const clean = merge.code === 0 && merge.stdout.split('\n', 1)[0] === targetTree;
   return clean && [...own].every((id) => landed.has(id));

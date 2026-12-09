@@ -955,13 +955,18 @@ function stringify(obj, { maxDepth = 1e3, numbersAsFloat = false, strictTemporal
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  closeSync,
   existsSync,
   lstatSync,
+  mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
   readlinkSync,
-  realpathSync
+  realpathSync,
+  rmSync
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { isAbsolute, join, normalize, resolve } from "node:path";
 var WorkflowError = class extends Error {
 };
@@ -1221,12 +1226,32 @@ function inventory(repo) {
     pr_status: "unknown; query the authenticated host provider"
   };
 }
-function patchIds(repo, patch) {
-  const result = gitRun(repo, ["patch-id", "--stable"], patch);
-  if (result.code) throw new WorkflowError(`git patch-id: ${result.stderr.trim()}`);
-  return new Set(
-    result.stdout.split("\n").filter((line) => line.trim()).map((line) => line.split(/\s+/)[0])
-  );
+function patchIds(repo, args) {
+  const dir = mkdtempSync(join(tmpdir(), "solo-patch-"));
+  try {
+    const file = join(dir, "patch");
+    git(repo, [...args, `--output=${file}`], false);
+    const fd = openSync(file, "r");
+    let result;
+    try {
+      result = spawnSync("git", ["-C", repo, "patch-id", "--stable"], {
+        env: process.env,
+        stdio: [fd, "pipe", "pipe"],
+        encoding: "utf8",
+        timeout: 3e4,
+        maxBuffer: 32 * 1024 * 1024
+      });
+    } finally {
+      closeSync(fd);
+    }
+    if (result.error) throw new WorkflowError(`git patch-id: ${result.error.message}`);
+    if (result.status) throw new WorkflowError(`git patch-id: ${String(result.stderr).trim()}`);
+    return new Set(
+      String(result.stdout).split("\n").filter((line) => line.trim()).map((line) => line.split(/\s+/)[0])
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 function mergedBranches(repo, into, only) {
   const root = realpath(git(repo, ["rev-parse", "--show-toplevel"]));
@@ -1246,11 +1271,8 @@ function mergedBranches(repo, into, only) {
       }
       if (base.code) throw new WorkflowError(`git merge-base: ${base.stderr.trim()}`);
       const baseSha = base.stdout.trim();
-      const own = patchIds(root, git(root, ["diff", baseSha, row.tip], false));
-      const landed = patchIds(
-        root,
-        git(root, ["log", "-p", "--format=commit %H", `${baseSha}..${target}`], false)
-      );
+      const own = patchIds(root, ["diff", baseSha, row.tip]);
+      const landed = patchIds(root, ["log", "-p", "--format=commit %H", `${baseSha}..${target}`]);
       const merge2 = gitRun(root, ["merge-tree", "--write-tree", target, row.tip]);
       if (merge2.code !== 0 && merge2.code !== 1) {
         throw new WorkflowError(mergeTreeFailure(merge2.stderr));
@@ -1270,12 +1292,9 @@ function isPreservedIn(root, tip, target) {
   if (base.code) return false;
   const baseSha = base.stdout.trim();
   const targetTree = git(root, ["rev-parse", `${target}^{tree}`]);
-  const own = patchIds(root, git(root, ["diff", baseSha, tip], false));
+  const own = patchIds(root, ["diff", baseSha, tip]);
   if (!own.size) return false;
-  const landed = patchIds(
-    root,
-    git(root, ["log", "-p", "--format=commit %H", `${baseSha}..${target}`], false)
-  );
+  const landed = patchIds(root, ["log", "-p", "--format=commit %H", `${baseSha}..${target}`]);
   const merge2 = gitRun(root, ["merge-tree", "--write-tree", target, tip]);
   const clean = merge2.code === 0 && merge2.stdout.split("\n", 1)[0] === targetTree;
   return clean && [...own].every((id) => landed.has(id));
@@ -2040,17 +2059,17 @@ import { join as join6, resolve as resolve4 } from "node:path";
 // src/helper/git/state.ts
 import { createHash as createHash2, randomBytes } from "node:crypto";
 import {
-  closeSync,
+  closeSync as closeSync2,
   existsSync as existsSync4,
   fsyncSync,
   lstatSync as lstatSync3,
   mkdirSync,
-  openSync,
+  openSync as openSync2,
   readdirSync as readdirSync2,
   readFileSync as readFileSync3,
   realpathSync as realpathSync3,
   renameSync,
-  rmSync,
+  rmSync as rmSync2,
   writeSync
 } from "node:fs";
 import { dirname as dirname2, join as join4, resolve as resolve3 } from "node:path";
@@ -2088,17 +2107,17 @@ function atomicJson(path, value) {
   mkdirSync(dirname2(path), { recursive: true });
   const temp = join4(dirname2(path), `.write-${randomBytes(6).toString("hex")}`);
   try {
-    const fd = openSync(temp, "wx", 384);
+    const fd = openSync2(temp, "wx", 384);
     try {
       writeSync(fd, `${JSON.stringify(value, null, 2)}
 `);
       fsyncSync(fd);
     } finally {
-      closeSync(fd);
+      closeSync2(fd);
     }
     renameSync(temp, path);
   } finally {
-    rmSync(temp, { force: true });
+    rmSync2(temp, { force: true });
   }
 }
 function ownerMarker(worktree) {
@@ -2192,7 +2211,7 @@ var Store = class {
     mkdirSync(this.directory, { recursive: true });
     let fd;
     try {
-      fd = openSync(this.lock, "wx", 384);
+      fd = openSync2(this.lock, "wx", 384);
     } catch {
       throw new WorkflowError(
         `Writer lock exists: ${this.lock}. Verify the owner stopped before removing it.`
@@ -2201,11 +2220,11 @@ var Store = class {
     try {
       writeSync(fd, JSON.stringify({ pid: process.pid, created_at: now() }));
     } finally {
-      closeSync(fd);
+      closeSync2(fd);
     }
   }
   release() {
-    rmSync(this.lock, { force: true });
+    rmSync2(this.lock, { force: true });
   }
   writer(body) {
     this.acquire();
@@ -3939,7 +3958,7 @@ function adoptWorktree(store, destination) {
 }
 
 // src/helper/delivery/handoff.ts
-import { existsSync as existsSync7, readFileSync as readFileSync5, rmSync as rmSync2 } from "node:fs";
+import { existsSync as existsSync7, readFileSync as readFileSync5, rmSync as rmSync3 } from "node:fs";
 import { join as join7 } from "node:path";
 var GRACE_MS = 6e4;
 function prNumber(pr) {
@@ -4021,7 +4040,7 @@ async function waitMerge(repo, pr, require2, timeoutS, intervalS) {
     ref: prNumber(pr),
     waiter: { pid: process.pid, at: now(), until: new Date(deadline + GRACE_MS).toISOString() }
   });
-  const done = () => rmSync2(path, { force: true });
+  const done = () => rmSync3(path, { force: true });
   let result;
   try {
     while (!result) {
@@ -5352,15 +5371,15 @@ import {
   existsSync as existsSync10,
   lstatSync as lstatSync5,
   mkdirSync as mkdirSync2,
-  mkdtempSync,
+  mkdtempSync as mkdtempSync2,
   readdirSync as readdirSync6,
   readFileSync as readFileSync10,
   realpathSync as realpathSync5,
   renameSync as renameSync2,
-  rmSync as rmSync3,
+  rmSync as rmSync4,
   writeFileSync as writeFileSync2
 } from "node:fs";
-import { homedir as homedir2, tmpdir } from "node:os";
+import { homedir as homedir2, tmpdir as tmpdir2 } from "node:os";
 import { basename as basename2, dirname as dirname4, join as join12, resolve as resolve5, sep as sep2 } from "node:path";
 var DEFAULT_PACKS = "docs/context-packs";
 var FULL_SHA2 = /^[0-9a-f]{40}$/;
@@ -5560,7 +5579,7 @@ function clearStale(lock) {
   const now2 = lstatSync5(lock, { throwIfNoEntry: false });
   if (!now2 || now2.ino !== before.ino || now2.birthtimeMs !== before.birthtimeMs || now2.mtimeMs !== before.mtimeMs || lockOwner(lock) !== owner)
     return;
-  rmSync3(lock, { recursive: true, force: true });
+  rmSync4(lock, { recursive: true, force: true });
 }
 function locked(dir, work) {
   const lock = `${dir}.lock`;
@@ -5578,7 +5597,7 @@ function locked(dir, work) {
     try {
       writeFileSync2(join12(lock, "pid"), String(process.pid));
     } catch (error) {
-      rmSync3(lock, { recursive: true, force: true });
+      rmSync4(lock, { recursive: true, force: true });
       throw error;
     }
     break;
@@ -5586,7 +5605,7 @@ function locked(dir, work) {
   try {
     return work();
   } finally {
-    rmSync3(lock, { recursive: true, force: true });
+    rmSync4(lock, { recursive: true, force: true });
   }
 }
 function readRefs(file) {
@@ -5717,24 +5736,24 @@ function fill(dir, bare, refsFile, url, source, ref, tree) {
     const scratch = `${tree(commit)}.partial`;
     const index = join12(dir, "index.partial");
     try {
-      rmSync3(scratch, { recursive: true, force: true });
+      rmSync4(scratch, { recursive: true, force: true });
       mkdirSync2(scratch, { recursive: true });
       const env = { GIT_INDEX_FILE: index };
-      rmSync3(`${index}.lock`, { force: true });
+      rmSync4(`${index}.lock`, { force: true });
       run2(["--git-dir", bare, "read-tree", commit], { env });
       run2(["--git-dir", bare, "--work-tree", scratch, "checkout-index", "--all", "--force"], {
         env
       });
       renameSync2(scratch, tree(commit));
     } catch (error) {
-      rmSync3(scratch, { recursive: true, force: true });
+      rmSync4(scratch, { recursive: true, force: true });
       if (!existsSync10(tree(commit)))
         return {
           skip: `can't check out ${ref} (${why(error)})`,
           next: "Run solo packs again."
         };
     } finally {
-      rmSync3(index, { force: true });
+      rmSync4(index, { force: true });
     }
   }
   if (!FULL_SHA2.test(ref)) {
@@ -5745,7 +5764,7 @@ function fill(dir, bare, refsFile, url, source, ref, tree) {
 `);
       renameSync2(partial, refsFile);
     } catch {
-      rmSync3(partial, { force: true });
+      rmSync4(partial, { force: true });
     }
   }
   return { folder: tree(commit), commit, warnings };
@@ -5780,13 +5799,13 @@ function extract(root, commit, paths, into) {
       env
     }
   );
-  rmSync3(index, { force: true });
+  rmSync4(index, { force: true });
 }
 function listed(root, commit, paths) {
   return git(root, ["ls-tree", "-r", "--name-only", commit, "--", ...paths]).split("\n").filter(Boolean);
 }
 function atBase(root, base) {
-  const into = mkdtempSync(join12(tmpdir(), "solo-packs-base-"));
+  const into = mkdtempSync2(join12(tmpdir2(), "solo-packs-base-"));
   const settings = present2(root, base, [".solo/config.toml"]);
   extract(root, base, settings, into);
   const config = load(into).config.packs ?? [];
@@ -5808,7 +5827,7 @@ function resolvePacks(repo, options = {}) {
     }
     return found;
   } finally {
-    if (scratch) rmSync3(scratch, { recursive: true, force: true });
+    if (scratch) rmSync4(scratch, { recursive: true, force: true });
   }
 }
 function resolveIn(root, real, options) {
@@ -6001,12 +6020,12 @@ import {
   existsSync as existsSync11,
   lstatSync as lstatSync6,
   mkdirSync as mkdirSync3,
-  mkdtempSync as mkdtempSync2,
+  mkdtempSync as mkdtempSync3,
   readFileSync as readFileSync11,
-  rmSync as rmSync4,
+  rmSync as rmSync5,
   writeFileSync as writeFileSync3
 } from "node:fs";
-import { homedir as homedir3, tmpdir as tmpdir2 } from "node:os";
+import { homedir as homedir3, tmpdir as tmpdir3 } from "node:os";
 import { dirname as dirname5, join as join13, resolve as resolve6 } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 var SETTINGS_FILE = ".solo/config.toml";
@@ -6379,7 +6398,7 @@ function initial(answers, known) {
 `, known, true);
 }
 function diffOf(root, changes) {
-  const scratch = mkdtempSync2(join13(tmpdir2(), "solo-settings-"));
+  const scratch = mkdtempSync3(join13(tmpdir3(), "solo-settings-"));
   try {
     const out = [];
     for (const [n, change] of changes.entries()) {
@@ -6402,7 +6421,7 @@ ${body}`.trimEnd());
     return `${out.join("\n")}
 `;
   } finally {
-    rmSync4(scratch, { recursive: true, force: true });
+    rmSync5(scratch, { recursive: true, force: true });
   }
 }
 function withIgnore(root) {
@@ -6625,7 +6644,7 @@ function apply(root, plan) {
       if (tracked) {
         const moved = gitRun(root, ["mv", "--", change.from, change.path]);
         if (moved.code) throw new WorkflowError(`git mv ${change.from}: ${moved.stderr.trim()}`);
-      } else rmSync4(join13(root, change.from));
+      } else rmSync5(join13(root, change.from));
     }
     writeFileSync3(target, change.text);
   }

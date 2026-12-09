@@ -8,6 +8,7 @@ import {
   git,
   gitRun,
   inventory,
+  isPreservedIn,
   mergedBranches,
 } from '../../src/helper/git/git.ts';
 import { runCommand } from '../process.ts';
@@ -221,6 +222,22 @@ describe('merged', () => {
     expect(found.older?.status).toBe('squash-merged');
     expect(found.diverged?.status).toBe('unproven');
   });
+
+  // A branch from before a large commit on main threw `spawnSync git ENOBUFS` (9 Dec 2026),
+  // because every patch since its base passed through a spawn buffer.
+  test('classifies a squash-merged branch when main later gained a patch bigger than any buffer', () => {
+    const { repo } = makeRepo();
+    git(repo, ['checkout', '-b', 'squashed']);
+    commit(repo, 'feature.txt', 'one\n', 'feature');
+    git(repo, ['checkout', 'main']);
+    git(repo, ['merge', '--squash', 'squashed']);
+    git(repo, ['commit', '-m', 'feature (#1)']);
+    const line = `${'x'.repeat(99)}\n`;
+    commit(repo, 'big.txt', line.repeat(400_000), 'a 40 MB file on main');
+    const found = rows(mergedBranches(repo, 'main').branches);
+    expect(found.squashed?.status).toBe('squash-merged');
+    expect(isPreservedIn(repo, git(repo, ['rev-parse', 'squashed']), 'main')).toBe(true);
+  }, 60_000);
 
   test('classifies squash, ancestor and unique branches', () => {
     const { repo } = makeRepo();
