@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.65.3] - 2026-12-09
+
+### Changed
+
+- `solo-plan` opens a saved plan as a page when the host can publish a document artifact. It keeps the link on the plan's second line (`Page: <link>`) and updates that page on later runs, so the file stays the source and nobody has to open saved plans by hand.
+
 ## [0.65.2] - 2026-12-09
 
 ### Fixed

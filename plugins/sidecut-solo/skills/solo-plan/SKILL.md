@@ -45,6 +45,8 @@ Large changes involving authentication, money, migrations or public contracts us
 
 Do not keep duplicate plans in task lists.
 
+Open a saved plan for the user as well. When the host can publish a document artifact, publish the plan's text as one and put its link on the plan's second line as `Page: <link>`. On a later run, update that page instead of publishing a new one. The file stays the source; the page is the copy the user reads. If the host has no such tool, give the file's path in the reply.
+
 A saved plan defines the goal and observable completion checks; records settled choices, rejected alternatives and reasons; lists changes, locations, dependencies and checks for each step; names material risks and how the plan contains them; and lists only decisions requiring the user, with the step each blocks.
 
 For example, "Plan only: change Buy now to Get started" stays in chat: inspect the hero component and its rendered label, change the confirmed label, inspect the rendered page and run any affected check. No saved plan or new test is needed.
@@ -99,6 +101,7 @@ Do not reopen a settled choice without evidence that it cannot work. Do not over
 - Leaves a plan saved before its repo existed outside that repo once the repo exists, when no `plans_dir` keeps it there (0.2.1).
 - Saves a plan in the repo when the user or `plans_dir` named another folder (0.50.0).
 - Leaves an open question with no recommended answer or no step it blocks (0.9.0).
+- Saves a plan only to disk when the host could publish it, so the user opens each plan by hand (0.65.3).
 
 ## Rationalizations
 
@@ -120,3 +123,4 @@ Do not reopen a settled choice without evidence that it cannot work. Do not over
 - [ ] Every step has a check.
 - [ ] The plan names its riskiest unknown and remaining decisions.
 - [ ] It names its saved location when it has one.
+- [ ] A saved plan is open as a page, or the reply says the host has no way to publish one.
