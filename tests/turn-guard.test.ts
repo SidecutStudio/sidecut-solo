@@ -526,6 +526,8 @@ describe('solo automerge and wait-merge', () => {
     ]);
     const done = automerge(repo, '--timeout', '30');
     expect(done.stderr).toBe('');
+    // Nothing failed: scripts and hooks must not read ready-to-merge as an error.
+    expect(done.code).toBe(0);
     expect(JSON.parse(done.stdout)).toMatchObject({ status: 'ready-to-merge', head });
     expect(JSON.parse(done.stdout).next).toContain('solo merge 461');
     expect(posted(calls())).toBe(false);
