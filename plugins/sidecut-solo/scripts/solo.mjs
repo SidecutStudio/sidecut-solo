@@ -1716,6 +1716,7 @@ var OLD_LAYERS = ["solo-workflow.toml", "solo-workflow.local.toml"];
 var REPO_LAYERS = /* @__PURE__ */ new Set([".solo/config.toml"]);
 var MERGE_POLICIES = ["ask", "when-green", "never"];
 var MERGE_METHODS = ["squash", "merge", "rebase"];
+var PUBLICATION_SETTINGS = ["unknown", "none", "automatic"];
 var WORKTREE_POLICIES = ["always", "when-overlapping", "never"];
 var REVIEW_EFFORTS = ["low", "medium", "high"];
 var DETAIL_LEVELS = ["short", "full"];
@@ -1742,6 +1743,7 @@ var KEYS = {
   checks: "table",
   merge: "string",
   merge_method: "string",
+  publication_effect: "string",
   required_checks: "list",
   worktrees: "string",
   protected_paths: "list",
@@ -1782,7 +1784,8 @@ var KEY_ARRIVALS = {
   commit_style: { template: 1, release: "0.52.0" },
   review_tier: { template: 2, release: "0.61.0" },
   deep_review_tier: { template: 2, release: "0.61.0" },
-  agy_review_model: { template: 2, release: "0.61.0" }
+  agy_review_model: { template: 2, release: "0.61.0" },
+  publication_effect: { template: 3, release: "0.66.0" }
 };
 var TEMPLATE_VERSION = Math.max(...Object.values(KEY_ARRIVALS).map((a) => a.template));
 var VERSION_LINE = /^#\s*solo-template-version:\s*(\d+)\s*$/;
@@ -1796,6 +1799,7 @@ function templateVersionOf(text) {
 var DEFAULTS = {
   merge: "ask",
   merge_method: "squash",
+  publication_effect: "unknown",
   worktrees: "when-overlapping",
   review: "auto",
   review_tier: "standard",
@@ -1808,6 +1812,7 @@ var DEFAULTS = {
 var CHOICES = {
   merge: MERGE_POLICIES,
   merge_method: MERGE_METHODS,
+  publication_effect: PUBLICATION_SETTINGS,
   worktrees: WORKTREE_POLICIES,
   review: REVIEW_POLICIES,
   review_tier: TIERS,
@@ -2401,6 +2406,16 @@ var Store = class {
         end_state: "in_progress",
         ...auto ? { auto_started: true } : {}
       };
+      this.save(data);
+      return data;
+    });
+  }
+  /** Keep the merge permission answers given at start on the record. */
+  rememberGate(answers) {
+    return this.writer(() => {
+      const data = this.load();
+      data.gate_answers = { ...answers, at: now() };
+      data.updated_at = now();
       this.save(data);
       return data;
     });
@@ -6847,8 +6862,8 @@ var COMMANDS = {
     positionals: ["branches..."]
   },
   start: {
-    help: "Create a task record",
-    options: { constraint: { kind: "list" }, budget: { kind: "string" } },
+    help: "Create a task record; with --task, the merge permission flags given here hold for every merge under it",
+    options: { constraint: { kind: "list" }, budget: { kind: "string" }, ...AUTHORIZATION },
     positionals: ["goal"]
   },
   resume: { help: "Compare a task record with the current state" },
@@ -7109,6 +7124,10 @@ function usage() {
     ...Object.entries(COMMANDS).map(([name, spec]) => `  ${name.padEnd(width)}  ${spec.help}`)
   ].join("\n");
 }
+function rememberedGate(repo, task) {
+  const store = new Store(repo, task);
+  return store.exists() ? store.load().gate_answers : void 0;
+}
 function summary(data) {
   const last = data.increments.at(-1);
   return {
@@ -7121,7 +7140,8 @@ function summary(data) {
     head: data.snapshot.head,
     branch: data.snapshot.branch,
     dirty_entries: data.snapshot.status.length,
-    fingerprint: data.snapshot.fingerprint
+    fingerprint: data.snapshot.fingerprint,
+    ...data.gate_answers ? { gate_answers: data.gate_answers } : {}
   };
 }
 function json(path) {
@@ -7224,12 +7244,35 @@ async function main(argv) {
       ...args["require-check"] ?? []
     ])
   ];
-  const permission = () => resolveAuthorization(settings.merge ?? DEFAULTS.merge, {
-    userMerge: Boolean(args.authorized),
-    userPublication: Boolean(args["publication-authorized"]),
-    publicationEffect: args["publication-effect"] ?? "unknown",
-    hostScope: args["host-scope"] ?? "unknown"
-  });
+  const given = {
+    ...args.authorized ? { authorized: true } : {},
+    ...args["publication-authorized"] ? { publication_authorized: true } : {},
+    ...args["publication-effect"] ? { publication_effect: args["publication-effect"] } : {},
+    ...args["host-scope"] ? { host_scope: args["host-scope"] } : {}
+  };
+  const permission = () => {
+    const kept = explicitTask && command2 !== "start" ? rememberedGate(repo, explicitTask) : void 0;
+    const from = {};
+    const pick = (key, setting) => {
+      if (given[key] !== void 0) return given[key];
+      if (kept?.[key] !== void 0) {
+        from[key] = `task ${explicitTask}`;
+        return kept[key];
+      }
+      if (setting !== void 0 && setting !== "unknown") {
+        from[key] = ".solo settings";
+        return setting;
+      }
+      return void 0;
+    };
+    const resolved = resolveAuthorization(settings.merge ?? DEFAULTS.merge, {
+      userMerge: Boolean(pick("authorized")),
+      userPublication: Boolean(pick("publication_authorized")),
+      publicationEffect: pick("publication_effect", settings.publication_effect) ?? "unknown",
+      hostScope: pick("host_scope") ?? "unknown"
+    });
+    return Object.keys(from).length ? { ...resolved, answered_by: from } : resolved;
+  };
   const mergeProblems = (resolved) => {
     if (resolved.merge_vetoed)
       throw new WorkflowError('repo settings set merge = "never"; configuration veto');
@@ -7464,7 +7507,12 @@ async function main(argv) {
         const budget = args.budget === void 0 ? void 0 : Number(args.budget);
         if (budget !== void 0 && !Number.isInteger(budget))
           throw new WorkflowError("--budget must be a whole number");
-        result = summary(store.start(positional(0), args.constraint ?? [], budget));
+        if (Object.keys(given).length && !explicitTask)
+          throw new WorkflowError(
+            "start: merge permission answers are kept only on a named task: pass --task NAME, so another worktree's default record never inherits them"
+          );
+        const started = store.start(positional(0), args.constraint ?? [], budget);
+        result = summary(Object.keys(given).length ? store.rememberGate(given) : started);
       } else if (command2 === "resume") result = store.resume();
       else if (command2 === "reconcile") result = summary(store.reconcile(args.found));
       else if (command2 === "checkpoint") {

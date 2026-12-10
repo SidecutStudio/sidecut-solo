@@ -110,6 +110,16 @@ export type Task = {
   auto_started?: boolean;
   merge_intent?: MergeIntent;
   merge_history?: MergeIntent[];
+  /** Merge permission answers the user gave when starting a named task, for every merge under it. */
+  gate_answers?: GateAnswers;
+};
+
+export type GateAnswers = {
+  authorized?: true;
+  publication_authorized?: true;
+  publication_effect?: string;
+  host_scope?: string;
+  at: string;
 };
 
 /** The Solo ownership marker in a worktree's Git folder, if it has one. Throws if Git can't read it. */
@@ -466,6 +476,17 @@ export class Store {
         end_state: 'in_progress',
         ...(auto ? { auto_started: true } : {}),
       };
+      this.save(data);
+      return data;
+    });
+  }
+
+  /** Keep the merge permission answers given at start on the record. */
+  rememberGate(answers: Omit<GateAnswers, 'at'>): Task {
+    return this.writer(() => {
+      const data = this.load();
+      data.gate_answers = { ...answers, at: now() };
+      data.updated_at = now();
       this.save(data);
       return data;
     });

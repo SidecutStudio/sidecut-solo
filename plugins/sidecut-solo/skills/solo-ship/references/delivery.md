@@ -28,7 +28,7 @@ Missing, queued, skipped, cancelled, pending or failed required checks block mer
 
 ## Permission
 
-Inspect workflows to determine publication-effect: none, automatic or unknown.
+Inspect workflows to determine publication-effect: none, automatic or unknown. When every merge has the same effect, the repo's publication_effect setting says so, and solo authorization uses it without the flag.
 
 A draft release alone is distinct from published output. Classify actual triggered effects and requested outputs.
 
@@ -37,6 +37,8 @@ Inspect host-scope: allowed, approval_required or unknown. Unknown effects requi
 Use solo authorization with --publication-effect, --host-scope and existing permission flags.
 
 Set --authorized only when the user already authorized merging. Set --publication-authorized only for publication already authorized.
+
+For a hands-off run over several PRs, give those answers once: solo --task NAME start GOAL with the permission flags keeps them on that named task, and every authorization, merge and automerge under --task NAME uses them; `answered_by` names where each came from, and a flag on one command still wins. The default per-worktree record never keeps them.
 
 These flags record permission; they cannot create it. A ready permission result does not prove checks or review passed.
 

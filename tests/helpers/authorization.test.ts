@@ -95,4 +95,64 @@ describe('authorization', () => {
     expect(JSON.parse(result.stdout).ready).toBe(true);
     expect(files()).toEqual(before);
   });
+
+  test('publication_effect in the settings answers what merging publishes', () => {
+    const { repo } = makeRepo();
+    writeFileSync(settingsPath(repo), 'publication_effect = "automatic"\n');
+    const shown = JSON.parse(cli(['--repo', repo, 'authorization']).stdout);
+    expect(shown.publication_effect).toBe('automatic');
+    expect(shown.answered_by).toEqual({ publication_effect: '.solo settings' });
+    expect(shown.missing_user_authorizations).toContain('publication');
+    // A flag still wins.
+    const flagged = JSON.parse(
+      cli(['--repo', repo, 'authorization', '--publication-effect', 'none']).stdout,
+    );
+    expect(flagged.publication_effect).toBe('none');
+    expect(flagged.answered_by).toBeUndefined();
+    writeFileSync(settingsPath(repo), 'publication_effect = "unknown"\n');
+    const unset = JSON.parse(cli(['--repo', repo, 'authorization']).stdout);
+    expect(unset.publication_effect).toBe('unknown');
+    expect(unset.answered_by).toBeUndefined();
+    writeFileSync(settingsPath(repo), 'publication_effect = "sometimes"\n');
+    expect(cli(['--repo', repo, 'authorization']).stderr).toContain('publication_effect');
+  });
+
+  test('a named task keeps the permission answers given when it started', () => {
+    const { repo } = makeRepo();
+    const answers = [
+      '--authorized',
+      '--publication-effect',
+      'automatic',
+      '--publication-authorized',
+      '--host-scope',
+      'allowed',
+    ];
+    // Only a named task keeps them, so a worktree's default record never inherits them.
+    expect(cli(['--repo', repo, 'start', 'Ship the fixes', ...answers]).stderr).toContain(
+      'pass --task NAME',
+    );
+    const started = cli(['--repo', repo, '--task', 'run', 'start', 'Ship the fixes', ...answers]);
+    expect(started.code).toBe(0);
+    expect(JSON.parse(started.stdout).gate_answers).toMatchObject({
+      authorized: true,
+      publication_authorized: true,
+      publication_effect: 'automatic',
+      host_scope: 'allowed',
+    });
+    const kept = JSON.parse(cli(['--repo', repo, '--task', 'run', 'authorization']).stdout);
+    expect(kept.ready).toBe(true);
+    expect(kept.answered_by).toMatchObject({ authorized: 'task run', host_scope: 'task run' });
+    // Another task, or no task, gets none of them.
+    expect(JSON.parse(cli(['--repo', repo, 'authorization']).stdout).ready).toBe(false);
+    expect(JSON.parse(cli(['--repo', repo, '--task', 'other', 'authorization']).stdout).ready).toBe(
+      false,
+    );
+    // A flag on one command still overrides what the task keeps.
+    const overridden = JSON.parse(
+      cli(['--repo', repo, '--task', 'run', 'authorization', '--host-scope', 'approval_required'])
+        .stdout,
+    );
+    expect(overridden.host_scope).toBe('approval_required');
+    expect(overridden.ready).toBe(false);
+  });
 });
