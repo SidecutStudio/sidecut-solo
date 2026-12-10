@@ -54,6 +54,22 @@ describe('user-facing changes', () => {
   });
 });
 
+test("without --base it starts from the remote's base branch, not a stale local one", () => {
+  const { repo } = makeRepo();
+  mkdirSync(join(repo, '.solo'));
+  writeFileSync(join(repo, '.solo', 'config.toml'), 'base_branch = "main"\n');
+  const stale = git(repo, ['rev-parse', 'HEAD']);
+  // Another pull request merged on the remote; this checkout's main never caught up.
+  commit(repo, 'merged.tsx', 'export const Old = () => null;\n', 'merged elsewhere');
+  git(repo, ['update-ref', 'refs/remotes/origin/main', 'HEAD']);
+  git(repo, ['checkout', '-q', '-b', 'feature']);
+  git(repo, ['branch', '-f', 'main', stale]);
+  commit(repo, 'feature.tsx', 'export const New = () => null;\n', 'this change');
+  const out = JSON.parse(cli(['--repo', repo, 'user-facing', '--head', 'HEAD']).stdout);
+  expect(out.user_facing.map((f: { path: string }) => f.path)).toEqual(['feature.tsx']);
+  expect(out.changed).toBe(1);
+});
+
 test('from a subfolder, and with a component moved out of the UI', () => {
   const { repo } = makeRepo();
   const base = git(repo, ['rev-parse', 'HEAD']);

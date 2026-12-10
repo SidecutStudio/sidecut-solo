@@ -1,12 +1,40 @@
 # Changelog
 
-## [0.65.8] - 2026-12-10
+## [0.65.12] - 2026-12-10
 
 ### Fixed
 
 - `merge` no longer refuses a task record that is behind only the branch's own commits. With the same branch, a clean tree and the record's head an ancestor of HEAD, it moves the record up and notes it; before, it said "resume and reconcile" and then `reconcile` refused without `--found`.
 - When `merge` does refuse a changed or uncertain record, it names the exact `resume` and `reconcile --found` calls, and `reconcile` says what `--found` should hold.
 - A failed merge call now reads the PR once before giving up. Merged at the checked head counts as the merge; an empty reply from GitHub with the PR still open is retried once; otherwise the refusal says whether the PR is still open (retry after reconciling) or merged elsewhere. Before, it said only "Merge did not confirm success" and left the next step to the agent.
+
+## [0.65.10] - 2026-12-10
+
+### Fixed
+
+- An unknown command now names the word it didn't know, prints the usage on stderr and exits 2.
+- `qa-check` takes `--scenario <file> --run <file>` as well as two positional files, and says what it expects when one is missing.
+- `qa-check` blames a summary `status` that disagrees with the checks on `status` itself, and a missing `finished_at` names that field. A check with an unknown status gets the schema's own error, not a guessed summary.
+
+## [0.65.9] - 2026-12-10
+
+### Fixed
+
+- `user-facing` with no `--base` now compares against `origin/<base_branch>` when it exists, so a checkout with a stale or missing local base branch no longer counts files from pull requests that already merged.
+- `user-facing` treats hook files (plugin and marketplace `hooks/`, `.husky`, `.githooks`, `.claude/hooks`, `.codex/hooks`, a root `hooks/`) as delivery guards, and no longer reads `session` in a hook's file name as sign-in.
+
+## [0.65.8] - 2026-12-10
+
+### Fixed
+
+- The QA session run template now carries an example `tools` entry (name, version, what it helped with and what was skipped), so an agent filling it in sees the shape `qa-check` expects.
+
+## [0.65.7] - 2026-12-10
+
+### Fixed
+
+- `solo packs --files` takes several paths after it (`--files a.ts b.ts`), as solo-build and solo-debug ask; a path given without `--files` is refused with the call to make.
+- `solo packs --files` and `--diff` list only the rules a change touches. A line of `applies_when` that names a path or glob now matches only when a changed file is one of them, a line naming none matches when at least half its words appear in the change, and tags no longer match on their own. `--files` matches the paths, not what the files already hold, and `--diff` skips lines over 1,000 characters, which come from bundles. Before, every rule matched almost every change.
 
 ## [0.65.6] - 2026-12-10
 

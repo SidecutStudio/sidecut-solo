@@ -1372,9 +1372,16 @@ function mergeTreeFailure(stderr) {
 
 // src/helper/review/review.ts
 var REVIEW_POLICIES = ["auto", "deep", "light"];
+var HOOKS = [
+  /(^|\/)(plugins|marketplaces?)\/(.+\/)?hooks\//,
+  /(^|\/)(\.husky|\.githooks|\.claude\/hooks|\.codex\/hooks)\//,
+  /^hooks\//,
+  /(^|\/)hooks\/hooks\.json$/
+];
+var SIGN_IN = "sign-in, accounts or secrets";
 var DEEP = [
   [
-    "sign-in, accounts or secrets",
+    SIGN_IN,
     [
       /(^|[/_.-])(auth|authn|authz|authenticat\w*|authori[sz]\w*|oauth|oidc|saml|sso|log-?in|log-?out|sign-?in|sign-?up|session|password|passkey|mfa|otp|secret|credential|permission|rbac|acl|crypto|encrypt\w*|decrypt\w*)s?([/_.-]|$)/i,
       // Token code, not design tokens: only source files.
@@ -1409,9 +1416,7 @@ var DEEP = [
     "delivery and its guards",
     [
       /(^|\/)\.github\/workflows\//,
-      /(^|\/)(plugins\/[^/]+\/hooks|\.husky|\.githooks)\//,
-      /^hooks\//,
-      /(^|\/)hooks\/hooks\.json$/,
+      ...HOOKS,
       /^(\.claude\/settings(\.local)?\.json|\.codex\/(config\.toml|hooks\.json))$/,
       /(^|\/)(release|deploy|publish)[^/]*\.[^/]+$/i,
       /^(\.solo\/config|solo-workflow)\.toml$/,
@@ -1446,7 +1451,8 @@ function reviewLevel(paths, lines, policy = "auto", diff = "") {
   const files = [...new Set(paths)];
   const reasons = [];
   for (const [why2, res] of DEEP) {
-    if (files.some((p) => res.some((re) => re.test(p)))) reasons.push(why2);
+    const considered = why2 === SIGN_IN ? files.filter((p) => !HOOKS.some((re) => re.test(p))) : files;
+    if (considered.some((p) => res.some((re) => re.test(p)))) reasons.push(why2);
   }
   if (!reasons.includes("what a secret scan skips") && changesScanSkips(diff))
     reasons.push("what a secret scan skips");
@@ -4630,19 +4636,36 @@ function schemaErrors(schema2, value, at = "$") {
 function schema(name) {
   return JSON.parse(readFileSync6(join8(SCHEMAS, `${name}.schema.json`), "utf8"));
 }
+var STATUSES = ["pass", "fail", "blocked", "not_run"];
+function summaryStatus(checks) {
+  const statuses = new Set(checks.map((check) => check?.status));
+  return ["fail", "blocked", "not_run"].find((status) => statuses.has(status)) ?? "pass";
+}
+function statusProblem(run3) {
+  if (!STATUSES.includes(run3?.status) || !Array.isArray(run3?.checks)) return void 0;
+  if (run3.checks.some((item) => !STATUSES.includes(item?.status))) return void 0;
+  const expected = summaryStatus(run3.checks);
+  if (run3.status === expected) return void 0;
+  const check = run3.checks.find((item) => item?.status === expected);
+  const because = check ? `check ${JSON.stringify(check.id)} is ${expected}` : "every check passed";
+  return `run $.status: is ${JSON.stringify(run3.status)} but ${because}; set status to ${JSON.stringify(expected)}`;
+}
+var STATUS_RULE_ERROR = /^run \$\.checks(\[\d+\]\.status: must be "pass"|: has no matching item|: matches a forbidden form)$/;
 function runProblems(scenario, run3) {
+  const status = statusProblem(run3);
   const found = [
     ...schemaErrors(schema("scenario"), scenario).map((e) => `scenario ${e}`),
-    ...schemaErrors(schema("run"), run3).map((e) => `run ${e}`)
+    ...schemaErrors(schema("run"), run3).map((e) => `run ${e}`).filter((e) => !(status && STATUS_RULE_ERROR.test(e)))
   ];
+  if (status && !found.includes(status)) found.push(status);
   if (run3?.kind === "session" && run3.comparison)
     found.push("A session record is single-arm; a with/without pair needs dogfood runs");
   if (found.length) return found;
   if (run3.skills?.length) {
     const used = [...new Set(run3.skills.map((skill) => skill.invocation))];
-    const summary3 = used.length === 1 ? used[0] : "mixed";
-    if (run3.invocation !== summary3)
-      found.push(`Run invocation must be ${summary3} to match its skills`);
+    const summary2 = used.length === 1 ? used[0] : "mixed";
+    if (run3.invocation !== summary2)
+      found.push(`Run invocation must be ${summary2} to match its skills`);
   } else if (run3.invocation === "mixed") found.push("A mixed invocation needs a skills list");
   if (run3.scenario_id !== scenario.id || run3.scenario_version !== scenario.version) {
     found.push("Scenario ID/version mismatch");
@@ -4655,9 +4678,6 @@ function runProblems(scenario, run3) {
   if ([...new Set(expected)].sort().join() !== [...new Set(actual)].sort().join()) {
     found.push("Missing or unknown check IDs");
   }
-  const statuses = new Set(run3.checks.map((check) => check.status));
-  const summary2 = ["fail", "blocked", "not_run"].find((status) => statuses.has(status)) ?? "pass";
-  if (run3.status !== summary2) found.push("Summary status does not match check results");
   const byId = new Map(run3.checks.map((check) => [check.id, check]));
   const ids = run3.findings.map((finding) => finding.id);
   if (new Set(ids).size !== ids.length) found.push("Duplicate finding IDs");
@@ -4668,8 +4688,10 @@ function runProblems(scenario, run3) {
       found.push("Defect must reference a failed check");
   }
   const { started_at: start, finished_at: finish } = run3;
-  if (start === null !== (finish === null))
-    found.push("Capture both timestamps or leave both unknown");
+  if (start === null !== (finish === null)) {
+    const [set, unset] = start === null ? ["finished_at", "started_at"] : ["started_at", "finished_at"];
+    found.push(`run $.${unset}: is null while ${set} is set; record both times or leave both null`);
+  }
   if (start !== null && finish !== null && Date.parse(finish) < Date.parse(start)) {
     found.push("Run finished before it started");
   }
@@ -6043,7 +6065,7 @@ function resolveIn(root, real, options) {
   };
 }
 var STOP = new Set(
-  "about after again also another anything because been before being between both change changes changing does each every from have into just like more most need only other over same some such than that their them then there these they this those through time under until very what when where which while with without would your adding reading sending moving file files folder thing".split(
+  "about after again also another anything because been before being between both change changes changing does each every from have into just like more most need only other over same some such than that their them then there these they this those through time under until very what when where which while with without would your adding reading sending moving file files folder thing edit editing".split(
     " "
   )
 );
@@ -6057,25 +6079,70 @@ function words(text) {
   }
   return out;
 }
+var MAX_LINE = 1e3;
+function readable(text) {
+  return text.split("\n").filter((line) => line.length <= MAX_LINE).join("\n");
+}
 function changeText(root, files, base, head) {
   if (base && head) {
     const names2 = git(root, ["diff", "--name-only", base, head]).split("\n").filter(Boolean);
     const diff2 = git(root, ["diff", "--unified=0", base, head]);
     return { files: names2, text: `${names2.join("\n")}
-${diff2}` };
+${readable(diff2)}` };
   }
-  if (files) {
-    const text = files.map((f) => {
-      const p = join12(root, f);
-      return `${f}
-${isFile(p) ? readFileSync10(p, "utf8").slice(0, MAX_RULE_BYTES) : ""}`;
-    }).join("\n");
-    return { files, text };
-  }
+  if (files) return { files, text: files.join("\n") };
   const names = git(root, ["diff", "--name-only", base]).split("\n").concat(git(root, ["ls-files", "--others", "--exclude-standard"]).split("\n")).filter(Boolean);
   const diff = git(root, ["diff", "--unified=0", base]);
   return { files: [...new Set(names)], text: `${names.join("\n")}
-${diff}` };
+${readable(diff)}` };
+}
+var EXTENSIONS = new Set(
+  "ts tsx js jsx mjs cjs mts cts json jsonc md mdx toml yaml yml py rb go rs java kt kts swift c h cc cpp cs php css scss sass less html htm vue svelte astro sh bash zsh ps1 sql graphql gql prisma lock txt env xml gradle tf hcl ini cfg conf png jpg jpeg gif svg webp ico pdf csv tmpl".split(
+    " "
+  )
+);
+function namedPaths(line) {
+  const out = [];
+  for (const raw of line.split(/\s+/)) {
+    const word = raw.replace(/^[`'"(]+|[`'"),;:.!?]+$/g, "").replaceAll("\\", "/");
+    if (!/^[\w.*/-]+$/.test(word) || !/[\w*]/.test(word) || /^[A-Z]\w*\.js$/.test(word)) continue;
+    const last = word.replace(/\/$/, "").split("/").at(-1) ?? "";
+    const extension = /\.([a-z0-9]+)$/i.exec(last)?.[1]?.toLowerCase();
+    const file = Boolean(extension && EXTENSIONS.has(extension)) || last.includes("*");
+    const parts = word.split("/").filter(Boolean).length;
+    if (word.includes("/") ? file || word.endsWith("/") || parts >= 3 : file) out.push(word);
+  }
+  return out;
+}
+function globPattern(glob) {
+  const body = glob.split(/(\*\*\/?|\*)/).map(
+    (part) => part === "**/" ? "(.*/)?" : part === "**" ? ".*" : part === "*" ? "[^/]*" : part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")
+  ).join("");
+  return new RegExp(`(^|/)${body}$`);
+}
+function pathMatches(token, changed) {
+  const named = token.replace(/^\.\//, "");
+  const file = changed.replaceAll("\\", "/").replace(/^\.\//, "");
+  if (named.endsWith("/")) return file.startsWith(named) || file.includes(`/${named}`);
+  if (named.includes("*")) return globPattern(named).test(file);
+  return file === named || file.endsWith(`/${named}`) || file.startsWith(`${named}/`);
+}
+function ruleMatch(appliesWhen, files, have) {
+  const why2 = [];
+  for (const line of appliesWhen) {
+    const paths = namedPaths(line);
+    for (const token of paths) {
+      const file = files.find((f) => pathMatches(token, f));
+      if (file && !why2.includes(file)) why2.push(file);
+    }
+    if (paths.length) continue;
+    const own = [...words(line)];
+    const shared = own.filter((w) => have.has(w));
+    if (own.length && shared.length >= Math.ceil(own.length / 2)) {
+      for (const w of shared) if (!why2.includes(w)) why2.push(w);
+    }
+  }
+  return why2.slice(0, 6);
 }
 function packsCommand(repo, files, diff, offline = false) {
   if (diff?.includes("..."))
@@ -6098,16 +6165,9 @@ function packsCommand(repo, files, diff, offline = false) {
     result.files = change.files;
     result.matches = [];
     for (const rule of result.packs.flatMap((p) => p.rules)) {
-      const why2 = [...words([...rule.tags, ...rule.applies_when].join(" "))].filter(
-        (w) => have.has(w)
-      );
+      const why2 = ruleMatch(rule.applies_when, change.files, have);
       if (why2.length)
-        result.matches.push({
-          pack: rule.pack,
-          path: rule.path,
-          title: rule.title,
-          why: why2.slice(0, 6)
-        });
+        result.matches.push({ pack: rule.pack, path: rule.path, title: rule.title, why: why2 });
     }
   }
   return result;
@@ -6792,13 +6852,17 @@ var COMMANDS = {
   packs: {
     help: "Resolve the declared packs (or docs/context-packs/), fetch git sources at their ref, list each rule with its applies_when; --files or --diff list the rules a change touches. Exits 1 on a bad entry",
     options: {
-      files: { kind: "list", about: "a changed path to match the rules against (repeat it)" },
+      files: {
+        kind: "list",
+        about: "changed paths to match the rules against: --files a b, or repeat it"
+      },
       diff: {
         kind: "string",
         about: "match what differs from this base, committed or not; base..head reads the settings and packs at base and matches base against head"
       },
       offline: { kind: "flag", about: "read git sources from the cache only; fetch nothing" }
-    }
+    },
+    positionals: ["[paths...]"]
   },
   inventory: {
     help: "Branch, head, uncommitted files, worktrees and branches, with a warning for each worktree Git cannot read; no fetch"
@@ -6820,7 +6884,10 @@ var COMMANDS = {
   "user-facing": {
     help: "List changed files people would see, say whether the change needs a design review and suggest its review level",
     options: {
-      base: { kind: "string", about: "where the change starts (default: base_branch)" },
+      base: {
+        kind: "string",
+        about: "where the change starts (default: origin/<base_branch>, else base_branch)"
+      },
       head: {
         kind: "string",
         about: "commit to stop at (default: the working tree, untracked included)"
@@ -6994,7 +7061,14 @@ var COMMANDS = {
     positionals: ["path"]
   },
   report: { help: "Print a shareable text report from a JSON summary", positionals: ["content"] },
-  "qa-check": { help: "Validate a QA run against its scenario", positionals: ["scenario", "run"] },
+  "qa-check": {
+    help: "Validate a QA run against its scenario: qa-check <scenario> <run>, or --scenario and --run",
+    options: {
+      scenario: { kind: "string", about: "the scenario JSON file" },
+      run: { kind: "string", about: "the run JSON file" }
+    },
+    positionals: ["[scenario]", "[run]"]
+  },
   "qa-compare": {
     help: "Compare with/without-plugin runs",
     positionals: ["scenario", "with", "without"]
@@ -7065,7 +7139,7 @@ function parse2(command2, args, globals) {
   const wanted = spec.positionals ?? [];
   const variadic = /\.\.\.\]?$/.test(wanted.at(-1) ?? "");
   const least = wanted.filter((name) => !name.startsWith("[")).length;
-  if (variadic ? out._.length < least : out._.length !== wanted.length) {
+  if (out._.length < least || !variadic && out._.length > wanted.length) {
     const lists = Object.entries(options).filter(([, option]) => option.kind === "list").map(([name]) => `--${name}`);
     const hint = !wanted.length && lists.length ? ` (got ${out._.map((item) => JSON.stringify(item)).join(" ")}; repeat ${lists.join("/")})` : "";
     throw new WorkflowError(`${command2}: expects ${wanted.join(" ") || "no arguments"}${hint}`);
@@ -7206,8 +7280,13 @@ async function main(argv) {
     return 0;
   }
   if (!command2 || command2 === "--help" || command2 === "-h" || command2 === "help" || !COMMANDS[command2]) {
+    if (command2 && !["--help", "-h", "help"].includes(command2)) {
+      console.error(`Blocked: unknown command '${command2}'; the commands are below`);
+      console.error(usage());
+      return 2;
+    }
     console.log(usage());
-    return command2 && !["--help", "-h", "help"].includes(command2) ? 2 : 0;
+    return 0;
   }
   const later = {};
   const args = parse2(command2, rest, later);
@@ -7312,15 +7391,20 @@ async function main(argv) {
         cachedLister()
       );
       break;
-    case "packs":
-      if (args.files && args.diff) throw new WorkflowError("packs: pick one of --files and --diff");
+    case "packs": {
+      const files = [...args.files ?? [], ...args._];
+      if (args._.length && !args.files)
+        throw new WorkflowError(`packs: put the paths after --files: --files ${args._.join(" ")}`);
+      if (files.length && args.diff)
+        throw new WorkflowError("packs: pick one of --files and --diff");
       result = packsCommand(
         repo,
-        args.files,
+        files.length ? files : void 0,
         args.diff,
         Boolean(args.offline)
       );
       break;
+    }
     case "inventory": {
       const state = inventory(repo);
       for (const warning of state.warnings) console.error(`Warning: ${warning}`);
@@ -7341,7 +7425,9 @@ async function main(argv) {
       });
       break;
     case "user-facing": {
-      const base = args.base ?? settings.base_branch;
+      const named = settings.base_branch;
+      const remote = named && gitRun(repo, ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${named}`]);
+      const base = args.base ?? (remote && !remote.code ? `origin/${named}` : named);
       if (!base) throw new WorkflowError("user-facing: pass --base, or set base_branch");
       result = userFacing(
         repo,
@@ -7374,8 +7460,19 @@ async function main(argv) {
     case "report":
       process.stdout.write(textReport(json(positional(0))));
       return 0;
-    case "qa-check":
-      return qaCommand(command2, [positional(0), positional(1)]);
+    case "qa-check": {
+      const named = [args.scenario, args.run].filter((v) => v !== void 0).length;
+      if (named && args._.length)
+        throw new WorkflowError(
+          "qa-check: give the files as <scenario> <run> or with --scenario and --run, not both"
+        );
+      const [scenario, run3] = named ? [args.scenario, args.run] : [positional(0), positional(1)];
+      if (!scenario || !run3)
+        throw new WorkflowError(
+          "qa-check: expects <scenario> <run>, or --scenario <file> --run <file>"
+        );
+      return qaCommand(command2, [scenario, run3]);
+    }
     case "qa-compare":
       return qaCommand(command2, [positional(0), positional(1), positional(2)]);
     case "docs-check":

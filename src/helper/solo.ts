@@ -27,6 +27,7 @@ import { automerge, waitMerge } from './delivery/handoff.ts';
 import { run } from './git/execution.ts';
 import {
   freshRemoteState,
+  gitRun,
   inventory,
   WorkflowError,
   worktrees,
@@ -121,7 +122,10 @@ const COMMANDS: Record<string, Spec> = {
   packs: {
     help: 'Resolve the declared packs (or docs/context-packs/), fetch git sources at their ref, list each rule with its applies_when; --files or --diff list the rules a change touches. Exits 1 on a bad entry',
     options: {
-      files: { kind: 'list', about: 'a changed path to match the rules against (repeat it)' },
+      files: {
+        kind: 'list',
+        about: 'changed paths to match the rules against: --files a b, or repeat it',
+      },
       diff: {
         kind: 'string',
         about:
@@ -129,6 +133,7 @@ const COMMANDS: Record<string, Spec> = {
       },
       offline: { kind: 'flag', about: 'read git sources from the cache only; fetch nothing' },
     },
+    positionals: ['[paths...]'],
   },
   inventory: {
     help: 'Branch, head, uncommitted files, worktrees and branches, with a warning for each worktree Git cannot read; no fetch',
@@ -150,7 +155,10 @@ const COMMANDS: Record<string, Spec> = {
   'user-facing': {
     help: 'List changed files people would see, say whether the change needs a design review and suggest its review level',
     options: {
-      base: { kind: 'string', about: 'where the change starts (default: base_branch)' },
+      base: {
+        kind: 'string',
+        about: 'where the change starts (default: origin/<base_branch>, else base_branch)',
+      },
       head: {
         kind: 'string',
         about: 'commit to stop at (default: the working tree, untracked included)',
@@ -329,7 +337,14 @@ const COMMANDS: Record<string, Spec> = {
     positionals: ['path'],
   },
   report: { help: 'Print a shareable text report from a JSON summary', positionals: ['content'] },
-  'qa-check': { help: 'Validate a QA run against its scenario', positionals: ['scenario', 'run'] },
+  'qa-check': {
+    help: 'Validate a QA run against its scenario: qa-check <scenario> <run>, or --scenario and --run',
+    options: {
+      scenario: { kind: 'string', about: 'the scenario JSON file' },
+      run: { kind: 'string', about: 'the run JSON file' },
+    },
+    positionals: ['[scenario]', '[run]'],
+  },
   'qa-compare': {
     help: 'Compare with/without-plugin runs',
     positionals: ['scenario', 'with', 'without'],
@@ -412,7 +427,7 @@ function parse(command: string, args: string[], globals: Globals): Parsed {
   const wanted = spec.positionals ?? [];
   const variadic = /\.\.\.\]?$/.test(wanted.at(-1) ?? '');
   const least = wanted.filter((name) => !name.startsWith('[')).length;
-  if (variadic ? out._.length < least : out._.length !== wanted.length) {
+  if (out._.length < least || (!variadic && out._.length > wanted.length)) {
     const lists = Object.entries(options)
       .filter(([, option]) => option.kind === 'list')
       .map(([name]) => `--${name}`);
@@ -598,8 +613,14 @@ async function main(argv: string[]): Promise<number> {
     command === 'help' ||
     !COMMANDS[command]
   ) {
+    if (command && !['--help', '-h', 'help'].includes(command)) {
+      // Name the word: the whole usage alone left agents guessing which part was wrong.
+      console.error(`Blocked: unknown command '${command}'; the commands are below`);
+      console.error(usage());
+      return 2;
+    }
     console.log(usage());
-    return command && !['--help', '-h', 'help'].includes(command) ? 2 : 0;
+    return 0;
   }
   const later: Globals = {};
   const args = parse(command, rest, later);
@@ -723,15 +744,21 @@ async function main(argv: string[]): Promise<number> {
         cachedLister(),
       );
       break;
-    case 'packs':
-      if (args.files && args.diff) throw new WorkflowError('packs: pick one of --files and --diff');
+    case 'packs': {
+      // Paths after --files are more paths to match, as `--files a b` reads.
+      const files = [...((args.files as string[]) ?? []), ...args._];
+      if (args._.length && !args.files)
+        throw new WorkflowError(`packs: put the paths after --files: --files ${args._.join(' ')}`);
+      if (files.length && args.diff)
+        throw new WorkflowError('packs: pick one of --files and --diff');
       result = packsCommand(
         repo,
-        args.files as string[] | undefined,
+        files.length ? files : undefined,
         args.diff as string | undefined,
         Boolean(args.offline),
       );
       break;
+    }
     case 'inventory': {
       const state = inventory(repo);
       for (const warning of state.warnings) console.error(`Warning: ${warning}`);
@@ -752,7 +779,12 @@ async function main(argv: string[]): Promise<number> {
       });
       break;
     case 'user-facing': {
-      const base = (args.base as string) ?? settings.base_branch;
+      const named = settings.base_branch;
+      // The remote's copy of base_branch, when there is one: a local base branch is often stale
+      // in a worktree, or missing, and would count files from already-merged changes.
+      const remote =
+        named && gitRun(repo, ['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${named}`]);
+      const base = (args.base as string) ?? (remote && !remote.code ? `origin/${named}` : named);
       if (!base) throw new WorkflowError('user-facing: pass --base, or set base_branch');
       result = userFacing(
         repo,
@@ -785,8 +817,21 @@ async function main(argv: string[]): Promise<number> {
     case 'report':
       process.stdout.write(textReport(json(positional(0))));
       return 0;
-    case 'qa-check':
-      return qaCommand(command, [positional(0), positional(1)]);
+    case 'qa-check': {
+      const named = [args.scenario, args.run].filter((v) => v !== undefined).length;
+      if (named && args._.length)
+        throw new WorkflowError(
+          'qa-check: give the files as <scenario> <run> or with --scenario and --run, not both',
+        );
+      const [scenario, run] = named
+        ? [args.scenario as string | undefined, args.run as string | undefined]
+        : [positional(0), positional(1)];
+      if (!scenario || !run)
+        throw new WorkflowError(
+          'qa-check: expects <scenario> <run>, or --scenario <file> --run <file>',
+        );
+      return qaCommand(command, [scenario, run]);
+    }
     case 'qa-compare':
       return qaCommand(command, [positional(0), positional(1), positional(2)]);
     case 'docs-check':
