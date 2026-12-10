@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.66.0] - 2026-12-10
+
+### Added
+
+- A `publication_effect` setting (`unknown` or `automatic`) says a repo's merges may publish, so `authorization`, `merge` and `automerge` no longer report it as unknown there. There is no standing `none`: a PR can add publishing, so that answer is still given merge by merge. It is the newest settings key (template version 3), so `solo config` asks existing repos about it once.
+- `start --task NAME` keeps the user's merge permission answers (`--authorized`, `--publication-authorized`, `--publication-effect automatic`) for 12 hours, and every `authorization`, `gate`, `merge` and `automerge` under that task uses them. A hands-off run over several PRs gives its answers once instead of failing a first try on each PR. `answered_by` names the task, when the answers were given and for which goal; `start` refuses `--host-scope` (each command gives it) and `--publication-effect none` (each PR answers it); and a worktree's default record keeps none of them.
+
 ## [0.65.13] - 2026-12-10
 
 ### Added

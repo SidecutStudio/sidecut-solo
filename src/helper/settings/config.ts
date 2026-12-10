@@ -15,6 +15,11 @@ const OLD_LAYERS = ['solo-workflow.toml', 'solo-workflow.local.toml'] as const;
 export const REPO_LAYERS = new Set(['.solo/config.toml']);
 export const MERGE_POLICIES = ['ask', 'when-green', 'never'] as const;
 export const MERGE_METHODS = ['squash', 'merge', 'rebase'] as const;
+/**
+ * What merging into the base branch publishes, when the repo knows merges may publish. There is no
+ * "none": a PR can add publishing, so that answer is checked and given merge by merge.
+ */
+const PUBLICATION_SETTINGS = ['unknown', 'automatic'] as const;
 const WORKTREE_POLICIES = ['always', 'when-overlapping', 'never'] as const;
 const REVIEW_EFFORTS = ['low', 'medium', 'high'] as const;
 const DETAIL_LEVELS = ['short', 'full'] as const;
@@ -43,6 +48,7 @@ export const KEYS: Record<string, Kind> = {
   checks: 'table',
   merge: 'string',
   merge_method: 'string',
+  publication_effect: 'string',
   required_checks: 'list',
   worktrees: 'string',
   protected_paths: 'list',
@@ -91,6 +97,7 @@ export const KEY_ARRIVALS: Record<string, { template: number; release: string }>
   review_tier: { template: 2, release: '0.61.0' },
   deep_review_tier: { template: 2, release: '0.61.0' },
   agy_review_model: { template: 2, release: '0.61.0' },
+  publication_effect: { template: 3, release: '0.66.0' },
 };
 /** The current settings template version: the newest key's. */
 export const TEMPLATE_VERSION = Math.max(...Object.values(KEY_ARRIVALS).map((a) => a.template));
@@ -110,6 +117,7 @@ export function templateVersionOf(text: string): number | undefined {
 export const DEFAULTS = {
   merge: 'ask',
   merge_method: 'squash',
+  publication_effect: 'unknown',
   worktrees: 'when-overlapping',
   review: 'auto',
   review_tier: 'standard',
@@ -122,6 +130,7 @@ export const DEFAULTS = {
 const CHOICES: Record<string, readonly string[]> = {
   merge: MERGE_POLICIES,
   merge_method: MERGE_METHODS,
+  publication_effect: PUBLICATION_SETTINGS,
   worktrees: WORKTREE_POLICIES,
   review: REVIEW_POLICIES,
   review_tier: TIERS,
@@ -136,6 +145,7 @@ type Settings = {
   checks?: Record<string, string>;
   merge?: string;
   merge_method?: string;
+  publication_effect?: string;
   required_checks?: string[];
   worktrees?: string;
   protected_paths?: string[];
