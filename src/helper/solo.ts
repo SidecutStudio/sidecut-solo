@@ -1,6 +1,6 @@
 // Sidecut Solo helpers: settings, Git state, task records, bounded commands, CI checks, merging
 // and cleanup. Every command prints JSON (or text for `report` and `qa`). No autonomous scheduler.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 // The working directory identifies the caller's project; installed assets resolve from import.meta.
 import { cwd } from 'node:process';
@@ -978,8 +978,14 @@ async function main(argv: string[]): Promise<number> {
       break;
     }
     default: {
-      // Without --task, each worktree uses its own default record (see defaultTask).
-      const task = explicitTask ?? defaultTask(repo);
+      // Without --task, each worktree uses its own default record (see defaultTask), and cleanup
+      // uses the record that holds the worktree it's given.
+      let task = explicitTask ?? defaultTask(repo);
+      if (!explicitTask && command === 'cleanup' && positional(0)) {
+        const given = resolve(positional(0));
+        const path = existsSync(given) ? realpathSync(given) : given;
+        task = new Store(repo, task, command).ownerElsewhere(path)?.name ?? task;
+      }
       const store = new Store(repo, task, command);
       /** Start a record for a command that always runs under one, unless other work is uncertain. */
       const ensureRecord = (goal: string, before: string, purpose: string) => {
@@ -1062,11 +1068,12 @@ async function main(argv: string[]): Promise<number> {
             ? `Work on ${ref} in ${resolve(positional(0))}`
             : `Work in ${resolve(positional(0))}`);
         ensureRecord(goal, 'adding a worktree', 'this worktree');
-        if (args.adopt) result = adoptWorktree(store, positional(0));
+        // The task the record is under, for a later `cleanup --task`.
+        if (args.adopt) result = { ...adoptWorktree(store, positional(0)), task };
         else {
           const created = createWorktree(store, positional(0), ref);
           const next = installNext(created.path);
-          result = next ? { ...created, next } : created;
+          result = { ...created, task, ...(next ? { next } : {}) };
         }
       } else
         result = cleanupWorktree(

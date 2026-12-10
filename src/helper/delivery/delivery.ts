@@ -1475,6 +1475,41 @@ function soloCommand(argv: string[], task?: string): string {
   return `\`solo ${[...argv, ...(task ? ['--task', task] : [])].map(shellQuote).join(' ')}\``;
 }
 
+/** Folders that only hold package installs, build output or caches, rebuilt from the branch. */
+const REBUILDABLE = new Set([
+  'node_modules',
+  '.pnpm-store',
+  'dist',
+  'build',
+  '.output',
+  '.next',
+  '.nuxt',
+  '.svelte-kit',
+  '.astro',
+  '.vercel',
+  '.turbo',
+  '.cache',
+  '.parcel-cache',
+  '.vite',
+  'coverage',
+  'storybook-static',
+  'target',
+  '__pycache__',
+  '.venv',
+  '.pytest_cache',
+  '.mypy_cache',
+  '.ruff_cache',
+  '.tox',
+]);
+
+/** Whether an ignored path sits in a package install, build output or cache folder. */
+export function rebuildable(path: string): boolean {
+  const parts = path.replace(/^"|"$/g, '').split('/');
+  return (
+    parts.slice(0, -1).some((part) => REBUILDABLE.has(part)) || /\.(tsbuildinfo|pyc)$/.test(path)
+  );
+}
+
 export function cleanupWorktree(
   store: Store,
   destination: string,
@@ -1497,6 +1532,12 @@ export function cleanupWorktree(
       );
     }
     if (!owned || lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) {
+      const holder = owned ? undefined : store.ownerElsewhere(path)?.name;
+      if (holder)
+        throw new WorkflowError(
+          `Task '${store.name}' has no record of ${path}; task '${holder}' holds it. Run ` +
+            `${soloCommand(['cleanup', path, '--preserved-ref', preservedRef], holder)} instead.`,
+        );
       throw new WorkflowError(
         `Cleanup limited to this task's recorded worktrees, and task '${store.name}' has no record of ${path}. ` +
           `If the worktree is this task's to remove, record it with ${adopt} from this checkout, then run cleanup again.`,
@@ -1505,17 +1546,21 @@ export function cleanupWorktree(
     const before = inventory(path);
     if (!owns(owned))
       throw new WorkflowError('Worktree creation identity changed; preserve replacement worktree');
-    // Includes ignored files: they may contain valuable local artifacts.
-    const dirty = git(path, ['status', '--porcelain', '--untracked-files=all', '--ignored']);
-    if (dirty) {
-      const entries = dirty
-        .split('\n')
-        .map((line) => line.trim())
-        .filter(Boolean);
+    // Includes ignored files: they may contain valuable local artifacts. Package installs and
+    // build output are rebuilt from the branch, so they never hold the worktree back.
+    const entries = git(path, ['status', '--porcelain', '--untracked-files=all', '--ignored'])
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line && !(line.startsWith('!! ') && rebuildable(line.slice(3))));
+    if (entries.length) {
       const sample = entries.slice(0, 3).join(', ');
       const more = entries.length > 3 ? ', ...' : '';
+      const ignoredOnly = entries.every((line) => line.startsWith('!! '));
       throw new WorkflowError(
-        `Worktree has tracked, untracked or ignored work; preserve first (${sample}${more})`,
+        `Worktree has tracked, untracked or ignored work; preserve first (${sample}${more})` +
+          (ignoredOnly
+            ? `. They're all ignored files: if none is worth keeping, \`git -C ${shellQuote(path)} clean -fdX\` deletes them, then run cleanup again.`
+            : ''),
       );
     }
     const durableRef = git(store.repo, ['rev-parse', '--symbolic-full-name', preservedRef]);
