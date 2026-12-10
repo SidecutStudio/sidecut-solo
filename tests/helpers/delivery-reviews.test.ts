@@ -336,6 +336,9 @@ describe('saved reviews and stacked PRs', () => {
     expect(out.stdout).toContain('--owner-approved');
     expect(out.stdout).toContain('never after a fix-diff review that left them');
     expect(out.stdout).toContain("style of the repo's last 20 commit subjects");
+    // The paragraph goes to stdout alone, and says what to do when its launcher path goes stale.
+    expect(out.stderr).toBe('');
+    expect(out.stdout).toContain('ask your parent for a fresh `solo brief`');
   });
 
   test('brief asks for Conventional Commits when commit_style says so', () => {
