@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.66.4] - 2026-12-10
+
+### Fixed
+
+- `brief` tells a subagent that its launcher path is where the plugin is installed now, and that if the path is gone, it should ask its parent for a fresh brief rather than search for another copy. A test pins `brief` to stdout only.
+
 ## [0.66.3] - 2026-12-10
 
 ### Fixed
