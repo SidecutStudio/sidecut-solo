@@ -491,7 +491,7 @@ function newer(remote: string, local: string): boolean {
  * Fetch the remote default branch first; fail closed on stale or unavailable remote state.
  * Does not check out or merge. The optional version comparison is for an intended release.
  */
-export function freshRemoteState(repo: string, remote = 'origin', versionPath?: string) {
+export function freshRemoteState(repo: string, remote = 'origin', versionPaths: string[] = []) {
   try {
     // A leading dash would reach git as its own option (--upload-pack runs a program).
     if (remote.startsWith('-')) throw new WorkflowError('remote must be a remote name or URL');
@@ -508,30 +508,35 @@ export function freshRemoteState(repo: string, remote = 'origin', versionPath?: 
     );
     if (fetched.code) throw new WorkflowError(fetched.stderr.trim() || 'fetch failed');
     const head = git(repo, ['rev-parse', '--verify', 'FETCH_HEAD^{commit}']);
-    const output: Record<string, string> = {
+    const output: Record<string, unknown> = {
       remote,
       default_branch: branchRef.replace(/^refs\/heads\//, ''),
       fetched_head: head,
       remote_state: 'verified',
     };
-    if (versionPath !== undefined) {
-      const relativePath = normalize(versionPath);
-      if (!versionPath || isAbsolute(versionPath) || relativePath.split('/').includes('..')) {
-        throw new WorkflowError('version path must stay relative to the repository');
-      }
-      const local = JSON.parse(readFileSync(join(repo, relativePath), 'utf8')).version;
-      const remoteValue = JSON.parse(git(repo, ['show', `${head}:${relativePath}`])).version;
-      if (!STABLE.test(local) || !STABLE.test(remoteValue)) {
-        throw new WorkflowError('version comparison needs stable X.Y.Z versions');
-      }
-      Object.assign(output, {
-        version_path: relativePath,
-        local_version: local,
-        remote_version: remoteValue,
+    if (versionPaths.length) {
+      // Every path is read and compared before any collision is reported, so one run names them all.
+      const versions = versionPaths.map((versionPath) => {
+        const relativePath = normalize(versionPath);
+        if (!versionPath || isAbsolute(versionPath) || relativePath.split('/').includes('..')) {
+          throw new WorkflowError('version path must stay relative to the repository');
+        }
+        const local = JSON.parse(readFileSync(join(repo, relativePath), 'utf8')).version;
+        const remoteValue = JSON.parse(git(repo, ['show', `${head}:${relativePath}`])).version;
+        if (!STABLE.test(local) || !STABLE.test(remoteValue)) {
+          throw new WorkflowError(
+            `version comparison needs stable X.Y.Z versions (${relativePath}: local ${local}, remote ${remoteValue})`,
+          );
+        }
+        return { version_path: relativePath, local_version: local, remote_version: remoteValue };
       });
-      if (newer(remoteValue, local)) {
+      // One path keeps the flat fields earlier callers read; every path is listed under versions.
+      if (versions.length === 1) Object.assign(output, versions[0]);
+      output.versions = versions;
+      const collisions = versions.filter((item) => newer(item.remote_version, item.local_version));
+      if (collisions.length) {
         throw new WorkflowError(
-          `release version collision: remote ${branchRef} is ${remoteValue}, local ${relativePath} is ${local}; bump or reconcile before shipping`,
+          `release version collision: remote ${branchRef} is ${collisions.map((item) => `${item.remote_version} where local ${item.version_path} is ${item.local_version}`).join('; ')}; bump or reconcile before shipping`,
         );
       }
       output.version_gate = 'passed';

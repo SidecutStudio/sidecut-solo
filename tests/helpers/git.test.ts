@@ -715,6 +715,36 @@ describe('remote-state', () => {
     expect(result.stderr).toContain('release version collision');
   });
 
+  test('every --version-path is checked, not only the last', () => {
+    const repo = withRemote();
+    writeFileSync(join(repo, 'other.json'), '{"version": "2.0.0"}\n');
+    git(repo, ['add', 'other.json']);
+    git(repo, ['commit', '-m', 'other']);
+    git(repo, ['push', 'origin', 'main']);
+    // plugin.json still matches the remote; other.json is bumped. Before, only the last path counted.
+    writeFileSync(join(repo, 'other.json'), '{"version": "2.1.0"}\n');
+    const blocked = cli([
+      ...['--repo', repo, 'remote-state'],
+      ...['--version-path', 'plugin.json', '--version-path', 'other.json'],
+    ]);
+    expect(blocked.code).toBe(2);
+    expect(blocked.stderr).toContain('release version collision');
+    expect(blocked.stderr).toContain('plugin.json');
+    expect(blocked.stderr).not.toContain('other.json');
+    writeFileSync(join(repo, 'plugin.json'), '{"version": "1.1.0"}\n');
+    const passed = JSON.parse(
+      cli([
+        ...['--repo', repo, 'remote-state'],
+        ...['--version-path', 'plugin.json', '--version-path', 'other.json'],
+      ]).stdout,
+    );
+    expect(passed.version_gate).toBe('passed');
+    expect(passed.versions.map((item: { version_path: string }) => item.version_path)).toEqual([
+      'plugin.json',
+      'other.json',
+    ]);
+  });
+
   test('an unreachable remote is unverified, never assumed current', () => {
     const { repo } = makeRepo();
     git(repo, ['remote', 'add', 'origin', join(scratch(), 'missing.git')]);

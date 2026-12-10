@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.65.6] - 2026-12-10
+
+### Fixed
+
+- `remote-state` now checks every `--version-path` it is given. Before, a repeated `--version-path` kept only the last one, silently, so a collision in any other manifest went unnoticed. A collision names each path that collides, and the result lists every path under `versions`; one path still also gets the flat `version_path`, `local_version` and `remote_version` fields.
+
 ## [0.65.5] - 2026-12-10
 
 ### Fixed

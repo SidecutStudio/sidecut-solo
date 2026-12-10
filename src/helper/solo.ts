@@ -135,7 +135,13 @@ const COMMANDS: Record<string, Spec> = {
   },
   'remote-state': {
     help: 'Fetch and verify the remote default branch; --version-path blocks a version collision',
-    options: { remote: { kind: 'string' }, 'version-path': { kind: 'string' } },
+    options: {
+      remote: { kind: 'string' },
+      'version-path': {
+        kind: 'list',
+        about: 'a JSON manifest whose version must be newer than the remote one (repeat it)',
+      },
+    },
   },
   push: {
     help: "Push HEAD to the branch's upstream by name, never force, and confirm the remote tip",
@@ -729,7 +735,7 @@ async function main(argv: string[]): Promise<number> {
       result = freshRemoteState(
         repo,
         (args.remote as string) ?? 'origin',
-        args['version-path'] as string | undefined,
+        (args['version-path'] as string[] | undefined) ?? [],
       );
       break;
     case 'push':
