@@ -17,6 +17,15 @@ const DEEP: [string, RegExp[]][] = [
     ],
   ],
   [
+    // A scanner's exclude or allow list decides which leaks go unreported, however small the edit.
+    'what a secret scan skips',
+    [
+      // Settings and lists only: a scanner's name on code or docs, such as gitleaks-parser.ts, isn't one.
+      /(^|\/)\.?(trufflehog|gitleaks|ggshield|gitguardian)[^/]*\.(txt|ya?ml|toml|json|ini|cfg|conf)$/i,
+      /(^|\/)\.(gitleaksignore|trufflehogignore|talismanrc|secrets\.baseline)$/,
+    ],
+  ],
+  [
     'payments or billing',
     [
       /(^|[/_.-])(pay|payment|billing|invoice|checkout|stripe|subscription|price|pricing|refund|wallet)s?([/_.-]|$)/i,
@@ -63,16 +72,39 @@ const INSTRUCTIONS = [
   /(^|\/)agents\/[^/]+\.toml$/,
 ];
 
+/** An option that sets what a scan step leaves out, such as TruffleHog's `exclude-paths`, as a
+ * POSIX extended regex for `git diff -G`. */
+export const SCAN_SKIP_OPTION = 'exclude[-_](paths|globs|detectors)';
+const SCAN_SKIP_LINE = new RegExp(`^[+-](?![+-]).*${SCAN_SKIP_OPTION}`, 'im');
+/** A secret scanner named near that line, so other tools' exclude options don't count. */
+const SCANNER =
+  /trufflehog|gitleaks|ggshield|detect-secrets|talisman|scan-secrets|secret[-_ ]?scan/i;
+
+/** Whether a unified diff changes what a secret scan step skips, judged per file section. */
+export function changesScanSkips(diff: string) {
+  return diff
+    .split(/^diff --git /m)
+    .some((section) => SCAN_SKIP_LINE.test(section) && SCANNER.test(section));
+}
+
 const LARGE_FILES = 40;
 const LARGE_LINES = 1500;
 const SMALL_LINES = 10;
 
-export function reviewLevel(paths: string[], lines: number, policy: ReviewPolicy = 'auto') {
+/** `diff` is the change's unified diff with some context, read for scan steps' exclude lines. */
+export function reviewLevel(
+  paths: string[],
+  lines: number,
+  policy: ReviewPolicy = 'auto',
+  diff = '',
+) {
   const files = [...new Set(paths)];
   const reasons: string[] = [];
   for (const [why, res] of DEEP) {
     if (files.some((p) => res.some((re) => re.test(p)))) reasons.push(why);
   }
+  if (!reasons.includes('what a secret scan skips') && changesScanSkips(diff))
+    reasons.push('what a secret scan skips');
   if (files.length > LARGE_FILES || lines > LARGE_LINES) reasons.push('a large change');
   let level: ReviewLevel;
   if (reasons.length || policy === 'deep') level = 'deep';

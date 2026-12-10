@@ -1380,6 +1380,15 @@ var DEEP = [
     ]
   ],
   [
+    // A scanner's exclude or allow list decides which leaks go unreported, however small the edit.
+    "what a secret scan skips",
+    [
+      // Settings and lists only: a scanner's name on code or docs, such as gitleaks-parser.ts, isn't one.
+      /(^|\/)\.?(trufflehog|gitleaks|ggshield|gitguardian)[^/]*\.(txt|ya?ml|toml|json|ini|cfg|conf)$/i,
+      /(^|\/)\.(gitleaksignore|trufflehogignore|talismanrc|secrets\.baseline)$/
+    ]
+  ],
+  [
     "payments or billing",
     [
       /(^|[/_.-])(pay|payment|billing|invoice|checkout|stripe|subscription|price|pricing|refund|wallet)s?([/_.-]|$)/i
@@ -1421,15 +1430,23 @@ var INSTRUCTIONS = [
   /(^|\/)specification\.md$/i,
   /(^|\/)agents\/[^/]+\.toml$/
 ];
+var SCAN_SKIP_OPTION = "exclude[-_](paths|globs|detectors)";
+var SCAN_SKIP_LINE = new RegExp(`^[+-](?![+-]).*${SCAN_SKIP_OPTION}`, "im");
+var SCANNER = /trufflehog|gitleaks|ggshield|detect-secrets|talisman|scan-secrets|secret[-_ ]?scan/i;
+function changesScanSkips(diff) {
+  return diff.split(/^diff --git /m).some((section) => SCAN_SKIP_LINE.test(section) && SCANNER.test(section));
+}
 var LARGE_FILES = 40;
 var LARGE_LINES = 1500;
 var SMALL_LINES = 10;
-function reviewLevel(paths, lines, policy = "auto") {
+function reviewLevel(paths, lines, policy = "auto", diff = "") {
   const files = [...new Set(paths)];
   const reasons = [];
   for (const [why2, res] of DEEP) {
     if (files.some((p) => res.some((re) => re.test(p)))) reasons.push(why2);
   }
+  if (!reasons.includes("what a secret scan skips") && changesScanSkips(diff))
+    reasons.push("what a secret scan skips");
   if (files.length > LARGE_FILES || lines > LARGE_LINES) reasons.push("a large change");
   let level;
   if (reasons.length || policy === "deep") level = "deep";
@@ -4781,15 +4798,40 @@ function userFacing(dir, base, head, policy) {
     if (added === "-") return sum + BINARY_LINES;
     return sum + (Number(added) || 0) + (Number(deleted) || 0);
   }, 0);
+  const diffText = (range) => {
+    const files = lines(
+      git(
+        repo,
+        ["diff", "-z", "--name-only", "--no-renames", "-G", SCAN_SKIP_OPTION, range],
+        false
+      )
+    );
+    if (!files.length) return "";
+    return git(
+      repo,
+      [
+        "diff",
+        "-U10",
+        "--no-renames",
+        "--no-color",
+        range,
+        "--",
+        ...files.map((f) => `:(literal)${f}`)
+      ],
+      false
+    );
+  };
   let headLabel;
   let paths;
   let changed;
+  let diff;
   if (head) {
     headLabel = git(repo, ["rev-parse", "--verify", `${head}^{commit}`]);
     paths = lines(
       git(repo, ["diff", "--name-only", "--no-renames", "-z", `${baseSha}...${headLabel}`], false)
     );
     changed = changedLines(`${baseSha}...${headLabel}`);
+    diff = diffText(`${baseSha}...${headLabel}`);
   } else {
     headLabel = "working tree";
     const from = git(repo, ["merge-base", baseSha, "HEAD"]);
@@ -4798,19 +4840,30 @@ function userFacing(dir, base, head, policy) {
       ...lines(git(repo, ["diff", "--name-only", "--no-renames", "-z", from], false)),
       ...untracked
     ];
-    changed = changedLines(from) + untracked.reduce((sum, p) => {
+    const untrackedText = untracked.map((p) => {
       try {
-        return sum + readFileSync7(join9(repo, p), "utf8").split("\n").length;
+        return { p, text: readFileSync7(join9(repo, p), "utf8") };
       } catch {
-        return sum;
+        return { p, text: null };
       }
-    }, 0);
+    });
+    changed = changedLines(from) + untrackedText.reduce(
+      (sum, { text }) => sum + (text === null ? 0 : text.split("\n").length),
+      0
+    );
+    diff = [
+      diffText(from),
+      ...untrackedText.map(
+        ({ p, text }) => `diff --git a/${p} b/${p}
+${(text ?? "").replace(/^/gm, "+")}`
+      )
+    ].join("\n");
   }
   return {
     base: baseSha,
     head: headLabel,
     ...classify(paths),
-    review: reviewLevel(paths, changed, policy)
+    review: reviewLevel(paths, changed, policy, diff)
   };
 }
 

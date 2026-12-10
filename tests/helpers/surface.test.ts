@@ -116,3 +116,31 @@ describe('a visual change invoked through review gets the design pass', () => {
     );
   });
 });
+
+test('a changed exclude on a secret scan step raises the suggested review to deep', () => {
+  const { repo } = makeRepo();
+  mkdirSync(join(repo, '.github', 'actions', 'check'), { recursive: true });
+  const step = (exclude: string) =>
+    [
+      'runs:',
+      '  using: composite',
+      '  steps:',
+      '    - name: Scan for secrets',
+      '      shell: bash',
+      `      run: trufflehog git file://. --fail --exclude-paths ${exclude}`,
+      '',
+    ].join('\n');
+  commit(repo, '.github/actions/check/action.yml', step('.github/scan-skip.txt'), 'scan');
+  const base = git(repo, ['rev-parse', 'HEAD']);
+  const review = (args: string[]) =>
+    JSON.parse(cli(['--repo', repo, 'user-facing', '--base', base, ...args]).stdout).review;
+  writeFileSync(join(repo, '.github', 'actions', 'check', 'action.yml'), step('skip.txt'));
+  expect(review([])).toMatchObject({ level: 'deep', reasons: ['what a secret scan skips'] });
+  git(repo, ['commit', '-qam', 'narrow the exclude']);
+  expect(review(['--head', 'HEAD'])).toMatchObject({
+    level: 'deep',
+    reasons: ['what a secret scan skips'],
+  });
+  writeFileSync(join(repo, '.github', 'trufflehog-exclude.txt'), '^fixtures/\n');
+  expect(review([]).reasons).toEqual(['what a secret scan skips']);
+});

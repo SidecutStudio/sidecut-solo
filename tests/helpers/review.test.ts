@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { type ReviewLevel, reviewLevel } from '../../src/helper/review/review.ts';
+import { changesScanSkips, type ReviewLevel, reviewLevel } from '../../src/helper/review/review.ts';
 
 describe('review level', () => {
   const cases: [string, string[], number, ReviewLevel][] = [
@@ -55,6 +55,13 @@ describe('review level', () => {
     ['a plugin hook', ['plugins/x/hooks/pre-tool-use-guard.mjs'], 2, 'deep'],
     ['the merge policy', ['solo-workflow.toml'], 1, 'deep'],
     ['a large rewrite', Array.from({ length: 41 }, (_, i) => `src/f${i}.ts`), 900, 'deep'],
+    ['a TruffleHog exclude file', ['.github/trufflehog-exclude.txt'], 5, 'deep'],
+    ['a gitleaks allow list', ['.gitleaks.toml'], 2, 'deep'],
+    ['a gitleaks ignore file', ['.gitleaksignore'], 1, 'deep'],
+    ['a detect-secrets baseline', ['.secrets.baseline'], 4, 'deep'],
+    ['a TruffleHog ignore file', ['.trufflehogignore'], 1, 'deep'],
+    ['code named after a scanner', ['src/gitleaks-parser.ts'], 4, 'light'],
+    ['docs named after a scanner', ['docs/trufflehog-guide.md'], 4, 'light'],
     ['many changed lines', ['src/a.ts', 'src/b.ts', 'src/c.ts'], 1600, 'deep'],
   ];
   for (const [name, paths, lines, level] of cases) {
@@ -75,5 +82,86 @@ describe('review level', () => {
   test('review = "light" keeps standard changes same-agent but never lowers a deep area', () => {
     expect(reviewLevel(['src/a.ts', 'src/b.ts', 'src/c.ts'], 200, 'light').level).toBe('light');
     expect(reviewLevel(['src/auth/a.ts'], 2, 'light').level).toBe('deep');
+  });
+
+  describe('a change to what a secret scan skips', () => {
+    const section = (path: string, body: string) => `diff --git a/${path} b/${path}\n${body}`;
+    const scanStep = section(
+      '.github/actions/check/action.yml',
+      [
+        '@@ -10,6 +10,6 @@ runs:',
+        '     - name: Scan for secrets',
+        '       uses: trufflesecurity/trufflehog@6c05c4a00b91aa542267d8e32a8254774799d68d',
+        '       with:',
+        '-        exclude-paths: .github/trufflehog-exclude.txt',
+        '+        exclude-paths: .github/scan-skip.txt',
+      ].join('\n'),
+    );
+
+    test('names the reason for an exclude or allow file', () => {
+      expect(reviewLevel(['.github/trufflehog-exclude.txt'], 5).reasons).toEqual([
+        'what a secret scan skips',
+      ]);
+    });
+
+    test("an edit to a scan step's exclude-paths is deep, outside workflows too", () => {
+      const paths = ['.github/actions/check/action.yml'];
+      expect(reviewLevel(paths, 2).level).toBe('light');
+      expect(reviewLevel(paths, 2, 'auto', scanStep)).toEqual({
+        level: 'deep',
+        reasons: ['what a secret scan skips'],
+        files: 1,
+        lines: 2,
+      });
+      expect(reviewLevel(paths, 2, 'light', scanStep).level).toBe('deep');
+    });
+
+    test('a workflow diff that changes exclude-paths names the secret scan as well', () => {
+      const diff = scanStep.replaceAll(
+        '.github/actions/check/action.yml',
+        '.github/workflows/check.yml',
+      );
+      expect(reviewLevel(['.github/workflows/check.yml'], 2, 'auto', diff).reasons).toEqual([
+        'delivery and its guards',
+        'what a secret scan skips',
+      ]);
+    });
+
+    test('ordinary small edits keep their level', () => {
+      const bump = section(
+        '.github/actions/check/action.yml',
+        [
+          '@@ -4,4 +4,4 @@ runs:',
+          '     - uses: actions/setup-node@v4',
+          '       with:',
+          '-        node-version: 22',
+          '+        node-version: 24',
+        ].join('\n'),
+      );
+      expect(reviewLevel(['.github/actions/check/action.yml'], 2, 'auto', bump).level).toBe(
+        'light',
+      );
+      // A workflow is deep for delivery anyway; an unrelated edit doesn't add the secrets reason.
+      expect(
+        reviewLevel(
+          ['.github/workflows/check.yml'],
+          2,
+          'auto',
+          bump.replaceAll('actions/check/action', 'workflows/check'),
+        ).reasons,
+      ).toEqual(['delivery and its guards']);
+      // Another tool's exclude option, with no secret scanner in sight.
+      const links = section(
+        '.github/actions/links/action.yml',
+        [
+          '@@ -3,3 +3,3 @@',
+          '     - uses: lycheeverse/lychee-action@v2',
+          '-      exclude-paths: a',
+          '+      exclude-paths: b',
+        ].join('\n'),
+      );
+      expect(changesScanSkips(links)).toBe(false);
+      expect(changesScanSkips(`${links}\n${scanStep}`)).toBe(true);
+    });
   });
 });

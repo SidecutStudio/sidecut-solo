@@ -39,7 +39,7 @@ Find defects supported by evidence and report the limits of the review.
 | --- | --- | --- |
 | light | Only prose docs, lockfiles with their `package.json`, licences and images, or 10 changed lines or fewer in one source file; never instructions for agents, specifications or deep areas | A careful same-agent pass, recorded as same-agent. No worker. |
 | standard | Ordinary features and fixes, and changes to skills, references, agent instructions or specifications | One independent reviewer on the review model and effort below, then a same-agent check of its claims |
-| deep | Sign-in, accounts, secrets, tokens, encryption, payments, stored data, CI and release machinery, hooks, host settings, the merge policy, code owners, or over 40 files or 1,500 lines | One reviewer on the `deep_review` model below. Use the refuter only on surprising blocker or major findings |
+| deep | Sign-in, accounts, secrets, what a secret scan skips (a scanner's exclude or allow file, or `exclude-paths` on a scan step), tokens, encryption, payments, stored data, CI and release machinery, hooks, host settings, the merge policy, code owners, or over 40 files or 1,500 lines | One reviewer on the `deep_review` model below. Use the refuter only on surprising blocker or major findings |
 
 The `review` setting changes the default. `auto` uses the table. `deep` makes every change deep, as before levels existed. `light` makes every change below deep same-agent, agent instructions included; a deep area stays deep.
 
