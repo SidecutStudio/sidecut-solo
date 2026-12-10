@@ -21,7 +21,7 @@ For project requests, run `solo config` for the target checkout before the hands
 | Need | Skill |
 | --- | --- |
 | Choose between workable approaches | `solo-decide` |
-| Design a new page, site or visual identity | `solo-decide` |
+| Design a new page, site, visual identity or product section | `solo-decide` |
 | Check outside facts and current documentation | `solo-research` |
 | Find an unexplained failure's cause | `solo-debug` |
 | Sequence settled work with checks | `solo-plan` |

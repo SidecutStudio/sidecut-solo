@@ -2,7 +2,7 @@
 
 ## What it does
 
-Helps you choose between approaches, or find a direction for a new page or visual identity. It compares two or three real options against your project, recommends one and names the cheapest test that could prove it wrong.
+Helps you choose between approaches, or find a direction for a new page, visual identity or section of an existing product. It compares two or three real options against your project, recommends one and names the cheapest test that could prove it wrong.
 
 ## When to reach for it
 
