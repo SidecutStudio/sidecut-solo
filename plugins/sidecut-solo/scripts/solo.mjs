@@ -4637,19 +4637,36 @@ function schemaErrors(schema2, value, at = "$") {
 function schema(name) {
   return JSON.parse(readFileSync6(join8(SCHEMAS, `${name}.schema.json`), "utf8"));
 }
+var STATUSES = ["pass", "fail", "blocked", "not_run"];
+function summaryStatus(checks) {
+  const statuses = new Set(checks.map((check) => check?.status));
+  return ["fail", "blocked", "not_run"].find((status) => statuses.has(status)) ?? "pass";
+}
+function statusProblem(run3) {
+  if (!STATUSES.includes(run3?.status) || !Array.isArray(run3?.checks)) return void 0;
+  if (run3.checks.some((item) => !STATUSES.includes(item?.status))) return void 0;
+  const expected = summaryStatus(run3.checks);
+  if (run3.status === expected) return void 0;
+  const check = run3.checks.find((item) => item?.status === expected);
+  const because = check ? `check ${JSON.stringify(check.id)} is ${expected}` : "every check passed";
+  return `run $.status: is ${JSON.stringify(run3.status)} but ${because}; set status to ${JSON.stringify(expected)}`;
+}
+var STATUS_RULE_ERROR = /^run \$\.checks(\[\d+\]\.status: must be "pass"|: has no matching item|: matches a forbidden form)$/;
 function runProblems(scenario, run3) {
+  const status = statusProblem(run3);
   const found = [
     ...schemaErrors(schema("scenario"), scenario).map((e) => `scenario ${e}`),
-    ...schemaErrors(schema("run"), run3).map((e) => `run ${e}`)
+    ...schemaErrors(schema("run"), run3).map((e) => `run ${e}`).filter((e) => !(status && STATUS_RULE_ERROR.test(e)))
   ];
+  if (status && !found.includes(status)) found.push(status);
   if (run3?.kind === "session" && run3.comparison)
     found.push("A session record is single-arm; a with/without pair needs dogfood runs");
   if (found.length) return found;
   if (run3.skills?.length) {
     const used = [...new Set(run3.skills.map((skill) => skill.invocation))];
-    const summary3 = used.length === 1 ? used[0] : "mixed";
-    if (run3.invocation !== summary3)
-      found.push(`Run invocation must be ${summary3} to match its skills`);
+    const summary2 = used.length === 1 ? used[0] : "mixed";
+    if (run3.invocation !== summary2)
+      found.push(`Run invocation must be ${summary2} to match its skills`);
   } else if (run3.invocation === "mixed") found.push("A mixed invocation needs a skills list");
   if (run3.scenario_id !== scenario.id || run3.scenario_version !== scenario.version) {
     found.push("Scenario ID/version mismatch");
@@ -4662,9 +4679,6 @@ function runProblems(scenario, run3) {
   if ([...new Set(expected)].sort().join() !== [...new Set(actual)].sort().join()) {
     found.push("Missing or unknown check IDs");
   }
-  const statuses = new Set(run3.checks.map((check) => check.status));
-  const summary2 = ["fail", "blocked", "not_run"].find((status) => statuses.has(status)) ?? "pass";
-  if (run3.status !== summary2) found.push("Summary status does not match check results");
   const byId = new Map(run3.checks.map((check) => [check.id, check]));
   const ids = run3.findings.map((finding) => finding.id);
   if (new Set(ids).size !== ids.length) found.push("Duplicate finding IDs");
@@ -4675,8 +4689,10 @@ function runProblems(scenario, run3) {
       found.push("Defect must reference a failed check");
   }
   const { started_at: start, finished_at: finish } = run3;
-  if (start === null !== (finish === null))
-    found.push("Capture both timestamps or leave both unknown");
+  if (start === null !== (finish === null)) {
+    const [set, unset] = start === null ? ["finished_at", "started_at"] : ["started_at", "finished_at"];
+    found.push(`run $.${unset}: is null while ${set} is set; record both times or leave both null`);
+  }
   if (start !== null && finish !== null && Date.parse(finish) < Date.parse(start)) {
     found.push("Run finished before it started");
   }
@@ -7040,7 +7056,14 @@ var COMMANDS = {
     positionals: ["path"]
   },
   report: { help: "Print a shareable text report from a JSON summary", positionals: ["content"] },
-  "qa-check": { help: "Validate a QA run against its scenario", positionals: ["scenario", "run"] },
+  "qa-check": {
+    help: "Validate a QA run against its scenario: qa-check <scenario> <run>, or --scenario and --run",
+    options: {
+      scenario: { kind: "string", about: "the scenario JSON file" },
+      run: { kind: "string", about: "the run JSON file" }
+    },
+    positionals: ["[scenario]", "[run]"]
+  },
   "qa-compare": {
     help: "Compare with/without-plugin runs",
     positionals: ["scenario", "with", "without"]
@@ -7111,7 +7134,7 @@ function parse2(command2, args, globals) {
   const wanted = spec.positionals ?? [];
   const variadic = /\.\.\.\]?$/.test(wanted.at(-1) ?? "");
   const least = wanted.filter((name) => !name.startsWith("[")).length;
-  if (variadic ? out._.length < least : out._.length !== wanted.length) {
+  if (out._.length < least || !variadic && out._.length > wanted.length) {
     const lists = Object.entries(options).filter(([, option]) => option.kind === "list").map(([name]) => `--${name}`);
     const hint = !wanted.length && lists.length ? ` (got ${out._.map((item) => JSON.stringify(item)).join(" ")}; repeat ${lists.join("/")})` : "";
     throw new WorkflowError(`${command2}: expects ${wanted.join(" ") || "no arguments"}${hint}`);
@@ -7254,8 +7277,13 @@ async function main(argv) {
     return 0;
   }
   if (!command2 || command2 === "--help" || command2 === "-h" || command2 === "help" || !COMMANDS[command2]) {
+    if (command2 && !["--help", "-h", "help"].includes(command2)) {
+      console.error(`Blocked: unknown command '${command2}'; the commands are below`);
+      console.error(usage());
+      return 2;
+    }
     console.log(usage());
-    return command2 && !["--help", "-h", "help"].includes(command2) ? 2 : 0;
+    return 0;
   }
   const later = {};
   const args = parse2(command2, rest, later);
@@ -7429,8 +7457,19 @@ async function main(argv) {
     case "report":
       process.stdout.write(textReport(json(positional(0))));
       return 0;
-    case "qa-check":
-      return qaCommand(command2, [positional(0), positional(1)]);
+    case "qa-check": {
+      const named = [args.scenario, args.run].filter((v) => v !== void 0).length;
+      if (named && args._.length)
+        throw new WorkflowError(
+          "qa-check: give the files as <scenario> <run> or with --scenario and --run, not both"
+        );
+      const [scenario, run3] = named ? [args.scenario, args.run] : [positional(0), positional(1)];
+      if (!scenario || !run3)
+        throw new WorkflowError(
+          "qa-check: expects <scenario> <run>, or --scenario <file> --run <file>"
+        );
+      return qaCommand(command2, [scenario, run3]);
+    }
     case "qa-compare":
       return qaCommand(command2, [positional(0), positional(1), positional(2)]);
     case "docs-check":

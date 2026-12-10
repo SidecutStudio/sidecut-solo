@@ -87,12 +87,43 @@ function schema(name: 'scenario' | 'run'): Json {
   return JSON.parse(readFileSync(join(SCHEMAS, `${name}.schema.json`), 'utf8'));
 }
 
+const STATUSES = ['pass', 'fail', 'blocked', 'not_run'];
+
+/** The run status its checks give: the first of fail, blocked and not_run any check has. */
+function summaryStatus(checks: Json[]): string {
+  const statuses = new Set(checks.map((check: Json) => check?.status));
+  return ['fail', 'blocked', 'not_run'].find((status) => statuses.has(status)) ?? 'pass';
+}
+
+/**
+ * A run whose status disagrees with its checks fails the schema's status rules at the checks;
+ * name the field to change instead: the checks record what happened, the status sums them up.
+ */
+function statusProblem(run: Json): string | undefined {
+  if (!STATUSES.includes(run?.status) || !Array.isArray(run?.checks)) return undefined;
+  // A check with a status outside the list gets the schema's own error; a summary would guess.
+  if (run.checks.some((item: Json) => !STATUSES.includes(item?.status))) return undefined;
+  const expected = summaryStatus(run.checks);
+  if (run.status === expected) return undefined;
+  const check = run.checks.find((item: Json) => item?.status === expected);
+  const because = check ? `check ${JSON.stringify(check.id)} is ${expected}` : 'every check passed';
+  return `run $.status: is ${JSON.stringify(run.status)} but ${because}; set status to ${JSON.stringify(expected)}`;
+}
+
+/** Schema errors the status rules raise at the checks, which `statusProblem` names instead. */
+const STATUS_RULE_ERROR =
+  /^run \$\.checks(\[\d+\]\.status: must be "pass"|: has no matching item|: matches a forbidden form)$/;
+
 /** Cross-document errors between a scenario and one run of it. */
 export function runProblems(scenario: Json, run: Json): string[] {
+  const status = statusProblem(run);
   const found = [
     ...schemaErrors(schema('scenario'), scenario).map((e) => `scenario ${e}`),
-    ...schemaErrors(schema('run'), run).map((e) => `run ${e}`),
+    ...schemaErrors(schema('run'), run)
+      .map((e) => `run ${e}`)
+      .filter((e) => !(status && STATUS_RULE_ERROR.test(e))),
   ];
+  if (status && !found.includes(status)) found.push(status);
   if (run?.kind === 'session' && run.comparison)
     found.push('A session record is single-arm; a with/without pair needs dogfood runs');
   if (found.length) return found;
@@ -113,9 +144,6 @@ export function runProblems(scenario: Json, run: Json): string[] {
   if ([...new Set(expected)].sort().join() !== [...new Set(actual)].sort().join()) {
     found.push('Missing or unknown check IDs');
   }
-  const statuses = new Set(run.checks.map((check: Json) => check.status));
-  const summary = ['fail', 'blocked', 'not_run'].find((status) => statuses.has(status)) ?? 'pass';
-  if (run.status !== summary) found.push('Summary status does not match check results');
   const byId = new Map(run.checks.map((check: Json) => [check.id, check]));
   const ids = run.findings.map((finding: Json) => finding.id);
   if (new Set(ids).size !== ids.length) found.push('Duplicate finding IDs');
@@ -126,8 +154,11 @@ export function runProblems(scenario: Json, run: Json): string[] {
       found.push('Defect must reference a failed check');
   }
   const { started_at: start, finished_at: finish } = run;
-  if ((start === null) !== (finish === null))
-    found.push('Capture both timestamps or leave both unknown');
+  if ((start === null) !== (finish === null)) {
+    const [set, unset] =
+      start === null ? ['finished_at', 'started_at'] : ['started_at', 'finished_at'];
+    found.push(`run $.${unset}: is null while ${set} is set; record both times or leave both null`);
+  }
   if (start !== null && finish !== null && Date.parse(finish) < Date.parse(start)) {
     found.push('Run finished before it started');
   }
