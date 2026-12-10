@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.65.11] - 2026-12-10
+
+### Fixed
+
+- `worktree` checks `--ref` before it starts anything. A ref that isn't a commit gets an error naming origin's default branch to pass instead.
+- `worktree` takes `--goal`, and without it the task's goal names the ref it started from.
+- `worktree` returns the install command to run next when the new checkout has a lockfile (npm, pnpm, yarn, bun, uv, poetry or bundler), so hooks that need packages don't fail the first push.
+
 ## [0.65.10] - 2026-12-10
 
 ### Fixed
