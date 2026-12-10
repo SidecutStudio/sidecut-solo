@@ -101,6 +101,8 @@ function summaryStatus(checks: Json[]): string {
  */
 function statusProblem(run: Json): string | undefined {
   if (!STATUSES.includes(run?.status) || !Array.isArray(run?.checks)) return undefined;
+  // A check with a status outside the list gets the schema's own error; a summary would guess.
+  if (run.checks.some((item: Json) => !STATUSES.includes(item?.status))) return undefined;
   const expected = summaryStatus(run.checks);
   if (run.status === expected) return undefined;
   const check = run.checks.find((item: Json) => item?.status === expected);

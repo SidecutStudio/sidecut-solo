@@ -104,6 +104,17 @@ describe('QA records', () => {
     ]);
   });
 
+  test('a check with an unknown status gets the schema error, not a guessed summary', () => {
+    const [scenario, run] = documents();
+    run.findings = [];
+    for (const check of run.checks) check.status = 'pass';
+    run.checks[0].status = 'passed';
+    run.status = 'fail';
+    const problems = runProblems(scenario, run);
+    expect(problems.some((p) => p.startsWith('run $.checks[0].status'))).toBe(true);
+    expect(problems.some((p) => p.includes('set status to'))).toBe(false);
+  });
+
   test('a missing time names the field that is missing', () => {
     const [scenario, run] = documents();
     run.started_at = '2026-01-01T00:00:00Z';
