@@ -1716,7 +1716,7 @@ var OLD_LAYERS = ["solo-workflow.toml", "solo-workflow.local.toml"];
 var REPO_LAYERS = /* @__PURE__ */ new Set([".solo/config.toml"]);
 var MERGE_POLICIES = ["ask", "when-green", "never"];
 var MERGE_METHODS = ["squash", "merge", "rebase"];
-var PUBLICATION_SETTINGS = ["unknown", "none", "automatic"];
+var PUBLICATION_SETTINGS = ["unknown", "automatic"];
 var WORKTREE_POLICIES = ["always", "when-overlapping", "never"];
 var REVIEW_EFFORTS = ["low", "medium", "high"];
 var DETAIL_LEVELS = ["short", "full"];
@@ -7260,7 +7260,7 @@ async function main(argv) {
         return kept[key];
       }
       if (setting !== void 0 && setting !== "unknown") {
-        from[key] = ".solo settings";
+        from[key] = loaded.sources?.[key] ?? ".solo/config.toml";
         return setting;
       }
       return void 0;
@@ -7507,6 +7507,10 @@ async function main(argv) {
         const budget = args.budget === void 0 ? void 0 : Number(args.budget);
         if (budget !== void 0 && !Number.isInteger(budget))
           throw new WorkflowError("--budget must be a whole number");
+        if (given.publication_effect === "none")
+          throw new WorkflowError(
+            "start: --publication-effect none is checked merge by merge, since a PR can add publishing; give it on each merge instead"
+          );
         if (Object.keys(given).length && !explicitTask)
           throw new WorkflowError(
             "start: merge permission answers are kept only on a named task: pass --task NAME, so another worktree's default record never inherits them"

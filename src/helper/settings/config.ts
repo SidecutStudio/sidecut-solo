@@ -15,8 +15,11 @@ const OLD_LAYERS = ['solo-workflow.toml', 'solo-workflow.local.toml'] as const;
 export const REPO_LAYERS = new Set(['.solo/config.toml']);
 export const MERGE_POLICIES = ['ask', 'when-green', 'never'] as const;
 export const MERGE_METHODS = ['squash', 'merge', 'rebase'] as const;
-/** What merging into the base branch publishes, when the repo knows it for every merge. */
-const PUBLICATION_SETTINGS = ['unknown', 'none', 'automatic'] as const;
+/**
+ * What merging into the base branch publishes, when the repo knows merges may publish. There is no
+ * "none": a PR can add publishing, so that answer is checked and given merge by merge.
+ */
+const PUBLICATION_SETTINGS = ['unknown', 'automatic'] as const;
 const WORKTREE_POLICIES = ['always', 'when-overlapping', 'never'] as const;
 const REVIEW_EFFORTS = ['low', 'medium', 'high'] as const;
 const DETAIL_LEVELS = ['short', 'full'] as const;

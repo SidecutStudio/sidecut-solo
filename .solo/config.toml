@@ -8,7 +8,7 @@
 base_branch = "main"
 merge = "when-green"
 merge_method = "squash"
-publication_effect = "automatic"   # unknown | none | automatic: what every merge publishes; unknown inspects each one
+publication_effect = "automatic"   # unknown | automatic: automatic when merges may publish; unknown inspects each one
 worktrees = "when-overlapping"
 protected_paths = [
   "plugins/sidecut-solo/scripts/server.mjs", # npm run build

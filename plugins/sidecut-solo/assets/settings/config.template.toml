@@ -8,7 +8,7 @@
 # base_branch = "main"             # the branch work merges into; unset reads the repo's default
 # merge = "ask"                    # ask | when-green | never: whether Solo may merge a ready PR
 # merge_method = "squash"          # squash | merge | rebase
-# publication_effect = "unknown"   # unknown | none | automatic: what every merge publishes; unknown inspects each one
+# publication_effect = "unknown"   # unknown | automatic: automatic when merges may publish; unknown inspects each one
 # worktrees = "when-overlapping"   # always | when-overlapping | never: a separate checkout per task
 # protected_paths = []             # generated or vendored paths nobody edits by hand
 

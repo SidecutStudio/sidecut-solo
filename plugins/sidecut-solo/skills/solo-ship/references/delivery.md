@@ -28,7 +28,7 @@ Missing, queued, skipped, cancelled, pending or failed required checks block mer
 
 ## Permission
 
-Inspect workflows to determine publication-effect: none, automatic or unknown. When every merge has the same effect, the repo's publication_effect setting says so, and solo authorization uses it without the flag.
+Inspect workflows to determine publication-effect: none, automatic or unknown. When merges may publish, the repo's publication_effect = "automatic" says so and solo authorization uses it without the flag. "none" is never a standing answer: a PR can add publishing, so check each one and pass --publication-effect none on that merge.
 
 A draft release alone is distinct from published output. Classify actual triggered effects and requested outputs.
 
@@ -38,7 +38,7 @@ Use solo authorization with --publication-effect, --host-scope and existing perm
 
 Set --authorized only when the user already authorized merging. Set --publication-authorized only for publication already authorized.
 
-For a hands-off run over several PRs, give those answers once: solo --task NAME start GOAL with the permission flags keeps them on that named task, and every authorization, merge and automerge under --task NAME uses them; `answered_by` names where each came from, and a flag on one command still wins. The default per-worktree record never keeps them.
+For a hands-off run over several PRs, give those answers once: solo --task NAME start GOAL with the permission flags keeps them on that named task, and every authorization, merge and automerge under --task NAME uses them, and `answered_by` names where each came from. They last as long as the task: --host-scope on one command still overrides, but --authorized and --publication-authorized can't be withdrawn per command, so give them only for a run the user allowed end to end, and start a new task name to drop them. --publication-effect none is never kept, and the default per-worktree record keeps none of them.
 
 These flags record permission; they cannot create it. A ready permission result does not prove checks or review passed.
 

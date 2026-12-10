@@ -101,7 +101,7 @@ describe('authorization', () => {
     writeFileSync(settingsPath(repo), 'publication_effect = "automatic"\n');
     const shown = JSON.parse(cli(['--repo', repo, 'authorization']).stdout);
     expect(shown.publication_effect).toBe('automatic');
-    expect(shown.answered_by).toEqual({ publication_effect: '.solo settings' });
+    expect(shown.answered_by).toEqual({ publication_effect: '.solo/config.toml' });
     expect(shown.missing_user_authorizations).toContain('publication');
     // A flag still wins.
     const flagged = JSON.parse(
@@ -113,6 +113,9 @@ describe('authorization', () => {
     const unset = JSON.parse(cli(['--repo', repo, 'authorization']).stdout);
     expect(unset.publication_effect).toBe('unknown');
     expect(unset.answered_by).toBeUndefined();
+    // "none" is never a standing answer: a PR can add publishing.
+    writeFileSync(settingsPath(repo), 'publication_effect = "none"\n');
+    expect(cli(['--repo', repo, 'authorization']).stderr).toContain('publication_effect');
     writeFileSync(settingsPath(repo), 'publication_effect = "sometimes"\n');
     expect(cli(['--repo', repo, 'authorization']).stderr).toContain('publication_effect');
   });
@@ -127,6 +130,10 @@ describe('authorization', () => {
       '--host-scope',
       'allowed',
     ];
+    expect(
+      cli(['--repo', repo, '--task', 'quiet', 'start', 'Ship', '--publication-effect', 'none'])
+        .stderr,
+    ).toContain('checked merge by merge');
     // Only a named task keeps them, so a worktree's default record never inherits them.
     expect(cli(['--repo', repo, 'start', 'Ship the fixes', ...answers]).stderr).toContain(
       'pass --task NAME',

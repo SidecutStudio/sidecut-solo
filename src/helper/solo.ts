@@ -472,13 +472,13 @@ function usage(): string {
   ].join('\n');
 }
 
-/** Short view of a saved task; `resume` prints the full record. */
 /** The merge permission answers a named task keeps, or undefined when it keeps none. */
 function rememberedGate(repo: string, task: string): GateAnswers | undefined {
   const store = new Store(repo, task);
   return store.exists() ? store.load().gate_answers : undefined;
 }
 
+/** Short view of a saved task; `resume` prints the full record. */
 function summary(data: Task) {
   const last = data.increments.at(-1);
   return {
@@ -654,7 +654,7 @@ async function main(argv: string[]): Promise<number> {
         return kept[key] as T;
       }
       if (setting !== undefined && setting !== 'unknown') {
-        from[key] = '.solo settings';
+        from[key] = loaded.sources?.[key] ?? '.solo/config.toml';
         return setting;
       }
       return undefined;
@@ -915,6 +915,12 @@ async function main(argv: string[]): Promise<number> {
         const budget = args.budget === undefined ? undefined : Number(args.budget);
         if (budget !== undefined && !Number.isInteger(budget))
           throw new WorkflowError('--budget must be a whole number');
+        // Only the answer that asks for more permission is kept: whether a merge publishes nothing
+        // depends on what each PR changes, so "none" is checked and given merge by merge.
+        if (given.publication_effect === 'none')
+          throw new WorkflowError(
+            'start: --publication-effect none is checked merge by merge, since a PR can add publishing; give it on each merge instead',
+          );
         if (Object.keys(given).length && !explicitTask)
           throw new WorkflowError(
             "start: merge permission answers are kept only on a named task: pass --task NAME, so another worktree's default record never inherits them",
