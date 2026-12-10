@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.66.2] - 2026-12-10
+
+### Fixed
+
+- `cleanup` no longer refuses a worktree because of ignored package installs, build output or caches (`node_modules`, `dist`, `.output`, `.next`, `.venv` and the like). Local settings and databases among them (`.env*`, `*.sqlite`, `*.db`) still count, except inside installed packages. When only other ignored files remain, the refusal names `git clean -fdX`.
+- `cleanup` without `--task` uses the task that holds the worktree. Under a task with no record of it, the refusal names the task that holds it and the exact command. `worktree` reports the task it recorded under.
+
 ## [0.66.1] - 2026-12-10
 
 ### Fixed

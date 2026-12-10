@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
 
 // src/helper/solo.ts
-import { readFileSync as readFileSync12 } from "node:fs";
+import { existsSync as existsSync12, readFileSync as readFileSync12, realpathSync as realpathSync7 } from "node:fs";
 import { join as join14, resolve as resolve8 } from "node:path";
 import { cwd } from "node:process";
 
@@ -3959,6 +3959,37 @@ function createWorktree(store, destination, ref) {
 function soloCommand(argv, task) {
   return `\`solo ${[...argv, ...task ? ["--task", task] : []].map(shellQuote).join(" ")}\``;
 }
+var REBUILDABLE = /* @__PURE__ */ new Set([
+  "node_modules",
+  ".pnpm-store",
+  "dist",
+  ".output",
+  ".next",
+  ".nuxt",
+  ".svelte-kit",
+  ".astro",
+  ".vercel",
+  ".turbo",
+  ".parcel-cache",
+  ".vite",
+  "coverage",
+  "storybook-static",
+  "target",
+  "__pycache__",
+  ".venv",
+  ".pytest_cache",
+  ".mypy_cache",
+  ".ruff_cache",
+  ".tox"
+]);
+var PACKAGES = /* @__PURE__ */ new Set(["node_modules", ".pnpm-store"]);
+var KEPT = /(^|\/)\.env[^/]*$|\.(sqlite3?|db)$/;
+function rebuildable(path) {
+  const parts = path.replace(/^"|"$/g, "").split("/");
+  if (parts.slice(0, -1).some((part) => PACKAGES.has(part))) return true;
+  if (KEPT.test(parts.join("/"))) return false;
+  return parts.slice(0, -1).some((part) => REBUILDABLE.has(part)) || /\.(tsbuildinfo|pyc)$/.test(path);
+}
 function cleanupWorktree(store, destination, preservedRef, task) {
   const path = existsSync6(destination) ? realpathSync4(destination) : resolve4(destination);
   const adopt = soloCommand(["worktree", "--adopt", path], task);
@@ -3974,6 +4005,11 @@ function cleanupWorktree(store, destination, preservedRef, task) {
       );
     }
     if (!owned || lstatSync4(path, { throwIfNoEntry: false })?.isSymbolicLink()) {
+      const holder = owned ? void 0 : store.ownerElsewhere(path)?.name;
+      if (holder)
+        throw new WorkflowError(
+          `Task '${store.name}' has no record of ${path}; task '${holder}' holds it. Run ${soloCommand(["cleanup", path, "--preserved-ref", preservedRef], holder)} instead.`
+        );
       throw new WorkflowError(
         `Cleanup limited to this task's recorded worktrees, and task '${store.name}' has no record of ${path}. If the worktree is this task's to remove, record it with ${adopt} from this checkout, then run cleanup again.`
       );
@@ -3981,13 +4017,13 @@ function cleanupWorktree(store, destination, preservedRef, task) {
     const before = inventory(path);
     if (!owns(owned))
       throw new WorkflowError("Worktree creation identity changed; preserve replacement worktree");
-    const dirty = git(path, ["status", "--porcelain", "--untracked-files=all", "--ignored"]);
-    if (dirty) {
-      const entries = dirty.split("\n").map((line) => line.trim()).filter(Boolean);
+    const entries = git(path, ["status", "--porcelain", "--untracked-files=all", "--ignored"]).split("\n").map((line) => line.trim()).filter((line) => line && !(line.startsWith("!! ") && rebuildable(line.slice(3))));
+    if (entries.length) {
       const sample = entries.slice(0, 3).join(", ");
       const more = entries.length > 3 ? ", ..." : "";
+      const ignoredOnly = entries.every((line) => line.startsWith("!! "));
       throw new WorkflowError(
-        `Worktree has tracked, untracked or ignored work; preserve first (${sample}${more})`
+        `Worktree has tracked, untracked or ignored work; preserve first (${sample}${more})` + (ignoredOnly ? `. They're all ignored files: if none is worth keeping, \`git -C ${shellQuote(path)} clean -fdX\` deletes them, then run cleanup again.` : "")
       );
     }
     const durableRef = git(store.repo, ["rev-parse", "--symbolic-full-name", preservedRef]);
@@ -7776,7 +7812,12 @@ async function main(argv) {
       break;
     }
     default: {
-      const task = explicitTask ?? defaultTask(repo);
+      let task = explicitTask ?? defaultTask(repo);
+      if (!explicitTask && command2 === "cleanup" && positional(0)) {
+        const given2 = resolve8(positional(0));
+        const path = existsSync12(given2) ? realpathSync7(given2) : given2;
+        task = new Store(repo, task, command2).ownerElsewhere(path)?.name ?? task;
+      }
       const store = new Store(repo, task, command2);
       const ensureRecord = (goal, before, purpose) => {
         if (store.exists()) return;
@@ -7848,11 +7889,11 @@ async function main(argv) {
         if (!args.adopt) worktreeStart(repo, ref);
         const goal = args.goal ?? (args.ref !== void 0 && ref !== "HEAD" ? `Work on ${ref} in ${resolve8(positional(0))}` : `Work in ${resolve8(positional(0))}`);
         ensureRecord(goal, "adding a worktree", "this worktree");
-        if (args.adopt) result = adoptWorktree(store, positional(0));
+        if (args.adopt) result = { ...adoptWorktree(store, positional(0)), task };
         else {
           const created = createWorktree(store, positional(0), ref);
           const next = installNext(created.path);
-          result = next ? { ...created, next } : created;
+          result = { ...created, task, ...next ? { next } : {} };
         }
       } else
         result = cleanupWorktree(

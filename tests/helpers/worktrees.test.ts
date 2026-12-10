@@ -90,6 +90,33 @@ describe('task worktrees', () => {
     expect(() => cleanupWorktree(store, repo, 'main')).toThrow('recorded worktrees');
   });
 
+  test('package installs and build output never block cleanup; other ignored files name the clean command', () => {
+    const { repo, tmp } = makeRepo();
+    const store = new Store(repo, 'rebuildable');
+    store.start('Drop rebuildable files', []);
+    const path = join(tmp, 'owned');
+    createWorktree(store, path, 'HEAD');
+    writeFileSync(join(path, '.gitignore'), 'node_modules/\ndist/\n.output/\nnotes/\n');
+    git(path, ['add', '.gitignore']);
+    git(path, ['commit', '-m', 'ignore installs and output']);
+    git(repo, ['branch', 'archive/rebuildable', git(path, ['rev-parse', 'HEAD'])]);
+    for (const dir of ['node_modules/pkg', 'dist', '.output/server', 'notes'])
+      mkdirSync(join(path, dir), { recursive: true });
+    writeFileSync(join(path, 'node_modules/pkg/index.js'), '');
+    writeFileSync(join(path, 'node_modules/pkg/fixture.db'), '');
+    writeFileSync(join(path, 'dist/app.js'), '');
+    writeFileSync(join(path, 'dist/.env.local'), 'SECRET=1');
+    writeFileSync(join(path, '.output/server/index.mjs'), '');
+    writeFileSync(join(path, 'notes/todo.md'), 'keep me');
+    expect(() => cleanupWorktree(store, path, 'archive/rebuildable')).toThrow(
+      `preserve first (!! dist/.env.local, !! notes/todo.md). They're all ignored files: if none is worth keeping, \`git -C ${path} clean -fdX\` deletes them`,
+    );
+    unlinkSync(join(path, 'notes/todo.md'));
+    unlinkSync(join(path, 'dist/.env.local'));
+    expect(cleanupWorktree(store, path, 'archive/rebuildable').status).toBe('removed');
+    expect(existsSync(path)).toBe(false);
+  });
+
   test('ignored files block cleanup', () => {
     const { repo, tmp } = makeRepo();
     const store = new Store(repo, 'ignored');
@@ -228,6 +255,39 @@ describe('solo worktree without a task record', () => {
     const data = defaultRecord(repo);
     expect(data.goal).toBe(`Work in ${path}`);
     expect(data.owned_worktrees.map((item) => item.status)).toEqual(['created']);
+  });
+
+  test('says which task holds it, and cleanup under another task names that one', () => {
+    const { repo, tmp } = makeRepo();
+    const path = join(tmp, 'fresh');
+    const created = cli(['--repo', repo, 'worktree', path]);
+    expect(JSON.parse(created.stdout).task).toBe(defaultTask(repo));
+    new Store(repo, 'other').start('Other work', []);
+    const refused = cli([
+      '--repo',
+      repo,
+      '--task',
+      'other',
+      'cleanup',
+      path,
+      '--preserved-ref',
+      'main',
+    ]);
+    expect(refused.code).toBe(2);
+    expect(refused.stderr).toContain(
+      `task '${defaultTask(repo)}' holds it. Run \`solo cleanup ${path} --preserved-ref main --task ${defaultTask(repo)}\` instead.`,
+    );
+    expect(existsSync(path)).toBe(true);
+  });
+
+  test('cleanup with no --task uses the task that holds the worktree', () => {
+    const { repo, tmp } = makeRepo();
+    const path = join(tmp, 'fresh');
+    expect(cli(['--repo', repo, '--task', 'named', 'worktree', path]).code).toBe(0);
+    const done = cli(['--repo', repo, 'cleanup', path, '--preserved-ref', 'main']);
+    expect(done.stderr).toBe('');
+    expect(JSON.parse(done.stdout).status).toBe('removed');
+    expect(existsSync(path)).toBe(false);
   });
 
   test('takes the goal from --goal, else from --ref', () => {
