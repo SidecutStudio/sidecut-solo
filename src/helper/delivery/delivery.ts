@@ -1504,7 +1504,7 @@ const REBUILDABLE = new Set([
 const KEPT = /(^|\/)\.env[^/]*$|\.(sqlite3?|db)$/;
 
 /** Whether an ignored path sits in a package install, build output or cache folder. */
-export function rebuildable(path: string): boolean {
+function rebuildable(path: string): boolean {
   const parts = path.replace(/^"|"$/g, '').split('/');
   if (KEPT.test(parts.join('/'))) return false;
   return (
