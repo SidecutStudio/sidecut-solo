@@ -26,6 +26,14 @@
       "skipped": []
     }
   ],
+  "tools": [
+    {
+      "name": "replace-with-plugin:replace-with-tool",
+      "version": null,
+      "helped": [],
+      "skipped": []
+    }
+  ],
   "started_at": null,
   "finished_at": null,
   "status": "not_run",

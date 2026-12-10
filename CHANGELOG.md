@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.65.8] - 2026-12-10
+## [0.65.10] - 2026-12-10
 
 ### Fixed
 
@@ -8,6 +8,19 @@
 - `review` now prints `status: "saved"` and, as `next`, what the saved record leaves: merge once checks pass, a fix-diff review, or the whole change again. A fix-diff review with blocker or major findings says straight away that the whole change needs review again, at the change's strongest level; before, that only came out when the next `review` was refused.
 - An independent `review` lists, as `covers`, the commits its reviewer has to have read, and says to save it for the head the reviewer's report names. Before, an independent review could be saved for a follow-up commit its reviewer never saw, with nothing to catch it.
 - `start`, `checkpoint` and `reconcile` print `status` and the task ID (`task`), so a later `--task` can find a record `start` made without one.
+
+## [0.65.9] - 2026-12-10
+
+### Fixed
+
+- `user-facing` with no `--base` now compares against `origin/<base_branch>` when it exists, so a checkout with a stale or missing local base branch no longer counts files from pull requests that already merged.
+- `user-facing` treats hook files (plugin and marketplace `hooks/`, `.husky`, `.githooks`, `.claude/hooks`, `.codex/hooks`, a root `hooks/`) as delivery guards, and no longer reads `session` in a hook's file name as sign-in.
+
+## [0.65.8] - 2026-12-10
+
+### Fixed
+
+- The QA session run template now carries an example `tools` entry (name, version, what it helped with and what was skipped), so an agent filling it in sees the shape `qa-check` expects.
 
 ## [0.65.7] - 2026-12-10
 

@@ -160,6 +160,11 @@ describe('session records', () => {
     expect(runNotes(run).join()).toContain('inconclusive');
   });
 
+  test('the session run template shows the shape of a tool entry', () => {
+    const [, run] = session();
+    expect(Object.keys(run.tools[0]).sort()).toEqual(['helped', 'name', 'skipped', 'version']);
+  });
+
   test('the session run template shows the shape of a finding', () => {
     const [, run] = session();
     // One example finding with every field the schema requires, so the shape shows up front.
@@ -177,6 +182,7 @@ describe('session records', () => {
 
   test('a session must list a skill or a tool', () => {
     const [scenario, run] = session();
+    delete run.tools;
     run.skills = [];
     expect(runProblems(scenario, run).length).toBeGreaterThan(0);
     delete run.skills;

@@ -1372,9 +1372,16 @@ function mergeTreeFailure(stderr) {
 
 // src/helper/review/review.ts
 var REVIEW_POLICIES = ["auto", "deep", "light"];
+var HOOKS = [
+  /(^|\/)(plugins|marketplaces?)\/(.+\/)?hooks\//,
+  /(^|\/)(\.husky|\.githooks|\.claude\/hooks|\.codex\/hooks)\//,
+  /^hooks\//,
+  /(^|\/)hooks\/hooks\.json$/
+];
+var SIGN_IN = "sign-in, accounts or secrets";
 var DEEP = [
   [
-    "sign-in, accounts or secrets",
+    SIGN_IN,
     [
       /(^|[/_.-])(auth|authn|authz|authenticat\w*|authori[sz]\w*|oauth|oidc|saml|sso|log-?in|log-?out|sign-?in|sign-?up|session|password|passkey|mfa|otp|secret|credential|permission|rbac|acl|crypto|encrypt\w*|decrypt\w*)s?([/_.-]|$)/i,
       // Token code, not design tokens: only source files.
@@ -1409,9 +1416,7 @@ var DEEP = [
     "delivery and its guards",
     [
       /(^|\/)\.github\/workflows\//,
-      /(^|\/)(plugins\/[^/]+\/hooks|\.husky|\.githooks)\//,
-      /^hooks\//,
-      /(^|\/)hooks\/hooks\.json$/,
+      ...HOOKS,
       /^(\.claude\/settings(\.local)?\.json|\.codex\/(config\.toml|hooks\.json))$/,
       /(^|\/)(release|deploy|publish)[^/]*\.[^/]+$/i,
       /^(\.solo\/config|solo-workflow)\.toml$/,
@@ -1446,7 +1451,8 @@ function reviewLevel(paths, lines, policy = "auto", diff = "") {
   const files = [...new Set(paths)];
   const reasons = [];
   for (const [why2, res] of DEEP) {
-    if (files.some((p) => res.some((re) => re.test(p)))) reasons.push(why2);
+    const considered = why2 === SIGN_IN ? files.filter((p) => !HOOKS.some((re) => re.test(p))) : files;
+    if (considered.some((p) => res.some((re) => re.test(p)))) reasons.push(why2);
   }
   if (!reasons.includes("what a secret scan skips") && changesScanSkips(diff))
     reasons.push("what a secret scan skips");
@@ -6863,7 +6869,10 @@ var COMMANDS = {
   "user-facing": {
     help: "List changed files people would see, say whether the change needs a design review and suggest its review level",
     options: {
-      base: { kind: "string", about: "where the change starts (default: base_branch)" },
+      base: {
+        kind: "string",
+        about: "where the change starts (default: origin/<base_branch>, else base_branch)"
+      },
       head: {
         kind: "string",
         about: "commit to stop at (default: the working tree, untracked included)"
@@ -7385,7 +7394,9 @@ async function main(argv) {
       });
       break;
     case "user-facing": {
-      const base = args.base ?? settings.base_branch;
+      const named = settings.base_branch;
+      const remote = named && gitRun(repo, ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${named}`]);
+      const base = args.base ?? (remote && !remote.code ? `origin/${named}` : named);
       if (!base) throw new WorkflowError("user-facing: pass --base, or set base_branch");
       result = userFacing(
         repo,
