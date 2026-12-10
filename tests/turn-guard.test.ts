@@ -2,7 +2,7 @@
 // and skills a brief names are raised when they never load. Handoffs come from the record
 // `solo automerge` writes and from GitHub's own view of this branch's PR; no shell text is read.
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import { git } from '../src/helper/git/git.ts';
@@ -134,7 +134,20 @@ describe('automerge handoff', () => {
   test('a PR passed to another session with solo handoff lets this turn end', () => {
     const repo = soloRepo();
     const home = scratch();
-    recorded(repo);
+    // A record the guard made for auto-merge set outside Solo never passed the review gate.
+    recorded(repo, { outside_solo: true });
+    expect(cli(['--repo', repo, 'handoff', '461', '--to', 'peer']).stderr).toContain(
+      'run solo automerge 461 first',
+    );
+    // A live wait-merge already waits on it.
+    recorded(repo, { head: 'abc', waiter: { pid: sleeper(), at: 'now', until: later(60_000) } });
+    expect(cli(['--repo', repo, 'handoff', '461', '--to', 'peer']).stderr).toContain(
+      'already waits on PR 461',
+    );
+    recorded(repo, { head: 'abc' });
+    expect(cli(['--repo', repo, 'handoff', '461', '--to', 'a\tb']).stderr).toContain(
+      'no control characters',
+    );
     const passed = cli(['--repo', repo, 'handoff', '461', '--to', 'Preview listener ownership']);
     expect(passed.code).toBe(0);
     expect(JSON.parse(passed.stdout)).toMatchObject({ status: 'handed-to', pr: '461' });
@@ -142,6 +155,20 @@ describe('automerge handoff', () => {
     expect(hook(stop(repo), home)).toBeNull();
     // Moved to that session's worktree, the guard there holds it instead.
     const other = join(scratch(), 'other');
+    // A worktree without Solo's settings checked out would never hold it.
+    const bare = join(scratch(), 'bare');
+    git(repo, ['worktree', 'add', '-q', '-b', 'bare', bare]);
+    expect(
+      cli(['--repo', repo, 'handoff', '461', '--to', 'peer', '--worktree', bare]).stderr,
+    ).toContain('no .solo/config.toml');
+    // A registered worktree whose folder is gone doesn't break the lookup.
+    const gone = join(scratch(), 'gone');
+    git(repo, ['worktree', 'add', '-q', '-b', 'gone', gone]);
+    rmSync(gone, { recursive: true, force: true });
+    expect(
+      cli(['--repo', repo, 'handoff', '461', '--to', 'peer', '--worktree', join(scratch(), 'nope')])
+        .stderr,
+    ).toContain("isn't a worktree of this repository");
     git(repo, ['add', '-A']);
     git(repo, ['commit', '-qm', 'settings']);
     git(repo, ['worktree', 'add', '-q', '-b', 'other', other]);

@@ -4403,12 +4403,30 @@ async function automerge(repo, pr, options) {
     ...await waitMerge(repo, pr, options.require, left2, options.intervalS)
   };
 }
+function real(path) {
+  try {
+    return realpathSync5(path);
+  } catch {
+    return void 0;
+  }
+}
+function waiting(record) {
+  const pid = record.waiter?.pid;
+  if (!pid || pid === process.pid) return false;
+  try {
+    process.kill(pid, 0);
+  } catch (error) {
+    if (error.code !== "EPERM") return false;
+  }
+  const until = Date.parse(record.waiter?.until ?? "");
+  return Number.isNaN(until) || until > Date.now();
+}
 function handOff(repo, pr, to, worktree) {
   validatePr(pr);
   const session = to.trim();
-  if (!session || session.length > 200 || /[\n\r]/.test(session))
+  if (!session || session.length > 200 || /[\p{Cc}\u2028\u2029]/u.test(session))
     throw new WorkflowError(
-      "handoff: --to needs the session that now waits on the merge, on one line"
+      "handoff: --to needs the session that now waits on the merge, on one line with no control characters"
     );
   const path = recordPath(repo, pr);
   const number = prNumber(pr);
@@ -4417,12 +4435,24 @@ function handOff(repo, pr, to, worktree) {
       `handoff: PR ${number} isn't handed to automerge from this repository (no solo-handoffs/pr-${number}.json): hand it off with solo automerge first`
     );
   const record = read(path);
+  if (record.outside_solo || !record.head)
+    throw new WorkflowError(
+      `handoff: PR ${number} was set to merge outside Solo, so its reviewed-head gate never ran: run solo automerge ${number} first, then hand it off`
+    );
+  if (waiting(record))
+    throw new WorkflowError(
+      `handoff: solo wait-merge ${number} (process ${record.waiter?.pid}) already waits on PR ${number}: let it finish or stop it before handing the wait to another session`
+    );
   let moved;
   if (worktree !== void 0) {
-    const wanted = realpathSync5(resolve5(worktree));
-    moved = worktrees(repo).find((tree) => realpathSync5(tree.path) === wanted)?.path;
-    if (!moved) throw new WorkflowError(`handoff: ${worktree} isn't a worktree of this repository`);
-    moved = git(moved, ["rev-parse", "--show-toplevel"]);
+    const wanted = real(resolve5(worktree));
+    const found = wanted ? worktrees(repo).find((tree) => !tree.missing && !tree.bare && real(tree.path) === wanted) : void 0;
+    if (!found) throw new WorkflowError(`handoff: ${worktree} isn't a worktree of this repository`);
+    moved = git(found.path, ["rev-parse", "--show-toplevel"]);
+    if (!existsSync7(join7(moved, ".solo", "config.toml")))
+      throw new WorkflowError(
+        `handoff: ${moved} has no .solo/config.toml checked out, so its turn guard would never hold PR ${number}: check out a branch with Solo's settings there first`
+      );
   }
   const { waiter: _waiter, blocks: _blocks, ...kept } = record;
   atomicJson(path, {
@@ -5527,9 +5557,9 @@ var isFile = (path) => lstatSync5(path, { throwIfNoEntry: false })?.isFile() ===
 var isDir = (path) => lstatSync5(path, { throwIfNoEntry: false })?.isDirectory() === true;
 function inside(path, base) {
   try {
-    const real = realpathSync6(path);
+    const real2 = realpathSync6(path);
     const top = realpathSync6(base);
-    return real === top || real.startsWith(top + sep2);
+    return real2 === top || real2.startsWith(top + sep2);
   } catch {
     return false;
   }
@@ -5917,10 +5947,10 @@ function atBase(root, base) {
   return into;
 }
 function resolvePacks(repo, options = {}) {
-  const real = load(repo).root;
-  const scratch = options.base ? atBase(real, options.base) : void 0;
+  const real2 = load(repo).root;
+  const scratch = options.base ? atBase(real2, options.base) : void 0;
   try {
-    const found = resolveIn(scratch ?? real, real, options);
+    const found = resolveIn(scratch ?? real2, real2, options);
     if (!scratch) return found;
     const at = (path) => `${options.base}:${path}`;
     for (const pack of found.packs) {
@@ -5933,7 +5963,7 @@ function resolvePacks(repo, options = {}) {
     if (scratch) rmSync4(scratch, { recursive: true, force: true });
   }
 }
-function resolveIn(root, real, options) {
+function resolveIn(root, real2, options) {
   const loaded = load(root);
   const warnings = [];
   const errors = loaded.problems.filter(
@@ -5989,7 +6019,7 @@ function resolveIn(root, real, options) {
   }
   for (const entry of declared) {
     if (isGitSource(entry.source)) {
-      const got = fetchGit(real, entry.source, entry.ref, options.offline);
+      const got = fetchGit(real2, entry.source, entry.ref, options.offline);
       if ("error" in got) {
         errors.push(`${entry.declared_in}: ${got.error}`);
         continue;
