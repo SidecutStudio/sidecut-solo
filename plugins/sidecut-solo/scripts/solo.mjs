@@ -2685,6 +2685,10 @@ function saveReview(repo, review, cap = 3, base, asked = true, approved) {
   if (gitRun(repo, ["cat-file", "-e", `${head}^{commit}`]).code)
     throw new WorkflowError(`review: ${head} is not a commit in this repository; fetch it first`);
   const problems = reviewProblems(review).filter((reason) => !/unresolved blocking/.test(reason));
+  if (asked && review.notes && placeholder(review.notes))
+    problems.push(
+      '--review-notes must say what the review read and found, in words (not a placeholder such as "x")'
+    );
   if (asked && !REVIEW_LEVELS.includes(review.level ?? ""))
     problems.push("review must state its level (--level light, standard or deep)");
   const scope = review.scope ?? "whole";
@@ -2736,12 +2740,52 @@ function saveReview(repo, review, cap = 3, base, asked = true, approved) {
     at: now()
   };
   atomicJson(path, record);
+  const linked = judged?.linked ?? [];
   return {
+    status: "saved",
     path,
     review: record,
+    next: nextReview(record, linked),
+    ...record.reviewer === "independent" ? { covers: covers(repo, head, linked, base) } : {},
     ...judged?.round ? { deep_rounds: { used: judged.round, cap } } : {},
     ...words2 ? { owner_approval: { words: words2, overrode: decision } } : {},
     ...judged && !judged.target ? { note: NO_TARGET } : {}
+  };
+}
+function placeholder(notes) {
+  return (notes.match(new RegExp("\\p{L}[\\p{L}\\p{N}'-]*", "gu")) ?? []).length < 2;
+}
+function nextReview(record, linked) {
+  const count = findings(record);
+  if (count === 0)
+    return `This head can merge once every required check passes on it: run solo checks <pr> --reviewed-head ${record.head}.`;
+  const found = `This review left ${String(count)} blocker or major findings`;
+  if (record.level === "deep")
+    return `${found}: fix them in a new commit, then review the whole change again at deep (--level deep --scope whole).`;
+  if ((record.scope ?? "whole") === "fix-diff") {
+    const own = [...linked.map((item) => item.review), record].reduce(
+      (top, item) => Math.max(top, RANK[item.level ?? ""] ?? 0),
+      0
+    );
+    const name = Object.keys(RANK).find((key) => RANK[key] === own) ?? "standard";
+    return `${found} on a review of only the fix diff, so the whole change needs review again: fix them in a new commit, then review the full change at ${name} (--level ${name} --scope whole).`;
+  }
+  return `${found}: fix them in a new commit, then review that fix (--scope fix-diff is enough) and save it for the new head.`;
+}
+function covers(repo, head, linked, base) {
+  const from = linked.at(-1)?.head ?? landing(repo, base);
+  const listed2 = gitRun(repo, [
+    "log",
+    "--format=%h %s",
+    "-n",
+    "20",
+    head,
+    ...from ? ["--not", from] : []
+  ]);
+  const commits = listed2.code ? [] : listed2.stdout.split("\n").filter(Boolean);
+  return {
+    commits,
+    check: `An independent review counts only for the commits its reviewer read. If its report names a head other than ${short(head)}, or it started before the newest commit here, save it for the head it read and review the rest as a fix diff.`
   };
 }
 function loadReview(repo, head) {
@@ -7067,9 +7111,11 @@ function usage() {
     ...Object.entries(COMMANDS).map(([name, spec]) => `  ${name.padEnd(width)}  ${spec.help}`)
   ].join("\n");
 }
-function summary(data) {
+function summary(data, status, task) {
   const last = data.increments.at(-1);
   return {
+    status,
+    task,
     goal: data.goal,
     phase: data.phase,
     next_action: data.next_action,
@@ -7417,12 +7463,19 @@ async function main(argv) {
         const budget = args.budget === void 0 ? void 0 : Number(args.budget);
         if (budget !== void 0 && !Number.isInteger(budget))
           throw new WorkflowError("--budget must be a whole number");
-        result = summary(store.start(positional(0), args.constraint ?? [], budget));
+        result = summary(
+          store.start(positional(0), args.constraint ?? [], budget),
+          "started",
+          store.name
+        );
       } else if (command2 === "resume") result = store.resume();
-      else if (command2 === "reconcile") result = summary(store.reconcile(args.found));
+      else if (command2 === "reconcile")
+        result = summary(store.reconcile(args.found), "reconciled", store.name);
       else if (command2 === "checkpoint") {
         result = summary(
-          store.checkpoint(positional(0), args.next, args.acceptance)
+          store.checkpoint(positional(0), args.next, args.acceptance),
+          "checkpointed",
+          store.name
         );
       } else if (command2 === "run") {
         result = await run(store, args.key, args.rest, Number(args.timeout ?? 120));

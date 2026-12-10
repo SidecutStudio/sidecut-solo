@@ -221,6 +221,11 @@ export function saveReview(
   if (gitRun(repo, ['cat-file', '-e', `${head}^{commit}`]).code)
     throw new WorkflowError(`review: ${head} is not a commit in this repository; fetch it first`);
   const problems = reviewProblems(review).filter((reason) => !/unresolved blocking/.test(reason));
+  // A placeholder such as "x" or "ok" says nothing about what was read; the record is the proof.
+  if (asked && review.notes && placeholder(review.notes))
+    problems.push(
+      '--review-notes must say what the review read and found, in words (not a placeholder such as "x")',
+    );
   if (asked && !(REVIEW_LEVELS as readonly string[]).includes(review.level ?? ''))
     problems.push('review must state its level (--level light, standard or deep)');
   const scope = review.scope ?? 'whole';
@@ -275,12 +280,66 @@ export function saveReview(
     at: now(),
   };
   atomicJson(path, record);
+  const linked = judged?.linked ?? [];
   return {
+    status: 'saved' as const,
     path,
     review: record,
+    next: nextReview(record, linked),
+    ...(record.reviewer === 'independent' ? { covers: covers(repo, head, linked, base) } : {}),
     ...(judged?.round ? { deep_rounds: { used: judged.round, cap } } : {}),
     ...(words ? { owner_approval: { words, overrode: decision } } : {}),
     ...(judged && !judged.target ? { note: NO_TARGET } : {}),
+  };
+}
+
+/** Notes with fewer than two words: a placeholder, not an account of the review. */
+function placeholder(notes: string): boolean {
+  return (notes.match(/\p{L}[\p{L}\p{N}'-]*/gu) ?? []).length < 2;
+}
+
+/**
+ * What the saved record leaves next, by the rules `judge` applies to the next review: after a
+ * fix-diff review or a deep review that left blockers or majors, the whole change is reviewed
+ * again, so the agent learns it now rather than from the next refusal.
+ */
+function nextReview(record: Review, linked: Saved[]): string {
+  const count = findings(record);
+  if (count === 0)
+    return `This head can merge once every required check passes on it: run solo checks <pr> --reviewed-head ${record.head}.`;
+  const found = `This review left ${String(count)} blocker or major findings`;
+  if (record.level === 'deep')
+    return `${found}: fix them in a new commit, then review the whole change again at deep (--level deep --scope whole).`;
+  if ((record.scope ?? 'whole') === 'fix-diff') {
+    const own = [...linked.map((item) => item.review), record].reduce(
+      (top, item) => Math.max(top, RANK[item.level ?? ''] ?? 0),
+      0,
+    );
+    const name = Object.keys(RANK).find((key) => RANK[key] === own) ?? 'standard';
+    return `${found} on a review of only the fix diff, so the whole change needs review again: fix them in a new commit, then review the full change at ${name} (--level ${name} --scope whole).`;
+  }
+  return `${found}: fix them in a new commit, then review that fix (--scope fix-diff is enough) and save it for the new head.`;
+}
+
+/**
+ * The commits an independent review of `head` vouches for: those after the last saved review of
+ * this change, else the whole change. The reviewer has to have seen every one of them; a reviewer
+ * started before the newest commit didn't.
+ */
+function covers(repo: string, head: string, linked: Saved[], base?: string) {
+  const from = linked.at(-1)?.head ?? landing(repo, base);
+  const listed = gitRun(repo, [
+    'log',
+    '--format=%h %s',
+    '-n',
+    '20',
+    head,
+    ...(from ? ['--not', from] : []),
+  ]);
+  const commits = listed.code ? [] : listed.stdout.split('\n').filter(Boolean);
+  return {
+    commits,
+    check: `An independent review counts only for the commits its reviewer read. If its report names a head other than ${short(head)}, or it started before the newest commit here, save it for the head it read and review the rest as a fix diff.`,
   };
 }
 

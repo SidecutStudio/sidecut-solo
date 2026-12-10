@@ -810,4 +810,33 @@ describe('deep review rounds', () => {
     expect(save(repo, 'deep', '1').code).toBe(0);
     expect(resave('👌').code).toBe(0);
   }, 30_000);
+
+  test('review says it saved, refuses placeholder notes and names what comes next', () => {
+    const { repo } = makeRepo();
+    git(repo, ['checkout', '-q', '-b', 'feature']);
+    commit(repo, 'change.ts', 'change\n', 'the change');
+    const save = (level: string, count: string, notes: string, scope = 'whole') =>
+      cli([
+        ...['--repo', repo, 'review', '--reviewed-head', inventory(repo).head],
+        ...['--reviewer', 'independent', '--level', level, '--scope', scope],
+        ...['--review-notes', notes, '--blocking-findings', count],
+      ]);
+    for (const notes of ['x', 'ok', 'lgtm', '...'])
+      expect(save('standard', '0', notes).stderr).toContain('not a placeholder');
+    const whole = save('standard', '1', 'Read the diff and tests');
+    expect(whole.code).toBe(0);
+    const first = JSON.parse(whole.stdout);
+    expect(first.status).toBe('saved');
+    expect(first.next).toContain('--scope fix-diff is enough');
+    expect(first.covers.commits).toEqual([expect.stringContaining('the change')]);
+    expect(first.covers.check).toContain('only for the commits its reviewer read');
+    commit(repo, 'fix.ts', 'fixed\n', 'fix the major');
+    const fixDiff = JSON.parse(save('standard', '1', 'Read the fix diff', 'fix-diff').stdout);
+    expect(fixDiff.next).toContain('the whole change needs review again');
+    expect(fixDiff.next).toContain('--level standard --scope whole');
+    expect(fixDiff.covers.commits).toEqual([expect.stringContaining('fix the major')]);
+    commit(repo, 'fix2.ts', 'fixed\n', 'fix it again');
+    const clean = JSON.parse(save('standard', '0', 'Read the whole change again').stdout);
+    expect(clean.next).toContain('solo checks <pr>');
+  }, 30_000);
 });
