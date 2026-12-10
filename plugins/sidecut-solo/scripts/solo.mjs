@@ -2,7 +2,7 @@ import { createRequire } from 'node:module'; const require = createRequire(impor
 
 // src/helper/solo.ts
 import { readFileSync as readFileSync12 } from "node:fs";
-import { join as join14, resolve as resolve7 } from "node:path";
+import { join as join14, resolve as resolve8 } from "node:path";
 import { cwd } from "node:process";
 
 // src/helper/settings/config.ts
@@ -1372,9 +1372,16 @@ function mergeTreeFailure(stderr) {
 
 // src/helper/review/review.ts
 var REVIEW_POLICIES = ["auto", "deep", "light"];
+var HOOKS = [
+  /(^|\/)(plugins|marketplaces?)\/(.+\/)?hooks\//,
+  /(^|\/)(\.husky|\.githooks|\.claude\/hooks|\.codex\/hooks)\//,
+  /^hooks\//,
+  /(^|\/)hooks\/hooks\.json$/
+];
+var SIGN_IN = "sign-in, accounts or secrets";
 var DEEP = [
   [
-    "sign-in, accounts or secrets",
+    SIGN_IN,
     [
       /(^|[/_.-])(auth|authn|authz|authenticat\w*|authori[sz]\w*|oauth|oidc|saml|sso|log-?in|log-?out|sign-?in|sign-?up|session|password|passkey|mfa|otp|secret|credential|permission|rbac|acl|crypto|encrypt\w*|decrypt\w*)s?([/_.-]|$)/i,
       // Token code, not design tokens: only source files.
@@ -1409,9 +1416,7 @@ var DEEP = [
     "delivery and its guards",
     [
       /(^|\/)\.github\/workflows\//,
-      /(^|\/)(plugins\/[^/]+\/hooks|\.husky|\.githooks)\//,
-      /^hooks\//,
-      /(^|\/)hooks\/hooks\.json$/,
+      ...HOOKS,
       /^(\.claude\/settings(\.local)?\.json|\.codex\/(config\.toml|hooks\.json))$/,
       /(^|\/)(release|deploy|publish)[^/]*\.[^/]+$/i,
       /^(\.solo\/config|solo-workflow)\.toml$/,
@@ -1446,7 +1451,8 @@ function reviewLevel(paths, lines, policy = "auto", diff = "") {
   const files = [...new Set(paths)];
   const reasons = [];
   for (const [why2, res] of DEEP) {
-    if (files.some((p) => res.some((re) => re.test(p)))) reasons.push(why2);
+    const considered = why2 === SIGN_IN ? files.filter((p) => !HOOKS.some((re) => re.test(p))) : files;
+    if (considered.some((p) => res.some((re) => re.test(p)))) reasons.push(why2);
   }
   if (!reasons.includes("what a secret scan skips") && changesScanSkips(diff))
     reasons.push("what a secret scan skips");
@@ -2714,6 +2720,10 @@ function saveReview(repo, review, cap = 3, base, asked = true, approved) {
   if (gitRun(repo, ["cat-file", "-e", `${head}^{commit}`]).code)
     throw new WorkflowError(`review: ${head} is not a commit in this repository; fetch it first`);
   const problems = reviewProblems(review).filter((reason) => !/unresolved blocking/.test(reason));
+  if (asked && review.notes && placeholder(review.notes))
+    problems.push(
+      '--review-notes must say what the review read and found, in words (not a placeholder such as "x")'
+    );
   if (asked && !REVIEW_LEVELS.includes(review.level ?? ""))
     problems.push("review must state its level (--level light, standard or deep)");
   const scope = review.scope ?? "whole";
@@ -2765,12 +2775,52 @@ function saveReview(repo, review, cap = 3, base, asked = true, approved) {
     at: now()
   };
   atomicJson(path, record);
+  const linked = judged?.linked ?? [];
   return {
+    status: "saved",
     path,
     review: record,
+    next: nextReview(record, linked),
+    ...record.reviewer === "independent" ? { covers: covers(repo, head, linked, base) } : {},
     ...judged?.round ? { deep_rounds: { used: judged.round, cap } } : {},
     ...words2 ? { owner_approval: { words: words2, overrode: decision } } : {},
     ...judged && !judged.target ? { note: NO_TARGET } : {}
+  };
+}
+function placeholder(notes) {
+  const dense = (notes.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu) ?? []).length;
+  const letters = (notes.match(new RegExp("\\p{L}", "gu")) ?? []).length;
+  return letters + dense < 6;
+}
+function nextReview(record, linked) {
+  const count = findings(record);
+  if (count === 0)
+    return `This head can merge while it is still the PR's head and every required check passes on it: run solo checks <pr> --reviewed-head ${record.head}. A later commit needs its own review.`;
+  const found = `This review left ${String(count)} blocker or major findings`;
+  const deep = linked.filter((item) => item.review.level === "deep").at(-1);
+  if (record.level === "deep" || deep && leftFindings(deep.review))
+    return `${found}: fix them in a new commit, then review the whole change again at deep (--level deep --scope whole).`;
+  if ((record.scope ?? "whole") === "fix-diff") {
+    const own = [...linked.map((item) => item.review), record].reduce(
+      (top, item) => Math.max(top, RANK[item.level ?? ""] ?? 0),
+      0
+    );
+    const name = Object.keys(RANK).find((key) => RANK[key] === own) ?? "standard";
+    return `${found} on a review of only the fix diff, so the whole change needs review again: fix them in a new commit, then review the full change at ${name} (--level ${name} --scope whole).`;
+  }
+  return `${found}: fix them in a new commit, then review that fix (--scope fix-diff is enough) and save it for the new head.`;
+}
+function covers(repo, head, linked, base) {
+  const from = linked.at(-1)?.head ?? landing(repo, base);
+  const check = `An independent review counts only for the commits its reviewer read. If its report names a head other than ${short(head)}, or it started before the newest commit here, save it for the head it read and review the rest as a fix diff.`;
+  if (!from) return { check };
+  const listed2 = gitRun(repo, ["log", "--format=%h %s", "-n", "21", head, "--not", from]);
+  const commits = listed2.code ? [] : listed2.stdout.split("\n").filter(Boolean);
+  return {
+    commits: commits.slice(0, 20),
+    ...commits.length > 20 ? { more: true } : {},
+    since: linked.length ? `the review of ${short(from)}` : "the merge target",
+    check
   };
 }
 function loadReview(repo, head) {
@@ -3561,6 +3611,16 @@ function headElsewhere(repo, pr, head, prHead) {
   const there = worktrees(repo).find((tree) => tree.head === prHead && !tree.current);
   return there ? `${mismatch}; it is checked out in ${there.path}: run the merge from there (--repo ${JSON.stringify(there.path)})` : `${mismatch}; check out the PR head, or run from the worktree that has it (--repo <worktree>)`;
 }
+function ownCommits(repo, data, actual) {
+  const before = data.snapshot;
+  return Boolean(before.branch) && !before.branch.startsWith("(") && before.branch === actual.branch && before.status.length === 0 && actual.status.length === 0 && before.head !== actual.head && SHA.test(before.head) && !gitRun(repo, ["merge-base", "--is-ancestor", before.head, actual.head]).code;
+}
+function reconcileSteps(store, data, pr) {
+  const solo = `solo --repo ${shellQuote(store.repo)} --task ${shellQuote(store.name)}`;
+  const intent = data.merge_intent;
+  const check = intent ? `check PR ${intent.pr} on GitHub (merged, or still open at ${intent.head.slice(0, 12)}?)` : "check what changed (git status, git log) and that no work is lost";
+  return `${check}, then run \`${solo} resume\` and \`${solo} reconcile --found "<what you checked and found>"\`, then \`solo merge ${pr}\` again`;
+}
 function merge(store, pr, authorized, review, method = "squash", require2 = [], problems = [], baseBranch) {
   if (!MERGE_METHODS.includes(method)) {
     throw new WorkflowError("Merge method must be squash, merge or rebase");
@@ -3580,10 +3640,23 @@ function merge(store, pr, authorized, review, method = "squash", require2 = [], 
       Object.assign(data, { goal: `Merge PR ${pr}`, end_state: "in_progress", snapshot: actual });
     }
     if (data.end_state === "needs_reconciliation" || Object.values(data.actions).some((a) => a.status === "started" || a.status === "uncertain")) {
-      throw new WorkflowError("Reconcile uncertain work before delivery");
+      throw new WorkflowError(
+        `Reconcile uncertain work before delivery: ${reconcileSteps(store, data, pr)}`
+      );
+    }
+    if (data.snapshot.fingerprint !== actual.fingerprint && ownCommits(store.repo, data, actual)) {
+      data.reconciliations.push({
+        at: now(),
+        resolution: "advanced",
+        note: `the branch's own commits since the record's snapshot (${data.snapshot.head.slice(0, 12)}..${actual.head.slice(0, 12)}) on a clean tree`
+      });
+      data.snapshot = actual;
+      store.save(data);
     }
     if (data.snapshot.fingerprint !== actual.fingerprint) {
-      throw new WorkflowError("Working state changed; resume and reconcile before delivery");
+      throw new WorkflowError(
+        `Working state changed since the task record's snapshot; ${reconcileSteps(store, data, pr)}`
+      );
     }
     const reasons = [...problems];
     if (actual.status.length) {
@@ -3646,53 +3719,73 @@ function merge(store, pr, authorized, review, method = "squash", require2 = [], 
     }
     data.merge_intent = intent;
     store.save(data);
-    let failure = null;
-    try {
-      const api = prApi(pr);
-      const completed = spawn(
-        [
-          "gh",
-          "api",
-          ...api.host,
-          "--method",
-          "PUT",
-          `${api.prPath}/merge`,
-          "-f",
-          `merge_method=${method}`,
-          "-f",
-          `sha=${actual.head}`
-        ],
-        store.repo,
-        void 0,
-        12e4
-      );
-      if (completed.code)
-        failure = completed.stderr.trim().slice(-2e3) || `exit ${completed.code}`;
-    } catch (error) {
-      failure = error.message;
-    }
-    if (failure !== null) {
-      Object.assign(intent, { status: "uncertain", error: failure });
-      Object.assign(data, { end_state: "needs_reconciliation", updated_at: now() });
-      store.save(data);
-      throw new WorkflowError(
-        "Merge did not confirm success; inspect the provider, then reconcile before retry"
-      );
-    }
+    const api = prApi(pr);
+    const call = () => {
+      try {
+        const completed = spawn(
+          [
+            "gh",
+            "api",
+            ...api.host,
+            "--method",
+            "PUT",
+            `${api.prPath}/merge`,
+            "-f",
+            `merge_method=${method}`,
+            "-f",
+            `sha=${actual.head}`
+          ],
+          store.repo,
+          void 0,
+          12e4
+        );
+        return completed.code ? completed.stderr.trim().slice(-2e3) || `exit ${completed.code}` : null;
+      } catch (error) {
+        return error.message;
+      }
+    };
+    const look = () => {
+      try {
+        return viewPr(store.repo, pr);
+      } catch (error) {
+        return error.message.slice(-500);
+      }
+    };
+    const mergedHere = (view) => typeof view === "object" && view?.state === "MERGED" && Boolean(view.mergeCommit) && view.headRefOid === actual.head;
+    let failure = call();
+    const firstFailure = failure;
     let after;
+    if (failure !== null) {
+      after = look();
+      const openAtHead = typeof after === "object" && after?.state === "OPEN" && after.headRefOid === actual.head;
+      if (openAtHead && /unexpected end of JSON input|^exit \d+$|\bEOF\b/.test(failure)) {
+        const retried = call();
+        after = look();
+        failure = retried === null ? null : `${failure}; retry: ${retried}`;
+      }
+      if (failure !== null && !mergedHere(after)) {
+        Object.assign(intent, { status: "uncertain", error: failure });
+        Object.assign(data, { end_state: "needs_reconciliation", updated_at: now() });
+        store.save(data);
+        const solo = `solo --repo ${shellQuote(store.repo)} --task ${shellQuote(store.name)}`;
+        const state = typeof after === "object" && after ? after.state === "OPEN" && after.headRefOid === actual.head ? `PR ${pr} reads as still open at the checked head ${actual.head.slice(0, 12)}: check it on GitHub, then run \`${solo} resume\` and \`${solo} reconcile --found "PR ${pr} still open at ${actual.head.slice(0, 12)}, not merged"\`, then \`solo merge ${pr}\` again` : after.state === "MERGED" ? `PR ${pr} is merged${after.mergeCommit?.oid ? ` as ${String(after.mergeCommit.oid).slice(0, 12)}` : ""}, but at ${String(after.headRefOid).slice(0, 12)}, not the checked head ${actual.head.slice(0, 12)}: review what merged, then run \`${solo} resume\` and \`${solo} reconcile --found "<what merged>"\`` : `PR ${pr} is ${String(after.state).toLowerCase()} at ${String(after.headRefOid).slice(0, 12)}: find out why, then run \`${solo} resume\` and \`${solo} reconcile --found "<what you found>"\`` : `reading PR ${pr} afterwards failed too (${String(after).slice(0, 200)}): check it on GitHub, then run \`${solo} resume\` and \`${solo} reconcile --found "<what you found>"\``;
+        throw new WorkflowError(
+          `Merge did not confirm success (${failure.slice(0, 300)}). ${state}. Don't merge it any other way.`
+        );
+      }
+    }
     try {
-      after = viewPr(store.repo, pr);
-      if (after?.state !== "MERGED" || !after.mergeCommit || after.headRefOid !== actual.head) {
+      if (!mergedHere(after)) after = viewPr(store.repo, pr);
+      if (!mergedHere(after)) {
         throw new WorkflowError("Post-merge state unconfirmed; do not claim delivery");
       }
     } catch (error) {
       Object.assign(intent, { status: "uncertain", error: error.message.slice(-2e3) });
       Object.assign(data, { end_state: "needs_reconciliation", updated_at: now() });
       store.save(data);
-      throw new WorkflowError(
-        "Post-merge state unconfirmed; inspect the provider, then reconcile before retry"
-      );
+      throw new WorkflowError(`Post-merge state unconfirmed: ${reconcileSteps(store, data, pr)}`);
     }
+    if (firstFailure !== null) intent.error = firstFailure;
     Object.assign(intent, { status: "verified", after });
     try {
       saveReview(store.repo, review, Number.POSITIVE_INFINITY, void 0, false);
@@ -4007,8 +4100,8 @@ function adoptWorktree(store, destination) {
 }
 
 // src/helper/delivery/handoff.ts
-import { existsSync as existsSync7, readFileSync as readFileSync5, rmSync as rmSync3 } from "node:fs";
-import { join as join7 } from "node:path";
+import { existsSync as existsSync7, readFileSync as readFileSync5, realpathSync as realpathSync5, rmSync as rmSync3 } from "node:fs";
+import { join as join7, resolve as resolve5 } from "node:path";
 var GRACE_MS = 6e4;
 function prNumber(pr) {
   return /([1-9][0-9]*)$/.exec(pr)?.[1] ?? pr;
@@ -4401,7 +4494,13 @@ async function automerge(repo, pr, options) {
     );
   const path = recordPath(repo, pr);
   const via = options.label ? `label ${options.label}` : "auto-merge";
-  const { outside_solo: _outside, blocks: _blocks, method: _method, ...prior } = read(path);
+  const {
+    outside_solo: _outside,
+    blocks: _blocks,
+    method: _method,
+    handed_to: _handed,
+    ...prior
+  } = read(path);
   atomicJson(path, {
     ...prior,
     ref: number,
@@ -4424,6 +4523,77 @@ async function automerge(repo, pr, options) {
   return {
     ...handed,
     ...await waitMerge(repo, pr, options.require, left2, options.intervalS)
+  };
+}
+function real(path) {
+  try {
+    return realpathSync5(path);
+  } catch {
+    return void 0;
+  }
+}
+function waiting(record) {
+  const pid = record.waiter?.pid;
+  if (!pid || pid === process.pid) return false;
+  try {
+    process.kill(pid, 0);
+  } catch (error) {
+    if (error.code !== "EPERM") return false;
+  }
+  const until = Date.parse(record.waiter?.until ?? "");
+  return Number.isNaN(until) || until > Date.now();
+}
+function handOff(repo, pr, to, worktree) {
+  validatePr(pr);
+  const session = to.trim();
+  if (!session || session.length > 200 || /[\p{Cc}\u2028\u2029]/u.test(session))
+    throw new WorkflowError(
+      "handoff: --to needs the session that now waits on the merge, on one line with no control characters"
+    );
+  const path = recordPath(repo, pr);
+  const number = prNumber(pr);
+  if (!existsSync7(path))
+    throw new WorkflowError(
+      `handoff: PR ${number} isn't handed to automerge from this repository (no solo-handoffs/pr-${number}.json): hand it off with solo automerge first`
+    );
+  const record = read(path);
+  if (record.outside_solo || !record.head)
+    throw new WorkflowError(
+      `handoff: PR ${number} was set to merge outside Solo, so its reviewed-head gate never ran: run solo automerge ${number} first, then hand it off`
+    );
+  if (waiting(record))
+    throw new WorkflowError(
+      `handoff: solo wait-merge ${number} (process ${record.waiter?.pid}) already waits on PR ${number}: let it finish or stop it before handing the wait to another session`
+    );
+  let moved;
+  if (worktree !== void 0) {
+    const wanted = real(resolve5(worktree));
+    const found = wanted ? worktrees(repo).find((tree) => !tree.missing && !tree.bare && real(tree.path) === wanted) : void 0;
+    if (!found) throw new WorkflowError(`handoff: ${worktree} isn't a worktree of this repository`);
+    moved = git(found.path, ["rev-parse", "--show-toplevel"]);
+    if (!existsSync7(join7(moved, ".solo", "config.toml")))
+      throw new WorkflowError(
+        `handoff: ${moved} has no .solo/config.toml checked out, so its turn guard would never hold PR ${number}: check out a branch with Solo's settings there first`
+      );
+  }
+  const { waiter: _waiter, blocks: _blocks, ...kept } = record;
+  atomicJson(path, {
+    ...kept,
+    ...moved ? { worktree: moved } : {},
+    handed_to: {
+      session,
+      at: now(),
+      from: record.worktree,
+      ...moved ? { worktree: moved } : {}
+    },
+    blocks: 0
+  });
+  return {
+    status: "handed-to",
+    pr: number,
+    to: session,
+    ...moved ? { worktree: moved } : {},
+    next: `Tell ${session} to run solo wait-merge ${number}${moved ? ` from ${moved}` : ""} and carry on with the steps after the merge. This session's turn guard no longer holds it for PR ${number}; don't wait on it here too.`
   };
 }
 
@@ -4616,19 +4786,36 @@ function schemaErrors(schema2, value, at = "$") {
 function schema(name) {
   return JSON.parse(readFileSync6(join8(SCHEMAS, `${name}.schema.json`), "utf8"));
 }
+var STATUSES = ["pass", "fail", "blocked", "not_run"];
+function summaryStatus(checks) {
+  const statuses = new Set(checks.map((check) => check?.status));
+  return ["fail", "blocked", "not_run"].find((status) => statuses.has(status)) ?? "pass";
+}
+function statusProblem(run3) {
+  if (!STATUSES.includes(run3?.status) || !Array.isArray(run3?.checks)) return void 0;
+  if (run3.checks.some((item) => !STATUSES.includes(item?.status))) return void 0;
+  const expected = summaryStatus(run3.checks);
+  if (run3.status === expected) return void 0;
+  const check = run3.checks.find((item) => item?.status === expected);
+  const because = check ? `check ${JSON.stringify(check.id)} is ${expected}` : "every check passed";
+  return `run $.status: is ${JSON.stringify(run3.status)} but ${because}; set status to ${JSON.stringify(expected)}`;
+}
+var STATUS_RULE_ERROR = /^run \$\.checks(\[\d+\]\.status: must be "pass"|: has no matching item|: matches a forbidden form)$/;
 function runProblems(scenario, run3) {
+  const status = statusProblem(run3);
   const found = [
     ...schemaErrors(schema("scenario"), scenario).map((e) => `scenario ${e}`),
-    ...schemaErrors(schema("run"), run3).map((e) => `run ${e}`)
+    ...schemaErrors(schema("run"), run3).map((e) => `run ${e}`).filter((e) => !(status && STATUS_RULE_ERROR.test(e)))
   ];
+  if (status && !found.includes(status)) found.push(status);
   if (run3?.kind === "session" && run3.comparison)
     found.push("A session record is single-arm; a with/without pair needs dogfood runs");
   if (found.length) return found;
   if (run3.skills?.length) {
     const used = [...new Set(run3.skills.map((skill) => skill.invocation))];
-    const summary3 = used.length === 1 ? used[0] : "mixed";
-    if (run3.invocation !== summary3)
-      found.push(`Run invocation must be ${summary3} to match its skills`);
+    const summary2 = used.length === 1 ? used[0] : "mixed";
+    if (run3.invocation !== summary2)
+      found.push(`Run invocation must be ${summary2} to match its skills`);
   } else if (run3.invocation === "mixed") found.push("A mixed invocation needs a skills list");
   if (run3.scenario_id !== scenario.id || run3.scenario_version !== scenario.version) {
     found.push("Scenario ID/version mismatch");
@@ -4641,9 +4828,6 @@ function runProblems(scenario, run3) {
   if ([...new Set(expected)].sort().join() !== [...new Set(actual)].sort().join()) {
     found.push("Missing or unknown check IDs");
   }
-  const statuses = new Set(run3.checks.map((check) => check.status));
-  const summary2 = ["fail", "blocked", "not_run"].find((status) => statuses.has(status)) ?? "pass";
-  if (run3.status !== summary2) found.push("Summary status does not match check results");
   const byId = new Map(run3.checks.map((check) => [check.id, check]));
   const ids = run3.findings.map((finding) => finding.id);
   if (new Set(ids).size !== ids.length) found.push("Duplicate finding IDs");
@@ -4654,8 +4838,10 @@ function runProblems(scenario, run3) {
       found.push("Defect must reference a failed check");
   }
   const { started_at: start, finished_at: finish } = run3;
-  if (start === null !== (finish === null))
-    found.push("Capture both timestamps or leave both unknown");
+  if (start === null !== (finish === null)) {
+    const [set, unset] = start === null ? ["finished_at", "started_at"] : ["started_at", "finished_at"];
+    found.push(`run $.${unset}: is null while ${set} is set; record both times or leave both null`);
+  }
   if (start !== null && finish !== null && Date.parse(finish) < Date.parse(start)) {
     found.push("Run finished before it started");
   }
@@ -5459,13 +5645,13 @@ import {
   mkdtempSync as mkdtempSync2,
   readdirSync as readdirSync6,
   readFileSync as readFileSync10,
-  realpathSync as realpathSync5,
+  realpathSync as realpathSync6,
   renameSync as renameSync2,
   rmSync as rmSync4,
   writeFileSync as writeFileSync2
 } from "node:fs";
 import { homedir as homedir2, tmpdir as tmpdir2 } from "node:os";
-import { basename as basename2, dirname as dirname4, join as join12, resolve as resolve5, sep as sep2 } from "node:path";
+import { basename as basename2, dirname as dirname4, join as join12, resolve as resolve6, sep as sep2 } from "node:path";
 var DEFAULT_PACKS = "docs/context-packs";
 var FULL_SHA2 = /^[0-9a-f]{40}$/;
 var MAX_RULE_BYTES = 2e5;
@@ -5509,9 +5695,9 @@ var isFile = (path) => lstatSync5(path, { throwIfNoEntry: false })?.isFile() ===
 var isDir = (path) => lstatSync5(path, { throwIfNoEntry: false })?.isDirectory() === true;
 function inside(path, base) {
   try {
-    const real = realpathSync5(path);
-    const top = realpathSync5(base);
-    return real === top || real.startsWith(top + sep2);
+    const real2 = realpathSync6(path);
+    const top = realpathSync6(base);
+    return real2 === top || real2.startsWith(top + sep2);
   } catch {
     return false;
   }
@@ -5707,7 +5893,7 @@ function readRefs(file) {
   }
 }
 function fetchGit(root, source, ref, offline = false) {
-  const url = /^(https?|ssh|git|file):\/\//.test(source) || /^[\w.-]+@[\w.-]+:/.test(source) ? source : source.startsWith("~/") ? join12(homedir2(), source.slice(2)) : resolve5(root, source);
+  const url = /^(https?|ssh|git|file):\/\//.test(source) || /^[\w.-]+@[\w.-]+:/.test(source) ? source : source.startsWith("~/") ? join12(homedir2(), source.slice(2)) : resolve6(root, source);
   const dir = join12(cacheRoot(root), createHash4("sha256").update(url).digest("hex").slice(0, 16));
   const bare = join12(dir, "repo.git");
   const refsFile = join12(dir, "refs.json");
@@ -5899,10 +6085,10 @@ function atBase(root, base) {
   return into;
 }
 function resolvePacks(repo, options = {}) {
-  const real = load(repo).root;
-  const scratch = options.base ? atBase(real, options.base) : void 0;
+  const real2 = load(repo).root;
+  const scratch = options.base ? atBase(real2, options.base) : void 0;
   try {
-    const found = resolveIn(scratch ?? real, real, options);
+    const found = resolveIn(scratch ?? real2, real2, options);
     if (!scratch) return found;
     const at = (path) => `${options.base}:${path}`;
     for (const pack of found.packs) {
@@ -5915,7 +6101,7 @@ function resolvePacks(repo, options = {}) {
     if (scratch) rmSync4(scratch, { recursive: true, force: true });
   }
 }
-function resolveIn(root, real, options) {
+function resolveIn(root, real2, options) {
   const loaded = load(root);
   const warnings = [];
   const errors = loaded.problems.filter(
@@ -5971,7 +6157,7 @@ function resolveIn(root, real, options) {
   }
   for (const entry of declared) {
     if (isGitSource(entry.source)) {
-      const got = fetchGit(real, entry.source, entry.ref, options.offline);
+      const got = fetchGit(real2, entry.source, entry.ref, options.offline);
       if ("error" in got) {
         errors.push(`${entry.declared_in}: ${got.error}`);
         continue;
@@ -6149,7 +6335,7 @@ import {
   writeFileSync as writeFileSync3
 } from "node:fs";
 import { homedir as homedir3, tmpdir as tmpdir3 } from "node:os";
-import { dirname as dirname5, join as join13, resolve as resolve6 } from "node:path";
+import { dirname as dirname5, join as join13, resolve as resolve7 } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 var SETTINGS_FILE = ".solo/config.toml";
 var LOCAL_SETTINGS_FILE = ".solo/config.local.toml";
@@ -6530,7 +6716,7 @@ function diffOf(root, changes) {
       const old = change.from ?? change.path;
       writeFileSync3(
         before,
-        existsSync11(resolve6(root, old)) ? readFileSync11(resolve6(root, old), "utf8") : ""
+        existsSync11(resolve7(root, old)) ? readFileSync11(resolve7(root, old), "utf8") : ""
       );
       writeFileSync3(after, change.text);
       const run3 = spawnSync2("git", ["diff", "--no-index", "--no-color", "--", before, after], {
@@ -6760,7 +6946,7 @@ function planInit(root, answers, known) {
 }
 function apply(root, plan) {
   for (const change of plan.changes) {
-    const target = resolve6(root, change.path);
+    const target = resolve7(root, change.path);
     mkdirSync3(dirname5(target), { recursive: true });
     if (change.action === "move" && change.from) {
       const tracked = gitRun(root, ["ls-files", "--error-unmatch", "--", change.from]).code === 0;
@@ -6848,7 +7034,10 @@ var COMMANDS = {
   "user-facing": {
     help: "List changed files people would see, say whether the change needs a design review and suggest its review level",
     options: {
-      base: { kind: "string", about: "where the change starts (default: base_branch)" },
+      base: {
+        kind: "string",
+        about: "where the change starts (default: origin/<base_branch>, else base_branch)"
+      },
       head: {
         kind: "string",
         about: "commit to stop at (default: the working tree, untracked included)"
@@ -6883,7 +7072,13 @@ var COMMANDS = {
   resume: { help: "Compare a task record with the current state" },
   reconcile: {
     help: "Record what is actually present now",
-    options: { found: { kind: "string", required: true } }
+    options: {
+      found: {
+        kind: "string",
+        required: true,
+        about: 'what you checked and found, such as "PR 11 still open at 918ae36, nothing merged; branch pushed"'
+      }
+    }
   },
   checkpoint: {
     help: "Record a phase boundary",
@@ -6999,6 +7194,21 @@ var COMMANDS = {
     },
     positionals: ["pr"]
   },
+  handoff: {
+    help: "Pass the wait on a PR handed to automerge to another session, so the turn guard here lets go",
+    options: {
+      to: {
+        kind: "string",
+        required: true,
+        about: "the session that now waits on the merge, by its name or ID"
+      },
+      worktree: {
+        kind: "string",
+        about: "that session's worktree of this repo, whose turn guard then holds it instead"
+      }
+    },
+    positionals: ["pr"]
+  },
   worktree: {
     help: "Create a task-owned worktree, or record one made outside Solo with --adopt; starts a task record if there is none",
     options: {
@@ -7016,7 +7226,14 @@ var COMMANDS = {
     positionals: ["path"]
   },
   report: { help: "Print a shareable text report from a JSON summary", positionals: ["content"] },
-  "qa-check": { help: "Validate a QA run against its scenario", positionals: ["scenario", "run"] },
+  "qa-check": {
+    help: "Validate a QA run against its scenario: qa-check <scenario> <run>, or --scenario and --run",
+    options: {
+      scenario: { kind: "string", about: "the scenario JSON file" },
+      run: { kind: "string", about: "the run JSON file" }
+    },
+    positionals: ["[scenario]", "[run]"]
+  },
   "qa-compare": {
     help: "Compare with/without-plugin runs",
     positionals: ["scenario", "with", "without"]
@@ -7082,12 +7299,12 @@ function parse2(command2, args, globals) {
       break;
     } else out._.push(arg);
   }
-  const missing = Object.entries(options).filter(([name, option]) => option.required && out[name] === void 0).map(([name]) => `--${name} is required`);
+  const missing = Object.entries(options).filter(([name, option]) => option.required && out[name] === void 0).map(([name, option]) => `--${name} is required${option.about ? ` (${option.about})` : ""}`);
   if (missing.length) throw new WorkflowError(`${command2}: ${missing.join("; ")}`);
   const wanted = spec.positionals ?? [];
   const variadic = /\.\.\.\]?$/.test(wanted.at(-1) ?? "");
   const least = wanted.filter((name) => !name.startsWith("[")).length;
-  if (variadic ? out._.length < least : out._.length !== wanted.length) {
+  if (out._.length < least || !variadic && out._.length > wanted.length) {
     const lists = Object.entries(options).filter(([, option]) => option.kind === "list").map(([name]) => `--${name}`);
     const hint = !wanted.length && lists.length ? ` (got ${out._.map((item) => JSON.stringify(item)).join(" ")}; repeat ${lists.join("/")})` : "";
     throw new WorkflowError(`${command2}: expects ${wanted.join(" ") || "no arguments"}${hint}`);
@@ -7142,9 +7359,11 @@ function rememberedGate(repo, task) {
   const store = new Store(repo, task);
   return store.exists() ? liveGate(store.load()) : void 0;
 }
-function summary(data) {
+function summary(data, status, task) {
   const last = data.increments.at(-1);
   return {
+    status,
+    task,
     goal: data.goal,
     phase: data.phase,
     next_action: data.next_action,
@@ -7235,8 +7454,13 @@ async function main(argv) {
     return 0;
   }
   if (!command2 || command2 === "--help" || command2 === "-h" || command2 === "help" || !COMMANDS[command2]) {
+    if (command2 && !["--help", "-h", "help"].includes(command2)) {
+      console.error(`Blocked: unknown command '${command2}'; the commands are below`);
+      console.error(usage());
+      return 2;
+    }
     console.log(usage());
-    return command2 && !["--help", "-h", "help"].includes(command2) ? 2 : 0;
+    return 0;
   }
   const later = {};
   const args = parse2(command2, rest, later);
@@ -7398,7 +7622,9 @@ async function main(argv) {
       });
       break;
     case "user-facing": {
-      const base = args.base ?? settings.base_branch;
+      const named = settings.base_branch;
+      const remote = named && gitRun(repo, ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${named}`]);
+      const base = args.base ?? (remote && !remote.code ? `origin/${named}` : named);
       if (!base) throw new WorkflowError("user-facing: pass --base, or set base_branch");
       result = userFacing(
         repo,
@@ -7431,8 +7657,19 @@ async function main(argv) {
     case "report":
       process.stdout.write(textReport(json(positional(0))));
       return 0;
-    case "qa-check":
-      return qaCommand(command2, [positional(0), positional(1)]);
+    case "qa-check": {
+      const named = [args.scenario, args.run].filter((v) => v !== void 0).length;
+      if (named && args._.length)
+        throw new WorkflowError(
+          "qa-check: give the files as <scenario> <run> or with --scenario and --run, not both"
+        );
+      const [scenario, run3] = named ? [args.scenario, args.run] : [positional(0), positional(1)];
+      if (!scenario || !run3)
+        throw new WorkflowError(
+          "qa-check: expects <scenario> <run>, or --scenario <file> --run <file>"
+        );
+      return qaCommand(command2, [scenario, run3]);
+    }
     case "qa-compare":
       return qaCommand(command2, [positional(0), positional(1), positional(2)]);
     case "docs-check":
@@ -7483,6 +7720,9 @@ async function main(argv) {
         intervalS: Number(args.interval ?? 30),
         runsDueS: Number(args["runs-due"] ?? 180)
       });
+      break;
+    case "handoff":
+      result = handOff(repo, positional(0), args.to, args.worktree);
       break;
     case "wait-merge":
       result = await waitMerge(
@@ -7536,12 +7776,19 @@ async function main(argv) {
             "start: merge permission answers are kept only on a named task: pass --task NAME, so another worktree's default record never inherits them"
           );
         const started = store.start(positional(0), args.constraint ?? [], budget);
-        result = summary(Object.keys(given).length ? store.rememberGate(given) : started);
+        result = summary(
+          Object.keys(given).length ? store.rememberGate(given) : started,
+          "started",
+          store.name
+        );
       } else if (command2 === "resume") result = store.resume();
-      else if (command2 === "reconcile") result = summary(store.reconcile(args.found));
+      else if (command2 === "reconcile")
+        result = summary(store.reconcile(args.found), "reconciled", store.name);
       else if (command2 === "checkpoint") {
         result = summary(
-          store.checkpoint(positional(0), args.next, args.acceptance)
+          store.checkpoint(positional(0), args.next, args.acceptance),
+          "checkpointed",
+          store.name
         );
       } else if (command2 === "run") {
         result = await run(store, args.key, args.rest, Number(args.timeout ?? 120));
@@ -7568,7 +7815,7 @@ async function main(argv) {
       } else if (command2 === "worktree") {
         if (args.adopt && args.ref !== void 0)
           throw new WorkflowError("worktree: --adopt records an existing worktree; drop --ref");
-        ensureRecord(`Work in ${resolve7(positional(0))}`, "adding a worktree", "this worktree");
+        ensureRecord(`Work in ${resolve8(positional(0))}`, "adding a worktree", "this worktree");
         result = args.adopt ? adoptWorktree(store, positional(0)) : createWorktree(store, positional(0), args.ref ?? "HEAD");
       } else
         result = cleanupWorktree(

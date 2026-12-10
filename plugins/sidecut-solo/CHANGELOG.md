@@ -7,6 +7,50 @@
 - A `publication_effect` setting (`unknown` or `automatic`) says a repo's merges may publish, so `authorization`, `merge` and `automerge` no longer report it as unknown there. There is no standing `none`: a PR can add publishing, so that answer is still given merge by merge. It is the newest settings key (template version 3), so `solo config` asks existing repos about it once.
 - `start --task NAME` keeps the user's merge permission answers (`--authorized`, `--publication-authorized`, `--publication-effect automatic`) for 12 hours, and every `authorization`, `gate`, `merge` and `automerge` under that task uses them. A hands-off run over several PRs gives its answers once instead of failing a first try on each PR. `answered_by` names the task, when the answers were given and for which goal; `start` refuses `--host-scope` (each command gives it) and `--publication-effect none` (each PR answers it); and a worktree's default record keeps none of them.
 
+## [0.65.13] - 2026-12-10
+
+### Added
+
+- `solo handoff <pr> --to <session>` passes the wait on a PR handed to automerge to another session. The turn guard here then lets the turn end, so two sessions don't both run `wait-merge` on one PR; with `--worktree <path>`, the guard in that session's worktree holds it instead. Before, a session that gave its PR to another was held at every stop until it waited on the merge itself.
+
+## [0.65.12] - 2026-12-10
+
+### Fixed
+
+- `merge` no longer refuses a task record that is behind only the branch's own commits. With the same branch, a clean tree and the record's head an ancestor of HEAD, it moves the record up and notes it; before, it said "resume and reconcile" and then `reconcile` refused without `--found`.
+- When `merge` does refuse a changed or uncertain record, it names the exact `resume` and `reconcile --found` calls, and `reconcile` says what `--found` should hold.
+- A failed merge call now reads the PR once before giving up. Merged at the checked head counts as the merge; an empty reply from GitHub with the PR still open is retried once; otherwise the refusal says whether the PR is still open (retry after reconciling) or merged elsewhere. Before, it said only "Merge did not confirm success" and left the next step to the agent.
+
+## [0.65.11] - 2026-12-10
+
+### Fixed
+
+- `review` refuses placeholder notes such as `x` or `ok`: notes need enough words to say what was read and found (six letters at least, with each Chinese, Japanese or Korean character counting twice). Before, a placeholder was saved as the record.
+- `review` now prints `status: "saved"` and, as `next`, what the saved record leaves: merge once checks pass, a fix-diff review, or the whole change again. A fix-diff review with blocker or major findings says straight away that the whole change needs review again, at the change's strongest level; before, that only came out when the next `review` was refused.
+- An independent `review` lists, as `covers`, the commits its reviewer has to have read, and says to save it for the head the reviewer's report names. Before, an independent review could be saved for a follow-up commit its reviewer never saw, with nothing to catch it.
+- `start`, `checkpoint` and `reconcile` print `status` and the task ID (`task`), so a later `--task` can find a record `start` made without one.
+
+## [0.65.10] - 2026-12-10
+
+### Fixed
+
+- An unknown command now names the word it didn't know, prints the usage on stderr and exits 2.
+- `qa-check` takes `--scenario <file> --run <file>` as well as two positional files, and says what it expects when one is missing.
+- `qa-check` blames a summary `status` that disagrees with the checks on `status` itself, and a missing `finished_at` names that field. A check with an unknown status gets the schema's own error, not a guessed summary.
+
+## [0.65.9] - 2026-12-10
+
+### Fixed
+
+- `user-facing` with no `--base` now compares against `origin/<base_branch>` when it exists, so a checkout with a stale or missing local base branch no longer counts files from pull requests that already merged.
+- `user-facing` treats hook files (plugin and marketplace `hooks/`, `.husky`, `.githooks`, `.claude/hooks`, `.codex/hooks`, a root `hooks/`) as delivery guards, and no longer reads `session` in a hook's file name as sign-in.
+
+## [0.65.8] - 2026-12-10
+
+### Fixed
+
+- The QA session run template now carries an example `tools` entry (name, version, what it helped with and what was skipped), so an agent filling it in sees the shape `qa-check` expects.
+
 ## [0.65.7] - 2026-12-10
 
 ### Fixed

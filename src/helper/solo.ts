@@ -23,10 +23,11 @@ import {
   missingRunsNext,
   push,
 } from './delivery/delivery.ts';
-import { automerge, waitMerge } from './delivery/handoff.ts';
+import { automerge, handOff, waitMerge } from './delivery/handoff.ts';
 import { run } from './git/execution.ts';
 import {
   freshRemoteState,
+  gitRun,
   inventory,
   WorkflowError,
   worktrees,
@@ -154,7 +155,10 @@ const COMMANDS: Record<string, Spec> = {
   'user-facing': {
     help: 'List changed files people would see, say whether the change needs a design review and suggest its review level',
     options: {
-      base: { kind: 'string', about: 'where the change starts (default: base_branch)' },
+      base: {
+        kind: 'string',
+        about: 'where the change starts (default: origin/<base_branch>, else base_branch)',
+      },
       head: {
         kind: 'string',
         about: 'commit to stop at (default: the working tree, untracked included)',
@@ -189,7 +193,14 @@ const COMMANDS: Record<string, Spec> = {
   resume: { help: 'Compare a task record with the current state' },
   reconcile: {
     help: 'Record what is actually present now',
-    options: { found: { kind: 'string', required: true } },
+    options: {
+      found: {
+        kind: 'string',
+        required: true,
+        about:
+          'what you checked and found, such as "PR 11 still open at 918ae36, nothing merged; branch pushed"',
+      },
+    },
   },
   checkpoint: {
     help: 'Record a phase boundary',
@@ -309,6 +320,21 @@ const COMMANDS: Record<string, Spec> = {
     },
     positionals: ['pr'],
   },
+  handoff: {
+    help: 'Pass the wait on a PR handed to automerge to another session, so the turn guard here lets go',
+    options: {
+      to: {
+        kind: 'string',
+        required: true,
+        about: 'the session that now waits on the merge, by its name or ID',
+      },
+      worktree: {
+        kind: 'string',
+        about: "that session's worktree of this repo, whose turn guard then holds it instead",
+      },
+    },
+    positionals: ['pr'],
+  },
   worktree: {
     help: 'Create a task-owned worktree, or record one made outside Solo with --adopt; starts a task record if there is none',
     options: {
@@ -326,7 +352,14 @@ const COMMANDS: Record<string, Spec> = {
     positionals: ['path'],
   },
   report: { help: 'Print a shareable text report from a JSON summary', positionals: ['content'] },
-  'qa-check': { help: 'Validate a QA run against its scenario', positionals: ['scenario', 'run'] },
+  'qa-check': {
+    help: 'Validate a QA run against its scenario: qa-check <scenario> <run>, or --scenario and --run',
+    options: {
+      scenario: { kind: 'string', about: 'the scenario JSON file' },
+      run: { kind: 'string', about: 'the run JSON file' },
+    },
+    positionals: ['[scenario]', '[run]'],
+  },
   'qa-compare': {
     help: 'Compare with/without-plugin runs',
     positionals: ['scenario', 'with', 'without'],
@@ -404,12 +437,12 @@ function parse(command: string, args: string[], globals: Globals): Parsed {
   }
   const missing = Object.entries(options)
     .filter(([name, option]) => option.required && out[name] === undefined)
-    .map(([name]) => `--${name} is required`);
+    .map(([name, option]) => `--${name} is required${option.about ? ` (${option.about})` : ''}`);
   if (missing.length) throw new WorkflowError(`${command}: ${missing.join('; ')}`);
   const wanted = spec.positionals ?? [];
   const variadic = /\.\.\.\]?$/.test(wanted.at(-1) ?? '');
   const least = wanted.filter((name) => !name.startsWith('[')).length;
-  if (variadic ? out._.length < least : out._.length !== wanted.length) {
+  if (out._.length < least || (!variadic && out._.length > wanted.length)) {
     const lists = Object.entries(options)
       .filter(([, option]) => option.kind === 'list')
       .map(([name]) => `--${name}`);
@@ -478,10 +511,15 @@ function rememberedGate(repo: string, task: string): GateAnswers | undefined {
   return store.exists() ? liveGate(store.load()) : undefined;
 }
 
-/** Short view of a saved task; `resume` prints the full record. */
-function summary(data: Task) {
+/**
+ * Short view of a saved task, led by what happened and the ID to pass as --task later; `resume`
+ * prints the full record.
+ */
+function summary(data: Task, status: string, task: string) {
   const last = data.increments.at(-1);
   return {
+    status,
+    task,
     goal: data.goal,
     phase: data.phase,
     next_action: data.next_action,
@@ -608,8 +646,14 @@ async function main(argv: string[]): Promise<number> {
     command === 'help' ||
     !COMMANDS[command]
   ) {
+    if (command && !['--help', '-h', 'help'].includes(command)) {
+      // Name the word: the whole usage alone left agents guessing which part was wrong.
+      console.error(`Blocked: unknown command '${command}'; the commands are below`);
+      console.error(usage());
+      return 2;
+    }
     console.log(usage());
-    return command && !['--help', '-h', 'help'].includes(command) ? 2 : 0;
+    return 0;
   }
   const later: Globals = {};
   const args = parse(command, rest, later);
@@ -799,7 +843,12 @@ async function main(argv: string[]): Promise<number> {
       });
       break;
     case 'user-facing': {
-      const base = (args.base as string) ?? settings.base_branch;
+      const named = settings.base_branch;
+      // The remote's copy of base_branch, when there is one: a local base branch is often stale
+      // in a worktree, or missing, and would count files from already-merged changes.
+      const remote =
+        named && gitRun(repo, ['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${named}`]);
+      const base = (args.base as string) ?? (remote && !remote.code ? `origin/${named}` : named);
       if (!base) throw new WorkflowError('user-facing: pass --base, or set base_branch');
       result = userFacing(
         repo,
@@ -832,8 +881,21 @@ async function main(argv: string[]): Promise<number> {
     case 'report':
       process.stdout.write(textReport(json(positional(0))));
       return 0;
-    case 'qa-check':
-      return qaCommand(command, [positional(0), positional(1)]);
+    case 'qa-check': {
+      const named = [args.scenario, args.run].filter((v) => v !== undefined).length;
+      if (named && args._.length)
+        throw new WorkflowError(
+          'qa-check: give the files as <scenario> <run> or with --scenario and --run, not both',
+        );
+      const [scenario, run] = named
+        ? [args.scenario as string | undefined, args.run as string | undefined]
+        : [positional(0), positional(1)];
+      if (!scenario || !run)
+        throw new WorkflowError(
+          'qa-check: expects <scenario> <run>, or --scenario <file> --run <file>',
+        );
+      return qaCommand(command, [scenario, run]);
+    }
     case 'qa-compare':
       return qaCommand(command, [positional(0), positional(1), positional(2)]);
     case 'docs-check':
@@ -883,6 +945,9 @@ async function main(argv: string[]): Promise<number> {
         intervalS: Number(args.interval ?? 30),
         runsDueS: Number(args['runs-due'] ?? 180),
       });
+      break;
+    case 'handoff':
+      result = handOff(repo, positional(0), args.to as string, args.worktree as string | undefined);
       break;
     case 'wait-merge':
       result = await waitMerge(
@@ -941,12 +1006,19 @@ async function main(argv: string[]): Promise<number> {
             "start: merge permission answers are kept only on a named task: pass --task NAME, so another worktree's default record never inherits them",
           );
         const started = store.start(positional(0), (args.constraint as string[]) ?? [], budget);
-        result = summary(Object.keys(given).length ? store.rememberGate(given) : started);
+        result = summary(
+          Object.keys(given).length ? store.rememberGate(given) : started,
+          'started',
+          store.name,
+        );
       } else if (command === 'resume') result = store.resume();
-      else if (command === 'reconcile') result = summary(store.reconcile(args.found as string));
+      else if (command === 'reconcile')
+        result = summary(store.reconcile(args.found as string), 'reconciled', store.name);
       else if (command === 'checkpoint') {
         result = summary(
           store.checkpoint(positional(0), args.next as string, args.acceptance as string),
+          'checkpointed',
+          store.name,
         );
       } else if (command === 'run') {
         result = await run(store, args.key as string, args.rest, Number(args.timeout ?? 120));

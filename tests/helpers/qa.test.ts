@@ -94,6 +94,36 @@ describe('QA records', () => {
     });
   }
 
+  test('a status that disagrees with the checks is blamed on status, not the checks', () => {
+    const [scenario, run] = documents();
+    run.status = 'pass';
+    run.findings = [];
+    const failed = run.checks.find((check: Json) => check.status === 'fail');
+    expect(runProblems(scenario, run)).toEqual([
+      `run $.status: is "pass" but check "${failed.id}" is fail; set status to "fail"`,
+    ]);
+  });
+
+  test('a check with an unknown status gets the schema error, not a guessed summary', () => {
+    const [scenario, run] = documents();
+    run.findings = [];
+    for (const check of run.checks) check.status = 'pass';
+    run.checks[0].status = 'passed';
+    run.status = 'fail';
+    const problems = runProblems(scenario, run);
+    expect(problems.some((p) => p.startsWith('run $.checks[0].status'))).toBe(true);
+    expect(problems.some((p) => p.includes('set status to'))).toBe(false);
+  });
+
+  test('a missing time names the field that is missing', () => {
+    const [scenario, run] = documents();
+    run.started_at = '2026-01-01T00:00:00Z';
+    run.finished_at = null;
+    expect(runProblems(scenario, run)).toEqual([
+      'run $.finished_at: is null while started_at is set; record both times or leave both null',
+    ]);
+  });
+
   test('the bundled fixture capture matches its subject and reproduces the defect', () => {
     const fixture = join(QA, 'known-bad-cli.mjs');
     const capture = JSON.parse(readFileSync(join(QA, 'known-bad-cli.capture.json'), 'utf8'));
@@ -136,6 +166,18 @@ describe('QA records', () => {
     expect(checked.code).toBe(0);
     expect(checked.stdout).toContain('not a behavioral pass');
     expect(cli(['qa-compare', scenario, run, run]).stderr).toContain('comparison block');
+    expect(cli(['qa-check', '--scenario', scenario, '--run', run]).code).toBe(0);
+    const half = cli(['qa-check', '--scenario', scenario]);
+    expect(half.code).toBe(2);
+    expect(half.stderr).toContain('expects <scenario> <run>, or --scenario <file> --run <file>');
+    expect(cli(['qa-check', scenario]).stderr).toContain('--scenario <file> --run <file>');
+  });
+
+  test('an unknown command names the word', () => {
+    const run = cli(['qa-chek']);
+    expect(run.code).toBe(2);
+    expect(run.stderr).toContain("unknown command 'qa-chek'");
+    expect(run.stderr).toContain('qa-check');
   });
 });
 
@@ -160,6 +202,11 @@ describe('session records', () => {
     expect(runNotes(run).join()).toContain('inconclusive');
   });
 
+  test('the session run template shows the shape of a tool entry', () => {
+    const [, run] = session();
+    expect(Object.keys(run.tools[0]).sort()).toEqual(['helped', 'name', 'skipped', 'version']);
+  });
+
   test('the session run template shows the shape of a finding', () => {
     const [, run] = session();
     // One example finding with every field the schema requires, so the shape shows up front.
@@ -177,6 +224,7 @@ describe('session records', () => {
 
   test('a session must list a skill or a tool', () => {
     const [scenario, run] = session();
+    delete run.tools;
     run.skills = [];
     expect(runProblems(scenario, run).length).toBeGreaterThan(0);
     delete run.skills;
