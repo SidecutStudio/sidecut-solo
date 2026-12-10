@@ -468,8 +468,10 @@ function usage(): string {
   ].join('\n');
 }
 
-/** Short view of a saved task; `resume` prints the full record. */
-/** A task record in brief, led by what happened and the ID to pass as --task later. */
+/**
+ * Short view of a saved task, led by what happened and the ID to pass as --task later; `resume`
+ * prints the full record.
+ */
 function summary(data: Task, status: string, task: string) {
   const last = data.increments.at(-1);
   return {

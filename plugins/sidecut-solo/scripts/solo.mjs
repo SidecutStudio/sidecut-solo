@@ -2753,14 +2753,17 @@ function saveReview(repo, review, cap = 3, base, asked = true, approved) {
   };
 }
 function placeholder(notes) {
-  return (notes.match(new RegExp("\\p{L}[\\p{L}\\p{N}'-]*", "gu")) ?? []).length < 2;
+  const dense = (notes.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu) ?? []).length;
+  const letters = (notes.match(new RegExp("\\p{L}", "gu")) ?? []).length;
+  return letters + dense < 6;
 }
 function nextReview(record, linked) {
   const count = findings(record);
   if (count === 0)
-    return `This head can merge once every required check passes on it: run solo checks <pr> --reviewed-head ${record.head}.`;
+    return `This head can merge while it is still the PR's head and every required check passes on it: run solo checks <pr> --reviewed-head ${record.head}. A later commit needs its own review.`;
   const found = `This review left ${String(count)} blocker or major findings`;
-  if (record.level === "deep")
+  const deep = linked.filter((item) => item.review.level === "deep").at(-1);
+  if (record.level === "deep" || deep && leftFindings(deep.review))
     return `${found}: fix them in a new commit, then review the whole change again at deep (--level deep --scope whole).`;
   if ((record.scope ?? "whole") === "fix-diff") {
     const own = [...linked.map((item) => item.review), record].reduce(
@@ -2774,18 +2777,15 @@ function nextReview(record, linked) {
 }
 function covers(repo, head, linked, base) {
   const from = linked.at(-1)?.head ?? landing(repo, base);
-  const listed2 = gitRun(repo, [
-    "log",
-    "--format=%h %s",
-    "-n",
-    "20",
-    head,
-    ...from ? ["--not", from] : []
-  ]);
+  const check = `An independent review counts only for the commits its reviewer read. If its report names a head other than ${short(head)}, or it started before the newest commit here, save it for the head it read and review the rest as a fix diff.`;
+  if (!from) return { check };
+  const listed2 = gitRun(repo, ["log", "--format=%h %s", "-n", "21", head, "--not", from]);
   const commits = listed2.code ? [] : listed2.stdout.split("\n").filter(Boolean);
   return {
-    commits,
-    check: `An independent review counts only for the commits its reviewer read. If its report names a head other than ${short(head)}, or it started before the newest commit here, save it for the head it read and review the rest as a fix diff.`
+    commits: commits.slice(0, 20),
+    ...commits.length > 20 ? { more: true } : {},
+    since: linked.length ? `the review of ${short(from)}` : "the merge target",
+    check
   };
 }
 function loadReview(repo, head) {
