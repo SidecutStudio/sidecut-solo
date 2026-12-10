@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.65.4] - 2026-12-10
+
+### Fixed
+
+- `user-facing` (and `get_user_facing_changes`) now suggests a deep review for a change to what a secret scan skips: a scanner's exclude or allow file, such as `.github/trufflehog-exclude.txt`, `.gitleaks.toml` or `.secrets.baseline`, or a changed `exclude-paths`, `exclude-globs` or `exclude-detectors` line beside a scanner such as TruffleHog or gitleaks. Before, a five-line edit to a TruffleHog exclude file got light from its size, though narrowing or widening that list decides which leaks go unreported. The reason reads "what a secret scan skips".
+
 ## [0.65.3] - 2026-12-09
 
 ### Changed

@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { git } from '../git/git.ts';
-import { type ReviewPolicy, reviewLevel } from './review.ts';
+import { type ReviewPolicy, reviewLevel, SCAN_SKIP_OPTION } from './review.ts';
 
 // The deep-review workflow keeps a copy of these patterns (it can't import); a test keeps them equal.
 /** Paths that never reach a person: tests, CI, dependencies, build output, prose docs. */
@@ -107,15 +107,42 @@ export function userFacing(dir: string, base: string, head?: string, policy?: Re
         if (added === '-') return sum + BINARY_LINES;
         return sum + (Number(added) || 0) + (Number(deleted) || 0);
       }, 0);
+  // Only files whose changed lines set an exclude option, with enough context to see which tool
+  // the line belongs to; the whole diff of a large change could overflow the spawn buffer.
+  const diffText = (range: string) => {
+    const files = lines(
+      git(
+        repo,
+        ['diff', '-z', '--name-only', '--no-renames', '-G', SCAN_SKIP_OPTION, range],
+        false,
+      ),
+    );
+    if (!files.length) return '';
+    return git(
+      repo,
+      [
+        'diff',
+        '-U10',
+        '--no-renames',
+        '--no-color',
+        range,
+        '--',
+        ...files.map((f) => `:(literal)${f}`),
+      ],
+      false,
+    );
+  };
   let headLabel: string;
   let paths: string[];
   let changed: number;
+  let diff: string;
   if (head) {
     headLabel = git(repo, ['rev-parse', '--verify', `${head}^{commit}`]);
     paths = lines(
       git(repo, ['diff', '--name-only', '--no-renames', '-z', `${baseSha}...${headLabel}`], false),
     );
     changed = changedLines(`${baseSha}...${headLabel}`);
+    diff = diffText(`${baseSha}...${headLabel}`);
   } else {
     headLabel = 'working tree';
     const from = git(repo, ['merge-base', baseSha, 'HEAD']);
@@ -124,20 +151,28 @@ export function userFacing(dir: string, base: string, head?: string, policy?: Re
       ...lines(git(repo, ['diff', '--name-only', '--no-renames', '-z', from], false)),
       ...untracked,
     ];
+    const untrackedText = untracked.map((p) => {
+      try {
+        return { p, text: readFileSync(join(repo, p), 'utf8') };
+      } catch {
+        return { p, text: '' };
+      }
+    });
     changed =
       changedLines(from) +
-      untracked.reduce((sum, p) => {
-        try {
-          return sum + readFileSync(join(repo, p), 'utf8').split('\n').length;
-        } catch {
-          return sum;
-        }
-      }, 0);
+      untrackedText.reduce((sum, { text }) => sum + (text ? text.split('\n').length : 0), 0);
+    // Untracked files read as all-added sections of the same diff.
+    diff = [
+      diffText(from),
+      ...untrackedText.map(
+        ({ p, text }) => `diff --git a/${p} b/${p}\n${text.replace(/^/gm, '+')}`,
+      ),
+    ].join('\n');
   }
   return {
     base: baseSha,
     head: headLabel,
     ...classify(paths),
-    review: reviewLevel(paths, changed, policy),
+    review: reviewLevel(paths, changed, policy, diff),
   };
 }
