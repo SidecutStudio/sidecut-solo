@@ -777,11 +777,17 @@ describe('cli', () => {
       JSON.parse(cli(['--repo', repo, '--task', 't', ...args]).stdout);
     const started = run('start', 'Ship it', '--budget', '2');
     expect(started.increments).toBe('0/2');
+    expect(started).toMatchObject({ status: 'started', task: 't' });
     expect(started.snapshot).toBeUndefined();
     const step = run('checkpoint', 'build', '--next', 'edit', '--acceptance', 'tests pass');
     expect(step.acceptance).toBe('tests pass');
+    expect(step.status).toBe('checkpointed');
     expect(step.dirty_entries).toBe(0);
     expect(run('resume').task.snapshot).toBeDefined();
+    // Without --task, start names the record it made, so a later --task can find it.
+    const other = makeRepo().repo;
+    const plain = JSON.parse(cli(['--repo', other, 'start', 'Ship it']).stdout);
+    expect(plain.task).toMatch(/^default-[0-9a-f]{12}$/);
   });
 
   test('--repo and --task also work after the command, but never inside a run command', () => {

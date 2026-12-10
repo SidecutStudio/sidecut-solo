@@ -8,6 +8,15 @@
 - When `merge` does refuse a changed or uncertain record, it names the exact `resume` and `reconcile --found` calls, and `reconcile` says what `--found` should hold.
 - A failed merge call now reads the PR once before giving up. Merged at the checked head counts as the merge; an empty reply from GitHub with the PR still open is retried once; otherwise the refusal says whether the PR is still open (retry after reconciling) or merged elsewhere. Before, it said only "Merge did not confirm success" and left the next step to the agent.
 
+## [0.65.11] - 2026-12-10
+
+### Fixed
+
+- `review` refuses placeholder notes such as `x` or `ok`: notes need enough words to say what was read and found (six letters at least, with each Chinese, Japanese or Korean character counting twice). Before, a placeholder was saved as the record.
+- `review` now prints `status: "saved"` and, as `next`, what the saved record leaves: merge once checks pass, a fix-diff review, or the whole change again. A fix-diff review with blocker or major findings says straight away that the whole change needs review again, at the change's strongest level; before, that only came out when the next `review` was refused.
+- An independent `review` lists, as `covers`, the commits its reviewer has to have read, and says to save it for the head the reviewer's report names. Before, an independent review could be saved for a follow-up commit its reviewer never saw, with nothing to catch it.
+- `start`, `checkpoint` and `reconcile` print `status` and the task ID (`task`), so a later `--task` can find a record `start` made without one.
+
 ## [0.65.10] - 2026-12-10
 
 ### Fixed
