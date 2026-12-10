@@ -148,7 +148,7 @@ A hands-off task ([hands-off.md](../plugins/sidecut-solo/references/hands-off.md
 | automerge | Hand a PR with a clean saved review to a merge label or GitHub auto-merge, record the handoff and wait for it. |
 | wait-merge | Wait for a PR handed to automerge to merge, close or fail a required check, then say what comes next. While it runs, the turn guard lets the turn end. |
 | brief | Print the delivery paragraph a parent pastes into a sub-agent's prompt. |
-| worktree, cleanup, delete-merged | Create owned workspaces, or adopt one made outside Solo, and remove only proven-preserved task resources. `worktree` starts a task record when there is none, as `merge` does. |
+| worktree, cleanup, delete-merged | Create owned workspaces, or adopt one made outside Solo, and remove only proven-preserved task resources. `worktree` starts a task record when there is none, as `merge` does, named by `--goal` or `--ref`; its `next` names the install command for a lockfile, and a `--ref` that isn't a commit names origin's default branch. |
 | qa-check, qa-compare, report | Validate saved evidence and compare equivalent executions. |
 | packs | Resolve declared or `docs/context-packs/` packs and their rules; `--files` or `--diff` lists the rules a change touches; `skipped` names packs it couldn't read. Exits 1 on a bad entry. |
 | docs-check | Check project instructions and docs against the repository: paths, links and anchors, package scripts, Solo names and optionally one sentence per line. Exits 1 on problems. |

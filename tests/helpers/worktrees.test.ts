@@ -230,6 +230,49 @@ describe('solo worktree without a task record', () => {
     expect(data.owned_worktrees.map((item) => item.status)).toEqual(['created']);
   });
 
+  test('takes the goal from --goal, else from --ref', () => {
+    const named = makeRepo();
+    const path = join(named.tmp, 'fresh');
+    expect(cli(['--repo', named.repo, 'worktree', path, '--goal', 'Fix the login page']).code).toBe(
+      0,
+    );
+    expect(defaultRecord(named.repo).goal).toBe('Fix the login page');
+    const fromRef = makeRepo();
+    git(fromRef.repo, ['branch', 'feature']);
+    const other = join(fromRef.tmp, 'fresh');
+    expect(cli(['--repo', fromRef.repo, 'worktree', other, '--ref', 'feature']).code).toBe(0);
+    expect(defaultRecord(fromRef.repo).goal).toBe(`Work on feature in ${other}`);
+  });
+
+  test("a ref that isn't a commit names origin's default branch, and starts no record", () => {
+    const { repo, tmp } = makeRepo();
+    const tip = git(repo, ['rev-parse', 'HEAD']);
+    git(repo, ['update-ref', 'refs/remotes/origin/trunk', tip]);
+    git(repo, ['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/trunk']);
+    const path = join(tmp, 'fresh');
+    const result = cli(['--repo', repo, 'worktree', path, '--ref', 'origin/main']);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain(
+      "--ref origin/main isn't a commit in this repository; origin's default branch is origin/trunk: pass --ref origin/trunk",
+    );
+    expect(result.stderr).not.toContain('Started task record');
+    expect(existsSync(path)).toBe(false);
+  });
+
+  test('says to install packages when the worktree has a lockfile', () => {
+    const { repo, tmp } = makeRepo();
+    writeFileSync(join(repo, 'package-lock.json'), '{}\n');
+    git(repo, ['add', 'package-lock.json']);
+    git(repo, ['commit', '-q', '-m', 'lockfile']);
+    const path = join(tmp, 'fresh');
+    const result = cli(['--repo', repo, 'worktree', path]);
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.stdout).next).toContain('`npm ci`');
+    const bare = makeRepo();
+    const plain = cli(['--repo', bare.repo, 'worktree', join(bare.tmp, 'fresh')]);
+    expect(JSON.parse(plain.stdout).next).toBeUndefined();
+  });
+
   test('refuses while another task record has uncertain work', () => {
     const { repo, tmp } = makeRepo();
     const other = new Store(repo, 'unsettled');
