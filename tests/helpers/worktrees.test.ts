@@ -103,6 +103,7 @@ describe('task worktrees', () => {
     for (const dir of ['node_modules/pkg', 'dist', '.output/server', 'notes'])
       mkdirSync(join(path, dir), { recursive: true });
     writeFileSync(join(path, 'node_modules/pkg/index.js'), '');
+    writeFileSync(join(path, 'node_modules/pkg/fixture.db'), '');
     writeFileSync(join(path, 'dist/app.js'), '');
     writeFileSync(join(path, 'dist/.env.local'), 'SECRET=1');
     writeFileSync(join(path, '.output/server/index.mjs'), '');

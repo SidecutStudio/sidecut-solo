@@ -1500,12 +1500,17 @@ const REBUILDABLE = new Set([
   '.tox',
 ]);
 
-/** Files kept wherever they sit: local settings, secrets and databases are never rebuilt. */
+/** Folders that only hold installed packages. */
+const PACKAGES = new Set(['node_modules', '.pnpm-store']);
+
+/** Files kept wherever they sit outside installed packages: local settings, secrets and databases are never rebuilt. */
 const KEPT = /(^|\/)\.env[^/]*$|\.(sqlite3?|db)$/;
 
 /** Whether an ignored path sits in a package install, build output or cache folder. */
 function rebuildable(path: string): boolean {
   const parts = path.replace(/^"|"$/g, '').split('/');
+  // Installed packages are never local data, even a fixture named like one.
+  if (parts.slice(0, -1).some((part) => PACKAGES.has(part))) return true;
   if (KEPT.test(parts.join('/'))) return false;
   return (
     parts.slice(0, -1).some((part) => REBUILDABLE.has(part)) || /\.(tsbuildinfo|pyc)$/.test(path)

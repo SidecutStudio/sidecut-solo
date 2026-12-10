@@ -3982,9 +3982,11 @@ var REBUILDABLE = /* @__PURE__ */ new Set([
   ".ruff_cache",
   ".tox"
 ]);
+var PACKAGES = /* @__PURE__ */ new Set(["node_modules", ".pnpm-store"]);
 var KEPT = /(^|\/)\.env[^/]*$|\.(sqlite3?|db)$/;
 function rebuildable(path) {
   const parts = path.replace(/^"|"$/g, "").split("/");
+  if (parts.slice(0, -1).some((part) => PACKAGES.has(part))) return true;
   if (KEPT.test(parts.join("/"))) return false;
   return parts.slice(0, -1).some((part) => REBUILDABLE.has(part)) || /\.(tsbuildinfo|pyc)$/.test(path);
 }
