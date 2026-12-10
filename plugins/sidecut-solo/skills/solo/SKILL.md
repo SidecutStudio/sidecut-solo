@@ -38,7 +38,7 @@ For project requests, run `solo config` for the target checkout before the hands
 | Create a context pack, scaffold standards or refresh project review docs | `solo-update-context` |
 | Prevent a recurring project mistake | `solo-prevent-mistake` |
 
-When the user asks for a hands-off run ("lfg", "hands off", "run it end to end"), follow `references/hands-off.md` from the loaded plugin root before the first skill. It answers decisions for the user and leaves the merge policy and every gate in place.
+When the user asks for a hands-off run ("lfg", "hands off", "run it end to end"), follow `${CLAUDE_PLUGIN_ROOT}/references/hands-off.md` before the first skill: it sits in the plugin root, two folders above this skill's folder, not beside this file. It answers decisions for the user and leaves the merge policy and every gate in place.
 
 Reuse settled decisions and permission throughout the task. For a material decision, missing requirement or authorization, follow `references/user-input.md` from the loaded plugin root.
 
