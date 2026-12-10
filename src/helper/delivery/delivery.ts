@@ -6,6 +6,7 @@ import {
   branches,
   git,
   gitRun,
+  type Inventory,
   inventory,
   isPreservedIn,
   type Merged,
@@ -24,6 +25,7 @@ import {
   ownerMarker,
   owns,
   type Store,
+  type Task,
   unstartedMerge,
 } from '../git/state.ts';
 import { safeText } from '../review/present.ts';
@@ -992,6 +994,35 @@ function headElsewhere(repo: string, pr: string, head: string, prHead: string): 
 }
 
 /**
+ * Whether the only change since a task record's snapshot is new commits on the same branch: both
+ * trees clean, and the snapshot's head an ancestor of the current one. Uncommitted work, another
+ * branch or a rewritten history still needs a look and `reconcile`.
+ */
+function ownCommits(repo: string, data: Task, actual: Inventory): boolean {
+  const before = data.snapshot;
+  return (
+    Boolean(before.branch) &&
+    !before.branch.startsWith('(') &&
+    before.branch === actual.branch &&
+    before.status.length === 0 &&
+    actual.status.length === 0 &&
+    before.head !== actual.head &&
+    SHA.test(before.head) &&
+    !gitRun(repo, ['merge-base', '--is-ancestor', before.head, actual.head]).code
+  );
+}
+
+/** The exact calls that clear a record needing a look, then retry this merge. */
+function reconcileSteps(store: Store, data: Task, pr: string): string {
+  const solo = `solo --repo ${shellQuote(store.repo)} --task ${shellQuote(store.name)}`;
+  const intent = data.merge_intent;
+  const check = intent
+    ? `check PR ${intent.pr} on GitHub (merged, or still open at ${intent.head.slice(0, 12)}?)`
+    : 'check what changed (git status, git log) and that no work is lost';
+  return `${check}, then run \`${solo} resume\` and \`${solo} reconcile --found "<what you checked and found>"\`, then \`solo merge ${pr}\` again`;
+}
+
+/**
  * Merges only when every requirement holds, and lists every one that doesn't in a single
  * refusal. `problems` are the caller's own blockers, such as missing permission; with any, the
  * provider isn't touched and the refusal names what can be known locally.
@@ -1033,10 +1064,24 @@ export function merge(
       data.end_state === 'needs_reconciliation' ||
       Object.values(data.actions).some((a) => a.status === 'started' || a.status === 'uncertain')
     ) {
-      throw new WorkflowError('Reconcile uncertain work before delivery');
+      throw new WorkflowError(
+        `Reconcile uncertain work before delivery: ${reconcileSteps(store, data, pr)}`,
+      );
+    }
+    if (data.snapshot.fingerprint !== actual.fingerprint && ownCommits(store.repo, data, actual)) {
+      // Commits on this branch since the record's snapshot are the work itself, not a risk.
+      data.reconciliations.push({
+        at: now(),
+        resolution: 'advanced',
+        note: `the branch's own commits since the record's snapshot (${data.snapshot.head.slice(0, 12)}..${actual.head.slice(0, 12)}) on a clean tree`,
+      });
+      data.snapshot = actual;
+      store.save(data);
     }
     if (data.snapshot.fingerprint !== actual.fingerprint) {
-      throw new WorkflowError('Working state changed; resume and reconcile before delivery');
+      throw new WorkflowError(
+        `Working state changed since the task record's snapshot; ${reconcileSteps(store, data, pr)}`,
+      );
     }
     const reasons = [...problems];
     if (actual.status.length) {
@@ -1113,55 +1158,94 @@ export function merge(
     }
     data.merge_intent = intent;
     store.save(data);
-    let failure: string | null = null;
-    try {
-      const api = prApi(pr);
-      // `sha` makes GitHub refuse the merge if the PR head moved since the checks were read.
-      const completed = spawn(
-        [
-          'gh',
-          'api',
-          ...api.host,
-          '--method',
-          'PUT',
-          `${api.prPath}/merge`,
-          '-f',
-          `merge_method=${method}`,
-          '-f',
-          `sha=${actual.head}`,
-        ],
-        store.repo,
-        undefined,
-        120_000,
-      );
-      if (completed.code)
-        failure = completed.stderr.trim().slice(-2000) || `exit ${completed.code}`;
-    } catch (error) {
-      failure = (error as Error).message;
-    }
+    const api = prApi(pr);
+    // `sha` makes GitHub refuse the merge if the PR head moved since the checks were read.
+    const call = (): string | null => {
+      try {
+        const completed = spawn(
+          [
+            'gh',
+            'api',
+            ...api.host,
+            '--method',
+            'PUT',
+            `${api.prPath}/merge`,
+            '-f',
+            `merge_method=${method}`,
+            '-f',
+            `sha=${actual.head}`,
+          ],
+          store.repo,
+          undefined,
+          120_000,
+        );
+        return completed.code
+          ? completed.stderr.trim().slice(-2000) || `exit ${completed.code}`
+          : null;
+      } catch (error) {
+        return (error as Error).message;
+      }
+    };
+    /** The PR as GitHub has it now, or why it couldn't be read. */
+    const look = (): Json | string => {
+      try {
+        return viewPr(store.repo, pr);
+      } catch (error) {
+        return (error as Error).message.slice(-500);
+      }
+    };
+    const mergedHere = (view: Json | string) =>
+      typeof view === 'object' &&
+      view?.state === 'MERGED' &&
+      Boolean(view.mergeCommit) &&
+      view.headRefOid === actual.head;
+    let failure = call();
+    const firstFailure = failure;
+    let after: Json | string | undefined;
     if (failure !== null) {
-      // The provider may or may not have merged: require inspection, then `reconcile`.
-      Object.assign(intent, { status: 'uncertain', error: failure });
-      Object.assign(data, { end_state: 'needs_reconciliation', updated_at: now() });
-      store.save(data);
-      throw new WorkflowError(
-        'Merge did not confirm success; inspect the provider, then reconcile before retry',
-      );
+      // A failed call may still have merged: read the PR once before deciding.
+      after = look();
+      const openAtHead =
+        typeof after === 'object' && after?.state === 'OPEN' && after.headRefOid === actual.head;
+      // An empty reply (gh: "unexpected end of JSON input") is GitHub dropping the answer, not a
+      // refusal; with the PR still open at the checked head, one retry is safe.
+      if (openAtHead && /unexpected end of JSON input|^exit \d+$|\bEOF\b/.test(failure)) {
+        const retried = call();
+        after = look();
+        failure = retried === null ? null : `${failure}; retry: ${retried}`;
+      }
+      if (failure !== null && !mergedHere(after)) {
+        // The provider may or may not have merged: require inspection, then `reconcile`.
+        Object.assign(intent, { status: 'uncertain', error: failure });
+        Object.assign(data, { end_state: 'needs_reconciliation', updated_at: now() });
+        store.save(data);
+        const solo = `solo --repo ${shellQuote(store.repo)} --task ${shellQuote(store.name)}`;
+        const state =
+          typeof after === 'object' && after
+            ? after.state === 'OPEN' && after.headRefOid === actual.head
+              ? `PR ${pr} reads as still open at the checked head ${actual.head.slice(0, 12)}: check it on GitHub, then run \`${solo} resume\` and \`${solo} reconcile --found "PR ${pr} still open at ${actual.head.slice(0, 12)}, not merged"\`, then \`solo merge ${pr}\` again`
+              : after.state === 'MERGED'
+                ? `PR ${pr} is merged${after.mergeCommit?.oid ? ` as ${String(after.mergeCommit.oid).slice(0, 12)}` : ''}, but at ${String(after.headRefOid).slice(0, 12)}, not the checked head ${actual.head.slice(0, 12)}: review what merged, then run \`${solo} resume\` and \`${solo} reconcile --found "<what merged>"\``
+                : `PR ${pr} is ${String(after.state).toLowerCase()} at ${String(after.headRefOid).slice(0, 12)}: find out why, then run \`${solo} resume\` and \`${solo} reconcile --found "<what you found>"\``
+            : `reading PR ${pr} afterwards failed too (${String(after).slice(0, 200)}): check it on GitHub, then run \`${solo} resume\` and \`${solo} reconcile --found "<what you found>"\``;
+        throw new WorkflowError(
+          `Merge did not confirm success (${failure.slice(0, 300)}). ${state}. Don't merge it any other way.`,
+        );
+      }
     }
-    let after: Json;
     try {
-      after = viewPr(store.repo, pr);
-      if (after?.state !== 'MERGED' || !after.mergeCommit || after.headRefOid !== actual.head) {
+      if (!mergedHere(after as Json | string)) after = viewPr(store.repo, pr);
+      if (!mergedHere(after)) {
         throw new WorkflowError('Post-merge state unconfirmed; do not claim delivery');
       }
     } catch (error) {
       Object.assign(intent, { status: 'uncertain', error: (error as Error).message.slice(-2000) });
       Object.assign(data, { end_state: 'needs_reconciliation', updated_at: now() });
       store.save(data);
-      throw new WorkflowError(
-        'Post-merge state unconfirmed; inspect the provider, then reconcile before retry',
-      );
+      throw new WorkflowError(`Post-merge state unconfirmed: ${reconcileSteps(store, data, pr)}`);
     }
+    // A failed call that merged anyway is a merge; keep what the call said.
+    if (firstFailure !== null) intent.error = firstFailure;
     Object.assign(intent, { status: 'verified', after });
     // The merge is the review record's proof of use; keep one for this head either way.
     // A record already saved for this head stays; otherwise the review this merge relied on is saved.

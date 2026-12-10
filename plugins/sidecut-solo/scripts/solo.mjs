@@ -1372,9 +1372,16 @@ function mergeTreeFailure(stderr) {
 
 // src/helper/review/review.ts
 var REVIEW_POLICIES = ["auto", "deep", "light"];
+var HOOKS = [
+  /(^|\/)(plugins|marketplaces?)\/(.+\/)?hooks\//,
+  /(^|\/)(\.husky|\.githooks|\.claude\/hooks|\.codex\/hooks)\//,
+  /^hooks\//,
+  /(^|\/)hooks\/hooks\.json$/
+];
+var SIGN_IN = "sign-in, accounts or secrets";
 var DEEP = [
   [
-    "sign-in, accounts or secrets",
+    SIGN_IN,
     [
       /(^|[/_.-])(auth|authn|authz|authenticat\w*|authori[sz]\w*|oauth|oidc|saml|sso|log-?in|log-?out|sign-?in|sign-?up|session|password|passkey|mfa|otp|secret|credential|permission|rbac|acl|crypto|encrypt\w*|decrypt\w*)s?([/_.-]|$)/i,
       // Token code, not design tokens: only source files.
@@ -1409,9 +1416,7 @@ var DEEP = [
     "delivery and its guards",
     [
       /(^|\/)\.github\/workflows\//,
-      /(^|\/)(plugins\/[^/]+\/hooks|\.husky|\.githooks)\//,
-      /^hooks\//,
-      /(^|\/)hooks\/hooks\.json$/,
+      ...HOOKS,
       /^(\.claude\/settings(\.local)?\.json|\.codex\/(config\.toml|hooks\.json))$/,
       /(^|\/)(release|deploy|publish)[^/]*\.[^/]+$/i,
       /^(\.solo\/config|solo-workflow)\.toml$/,
@@ -1446,7 +1451,8 @@ function reviewLevel(paths, lines, policy = "auto", diff = "") {
   const files = [...new Set(paths)];
   const reasons = [];
   for (const [why2, res] of DEEP) {
-    if (files.some((p) => res.some((re) => re.test(p)))) reasons.push(why2);
+    const considered = why2 === SIGN_IN ? files.filter((p) => !HOOKS.some((re) => re.test(p))) : files;
+    if (considered.some((p) => res.some((re) => re.test(p)))) reasons.push(why2);
   }
   if (!reasons.includes("what a secret scan skips") && changesScanSkips(diff))
     reasons.push("what a secret scan skips");
@@ -2685,6 +2691,10 @@ function saveReview(repo, review, cap = 3, base, asked = true, approved) {
   if (gitRun(repo, ["cat-file", "-e", `${head}^{commit}`]).code)
     throw new WorkflowError(`review: ${head} is not a commit in this repository; fetch it first`);
   const problems = reviewProblems(review).filter((reason) => !/unresolved blocking/.test(reason));
+  if (asked && review.notes && placeholder(review.notes))
+    problems.push(
+      '--review-notes must say what the review read and found, in words (not a placeholder such as "x")'
+    );
   if (asked && !REVIEW_LEVELS.includes(review.level ?? ""))
     problems.push("review must state its level (--level light, standard or deep)");
   const scope = review.scope ?? "whole";
@@ -2736,12 +2746,52 @@ function saveReview(repo, review, cap = 3, base, asked = true, approved) {
     at: now()
   };
   atomicJson(path, record);
+  const linked = judged?.linked ?? [];
   return {
+    status: "saved",
     path,
     review: record,
+    next: nextReview(record, linked),
+    ...record.reviewer === "independent" ? { covers: covers(repo, head, linked, base) } : {},
     ...judged?.round ? { deep_rounds: { used: judged.round, cap } } : {},
     ...words2 ? { owner_approval: { words: words2, overrode: decision } } : {},
     ...judged && !judged.target ? { note: NO_TARGET } : {}
+  };
+}
+function placeholder(notes) {
+  const dense = (notes.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu) ?? []).length;
+  const letters = (notes.match(new RegExp("\\p{L}", "gu")) ?? []).length;
+  return letters + dense < 6;
+}
+function nextReview(record, linked) {
+  const count = findings(record);
+  if (count === 0)
+    return `This head can merge while it is still the PR's head and every required check passes on it: run solo checks <pr> --reviewed-head ${record.head}. A later commit needs its own review.`;
+  const found = `This review left ${String(count)} blocker or major findings`;
+  const deep = linked.filter((item) => item.review.level === "deep").at(-1);
+  if (record.level === "deep" || deep && leftFindings(deep.review))
+    return `${found}: fix them in a new commit, then review the whole change again at deep (--level deep --scope whole).`;
+  if ((record.scope ?? "whole") === "fix-diff") {
+    const own = [...linked.map((item) => item.review), record].reduce(
+      (top, item) => Math.max(top, RANK[item.level ?? ""] ?? 0),
+      0
+    );
+    const name = Object.keys(RANK).find((key) => RANK[key] === own) ?? "standard";
+    return `${found} on a review of only the fix diff, so the whole change needs review again: fix them in a new commit, then review the full change at ${name} (--level ${name} --scope whole).`;
+  }
+  return `${found}: fix them in a new commit, then review that fix (--scope fix-diff is enough) and save it for the new head.`;
+}
+function covers(repo, head, linked, base) {
+  const from = linked.at(-1)?.head ?? landing(repo, base);
+  const check = `An independent review counts only for the commits its reviewer read. If its report names a head other than ${short(head)}, or it started before the newest commit here, save it for the head it read and review the rest as a fix diff.`;
+  if (!from) return { check };
+  const listed2 = gitRun(repo, ["log", "--format=%h %s", "-n", "21", head, "--not", from]);
+  const commits = listed2.code ? [] : listed2.stdout.split("\n").filter(Boolean);
+  return {
+    commits: commits.slice(0, 20),
+    ...commits.length > 20 ? { more: true } : {},
+    since: linked.length ? `the review of ${short(from)}` : "the merge target",
+    check
   };
 }
 function loadReview(repo, head) {
@@ -3532,6 +3582,16 @@ function headElsewhere(repo, pr, head, prHead) {
   const there = worktrees(repo).find((tree) => tree.head === prHead && !tree.current);
   return there ? `${mismatch}; it is checked out in ${there.path}: run the merge from there (--repo ${JSON.stringify(there.path)})` : `${mismatch}; check out the PR head, or run from the worktree that has it (--repo <worktree>)`;
 }
+function ownCommits(repo, data, actual) {
+  const before = data.snapshot;
+  return Boolean(before.branch) && !before.branch.startsWith("(") && before.branch === actual.branch && before.status.length === 0 && actual.status.length === 0 && before.head !== actual.head && SHA.test(before.head) && !gitRun(repo, ["merge-base", "--is-ancestor", before.head, actual.head]).code;
+}
+function reconcileSteps(store, data, pr) {
+  const solo = `solo --repo ${shellQuote(store.repo)} --task ${shellQuote(store.name)}`;
+  const intent = data.merge_intent;
+  const check = intent ? `check PR ${intent.pr} on GitHub (merged, or still open at ${intent.head.slice(0, 12)}?)` : "check what changed (git status, git log) and that no work is lost";
+  return `${check}, then run \`${solo} resume\` and \`${solo} reconcile --found "<what you checked and found>"\`, then \`solo merge ${pr}\` again`;
+}
 function merge(store, pr, authorized, review, method = "squash", require2 = [], problems = [], baseBranch) {
   if (!MERGE_METHODS.includes(method)) {
     throw new WorkflowError("Merge method must be squash, merge or rebase");
@@ -3551,10 +3611,23 @@ function merge(store, pr, authorized, review, method = "squash", require2 = [], 
       Object.assign(data, { goal: `Merge PR ${pr}`, end_state: "in_progress", snapshot: actual });
     }
     if (data.end_state === "needs_reconciliation" || Object.values(data.actions).some((a) => a.status === "started" || a.status === "uncertain")) {
-      throw new WorkflowError("Reconcile uncertain work before delivery");
+      throw new WorkflowError(
+        `Reconcile uncertain work before delivery: ${reconcileSteps(store, data, pr)}`
+      );
+    }
+    if (data.snapshot.fingerprint !== actual.fingerprint && ownCommits(store.repo, data, actual)) {
+      data.reconciliations.push({
+        at: now(),
+        resolution: "advanced",
+        note: `the branch's own commits since the record's snapshot (${data.snapshot.head.slice(0, 12)}..${actual.head.slice(0, 12)}) on a clean tree`
+      });
+      data.snapshot = actual;
+      store.save(data);
     }
     if (data.snapshot.fingerprint !== actual.fingerprint) {
-      throw new WorkflowError("Working state changed; resume and reconcile before delivery");
+      throw new WorkflowError(
+        `Working state changed since the task record's snapshot; ${reconcileSteps(store, data, pr)}`
+      );
     }
     const reasons = [...problems];
     if (actual.status.length) {
@@ -3617,53 +3690,73 @@ function merge(store, pr, authorized, review, method = "squash", require2 = [], 
     }
     data.merge_intent = intent;
     store.save(data);
-    let failure = null;
-    try {
-      const api = prApi(pr);
-      const completed = spawn(
-        [
-          "gh",
-          "api",
-          ...api.host,
-          "--method",
-          "PUT",
-          `${api.prPath}/merge`,
-          "-f",
-          `merge_method=${method}`,
-          "-f",
-          `sha=${actual.head}`
-        ],
-        store.repo,
-        void 0,
-        12e4
-      );
-      if (completed.code)
-        failure = completed.stderr.trim().slice(-2e3) || `exit ${completed.code}`;
-    } catch (error) {
-      failure = error.message;
-    }
-    if (failure !== null) {
-      Object.assign(intent, { status: "uncertain", error: failure });
-      Object.assign(data, { end_state: "needs_reconciliation", updated_at: now() });
-      store.save(data);
-      throw new WorkflowError(
-        "Merge did not confirm success; inspect the provider, then reconcile before retry"
-      );
-    }
+    const api = prApi(pr);
+    const call = () => {
+      try {
+        const completed = spawn(
+          [
+            "gh",
+            "api",
+            ...api.host,
+            "--method",
+            "PUT",
+            `${api.prPath}/merge`,
+            "-f",
+            `merge_method=${method}`,
+            "-f",
+            `sha=${actual.head}`
+          ],
+          store.repo,
+          void 0,
+          12e4
+        );
+        return completed.code ? completed.stderr.trim().slice(-2e3) || `exit ${completed.code}` : null;
+      } catch (error) {
+        return error.message;
+      }
+    };
+    const look = () => {
+      try {
+        return viewPr(store.repo, pr);
+      } catch (error) {
+        return error.message.slice(-500);
+      }
+    };
+    const mergedHere = (view) => typeof view === "object" && view?.state === "MERGED" && Boolean(view.mergeCommit) && view.headRefOid === actual.head;
+    let failure = call();
+    const firstFailure = failure;
     let after;
+    if (failure !== null) {
+      after = look();
+      const openAtHead = typeof after === "object" && after?.state === "OPEN" && after.headRefOid === actual.head;
+      if (openAtHead && /unexpected end of JSON input|^exit \d+$|\bEOF\b/.test(failure)) {
+        const retried = call();
+        after = look();
+        failure = retried === null ? null : `${failure}; retry: ${retried}`;
+      }
+      if (failure !== null && !mergedHere(after)) {
+        Object.assign(intent, { status: "uncertain", error: failure });
+        Object.assign(data, { end_state: "needs_reconciliation", updated_at: now() });
+        store.save(data);
+        const solo = `solo --repo ${shellQuote(store.repo)} --task ${shellQuote(store.name)}`;
+        const state = typeof after === "object" && after ? after.state === "OPEN" && after.headRefOid === actual.head ? `PR ${pr} reads as still open at the checked head ${actual.head.slice(0, 12)}: check it on GitHub, then run \`${solo} resume\` and \`${solo} reconcile --found "PR ${pr} still open at ${actual.head.slice(0, 12)}, not merged"\`, then \`solo merge ${pr}\` again` : after.state === "MERGED" ? `PR ${pr} is merged${after.mergeCommit?.oid ? ` as ${String(after.mergeCommit.oid).slice(0, 12)}` : ""}, but at ${String(after.headRefOid).slice(0, 12)}, not the checked head ${actual.head.slice(0, 12)}: review what merged, then run \`${solo} resume\` and \`${solo} reconcile --found "<what merged>"\`` : `PR ${pr} is ${String(after.state).toLowerCase()} at ${String(after.headRefOid).slice(0, 12)}: find out why, then run \`${solo} resume\` and \`${solo} reconcile --found "<what you found>"\`` : `reading PR ${pr} afterwards failed too (${String(after).slice(0, 200)}): check it on GitHub, then run \`${solo} resume\` and \`${solo} reconcile --found "<what you found>"\``;
+        throw new WorkflowError(
+          `Merge did not confirm success (${failure.slice(0, 300)}). ${state}. Don't merge it any other way.`
+        );
+      }
+    }
     try {
-      after = viewPr(store.repo, pr);
-      if (after?.state !== "MERGED" || !after.mergeCommit || after.headRefOid !== actual.head) {
+      if (!mergedHere(after)) after = viewPr(store.repo, pr);
+      if (!mergedHere(after)) {
         throw new WorkflowError("Post-merge state unconfirmed; do not claim delivery");
       }
     } catch (error) {
       Object.assign(intent, { status: "uncertain", error: error.message.slice(-2e3) });
       Object.assign(data, { end_state: "needs_reconciliation", updated_at: now() });
       store.save(data);
-      throw new WorkflowError(
-        "Post-merge state unconfirmed; inspect the provider, then reconcile before retry"
-      );
+      throw new WorkflowError(`Post-merge state unconfirmed: ${reconcileSteps(store, data, pr)}`);
     }
+    if (firstFailure !== null) intent.error = firstFailure;
     Object.assign(intent, { status: "verified", after });
     try {
       saveReview(store.repo, review, Number.POSITIVE_INFINITY, void 0, false);
@@ -4664,19 +4757,36 @@ function schemaErrors(schema2, value, at = "$") {
 function schema(name) {
   return JSON.parse(readFileSync6(join8(SCHEMAS, `${name}.schema.json`), "utf8"));
 }
+var STATUSES = ["pass", "fail", "blocked", "not_run"];
+function summaryStatus(checks) {
+  const statuses = new Set(checks.map((check) => check?.status));
+  return ["fail", "blocked", "not_run"].find((status) => statuses.has(status)) ?? "pass";
+}
+function statusProblem(run3) {
+  if (!STATUSES.includes(run3?.status) || !Array.isArray(run3?.checks)) return void 0;
+  if (run3.checks.some((item) => !STATUSES.includes(item?.status))) return void 0;
+  const expected = summaryStatus(run3.checks);
+  if (run3.status === expected) return void 0;
+  const check = run3.checks.find((item) => item?.status === expected);
+  const because = check ? `check ${JSON.stringify(check.id)} is ${expected}` : "every check passed";
+  return `run $.status: is ${JSON.stringify(run3.status)} but ${because}; set status to ${JSON.stringify(expected)}`;
+}
+var STATUS_RULE_ERROR = /^run \$\.checks(\[\d+\]\.status: must be "pass"|: has no matching item|: matches a forbidden form)$/;
 function runProblems(scenario, run3) {
+  const status = statusProblem(run3);
   const found = [
     ...schemaErrors(schema("scenario"), scenario).map((e) => `scenario ${e}`),
-    ...schemaErrors(schema("run"), run3).map((e) => `run ${e}`)
+    ...schemaErrors(schema("run"), run3).map((e) => `run ${e}`).filter((e) => !(status && STATUS_RULE_ERROR.test(e)))
   ];
+  if (status && !found.includes(status)) found.push(status);
   if (run3?.kind === "session" && run3.comparison)
     found.push("A session record is single-arm; a with/without pair needs dogfood runs");
   if (found.length) return found;
   if (run3.skills?.length) {
     const used = [...new Set(run3.skills.map((skill) => skill.invocation))];
-    const summary3 = used.length === 1 ? used[0] : "mixed";
-    if (run3.invocation !== summary3)
-      found.push(`Run invocation must be ${summary3} to match its skills`);
+    const summary2 = used.length === 1 ? used[0] : "mixed";
+    if (run3.invocation !== summary2)
+      found.push(`Run invocation must be ${summary2} to match its skills`);
   } else if (run3.invocation === "mixed") found.push("A mixed invocation needs a skills list");
   if (run3.scenario_id !== scenario.id || run3.scenario_version !== scenario.version) {
     found.push("Scenario ID/version mismatch");
@@ -4689,9 +4799,6 @@ function runProblems(scenario, run3) {
   if ([...new Set(expected)].sort().join() !== [...new Set(actual)].sort().join()) {
     found.push("Missing or unknown check IDs");
   }
-  const statuses = new Set(run3.checks.map((check) => check.status));
-  const summary2 = ["fail", "blocked", "not_run"].find((status) => statuses.has(status)) ?? "pass";
-  if (run3.status !== summary2) found.push("Summary status does not match check results");
   const byId = new Map(run3.checks.map((check) => [check.id, check]));
   const ids = run3.findings.map((finding) => finding.id);
   if (new Set(ids).size !== ids.length) found.push("Duplicate finding IDs");
@@ -4702,8 +4809,10 @@ function runProblems(scenario, run3) {
       found.push("Defect must reference a failed check");
   }
   const { started_at: start, finished_at: finish } = run3;
-  if (start === null !== (finish === null))
-    found.push("Capture both timestamps or leave both unknown");
+  if (start === null !== (finish === null)) {
+    const [set, unset] = start === null ? ["finished_at", "started_at"] : ["started_at", "finished_at"];
+    found.push(`run $.${unset}: is null while ${set} is set; record both times or leave both null`);
+  }
   if (start !== null && finish !== null && Date.parse(finish) < Date.parse(start)) {
     found.push("Run finished before it started");
   }
@@ -6077,7 +6186,7 @@ function resolveIn(root, real2, options) {
   };
 }
 var STOP = new Set(
-  "about after again also another anything because been before being between both change changes changing does each every from have into just like more most need only other over same some such than that their them then there these they this those through time under until very what when where which while with without would your adding reading sending moving file files folder thing".split(
+  "about after again also another anything because been before being between both change changes changing does each every from have into just like more most need only other over same some such than that their them then there these they this those through time under until very what when where which while with without would your adding reading sending moving file files folder thing edit editing".split(
     " "
   )
 );
@@ -6091,25 +6200,70 @@ function words(text) {
   }
   return out;
 }
+var MAX_LINE = 1e3;
+function readable(text) {
+  return text.split("\n").filter((line) => line.length <= MAX_LINE).join("\n");
+}
 function changeText(root, files, base, head) {
   if (base && head) {
     const names2 = git(root, ["diff", "--name-only", base, head]).split("\n").filter(Boolean);
     const diff2 = git(root, ["diff", "--unified=0", base, head]);
     return { files: names2, text: `${names2.join("\n")}
-${diff2}` };
+${readable(diff2)}` };
   }
-  if (files) {
-    const text = files.map((f) => {
-      const p = join12(root, f);
-      return `${f}
-${isFile(p) ? readFileSync10(p, "utf8").slice(0, MAX_RULE_BYTES) : ""}`;
-    }).join("\n");
-    return { files, text };
-  }
+  if (files) return { files, text: files.join("\n") };
   const names = git(root, ["diff", "--name-only", base]).split("\n").concat(git(root, ["ls-files", "--others", "--exclude-standard"]).split("\n")).filter(Boolean);
   const diff = git(root, ["diff", "--unified=0", base]);
   return { files: [...new Set(names)], text: `${names.join("\n")}
-${diff}` };
+${readable(diff)}` };
+}
+var EXTENSIONS = new Set(
+  "ts tsx js jsx mjs cjs mts cts json jsonc md mdx toml yaml yml py rb go rs java kt kts swift c h cc cpp cs php css scss sass less html htm vue svelte astro sh bash zsh ps1 sql graphql gql prisma lock txt env xml gradle tf hcl ini cfg conf png jpg jpeg gif svg webp ico pdf csv tmpl".split(
+    " "
+  )
+);
+function namedPaths(line) {
+  const out = [];
+  for (const raw of line.split(/\s+/)) {
+    const word = raw.replace(/^[`'"(]+|[`'"),;:.!?]+$/g, "").replaceAll("\\", "/");
+    if (!/^[\w.*/-]+$/.test(word) || !/[\w*]/.test(word) || /^[A-Z]\w*\.js$/.test(word)) continue;
+    const last = word.replace(/\/$/, "").split("/").at(-1) ?? "";
+    const extension = /\.([a-z0-9]+)$/i.exec(last)?.[1]?.toLowerCase();
+    const file = Boolean(extension && EXTENSIONS.has(extension)) || last.includes("*");
+    const parts = word.split("/").filter(Boolean).length;
+    if (word.includes("/") ? file || word.endsWith("/") || parts >= 3 : file) out.push(word);
+  }
+  return out;
+}
+function globPattern(glob) {
+  const body = glob.split(/(\*\*\/?|\*)/).map(
+    (part) => part === "**/" ? "(.*/)?" : part === "**" ? ".*" : part === "*" ? "[^/]*" : part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")
+  ).join("");
+  return new RegExp(`(^|/)${body}$`);
+}
+function pathMatches(token, changed) {
+  const named = token.replace(/^\.\//, "");
+  const file = changed.replaceAll("\\", "/").replace(/^\.\//, "");
+  if (named.endsWith("/")) return file.startsWith(named) || file.includes(`/${named}`);
+  if (named.includes("*")) return globPattern(named).test(file);
+  return file === named || file.endsWith(`/${named}`) || file.startsWith(`${named}/`);
+}
+function ruleMatch(appliesWhen, files, have) {
+  const why2 = [];
+  for (const line of appliesWhen) {
+    const paths = namedPaths(line);
+    for (const token of paths) {
+      const file = files.find((f) => pathMatches(token, f));
+      if (file && !why2.includes(file)) why2.push(file);
+    }
+    if (paths.length) continue;
+    const own = [...words(line)];
+    const shared = own.filter((w) => have.has(w));
+    if (own.length && shared.length >= Math.ceil(own.length / 2)) {
+      for (const w of shared) if (!why2.includes(w)) why2.push(w);
+    }
+  }
+  return why2.slice(0, 6);
 }
 function packsCommand(repo, files, diff, offline = false) {
   if (diff?.includes("..."))
@@ -6132,16 +6286,9 @@ function packsCommand(repo, files, diff, offline = false) {
     result.files = change.files;
     result.matches = [];
     for (const rule of result.packs.flatMap((p) => p.rules)) {
-      const why2 = [...words([...rule.tags, ...rule.applies_when].join(" "))].filter(
-        (w) => have.has(w)
-      );
+      const why2 = ruleMatch(rule.applies_when, change.files, have);
       if (why2.length)
-        result.matches.push({
-          pack: rule.pack,
-          path: rule.path,
-          title: rule.title,
-          why: why2.slice(0, 6)
-        });
+        result.matches.push({ pack: rule.pack, path: rule.path, title: rule.title, why: why2 });
     }
   }
   return result;
@@ -6826,13 +6973,17 @@ var COMMANDS = {
   packs: {
     help: "Resolve the declared packs (or docs/context-packs/), fetch git sources at their ref, list each rule with its applies_when; --files or --diff list the rules a change touches. Exits 1 on a bad entry",
     options: {
-      files: { kind: "list", about: "a changed path to match the rules against (repeat it)" },
+      files: {
+        kind: "list",
+        about: "changed paths to match the rules against: --files a b, or repeat it"
+      },
       diff: {
         kind: "string",
         about: "match what differs from this base, committed or not; base..head reads the settings and packs at base and matches base against head"
       },
       offline: { kind: "flag", about: "read git sources from the cache only; fetch nothing" }
-    }
+    },
+    positionals: ["[paths...]"]
   },
   inventory: {
     help: "Branch, head, uncommitted files, worktrees and branches, with a warning for each worktree Git cannot read; no fetch"
@@ -6854,7 +7005,10 @@ var COMMANDS = {
   "user-facing": {
     help: "List changed files people would see, say whether the change needs a design review and suggest its review level",
     options: {
-      base: { kind: "string", about: "where the change starts (default: base_branch)" },
+      base: {
+        kind: "string",
+        about: "where the change starts (default: origin/<base_branch>, else base_branch)"
+      },
       head: {
         kind: "string",
         about: "commit to stop at (default: the working tree, untracked included)"
@@ -6889,7 +7043,13 @@ var COMMANDS = {
   resume: { help: "Compare a task record with the current state" },
   reconcile: {
     help: "Record what is actually present now",
-    options: { found: { kind: "string", required: true } }
+    options: {
+      found: {
+        kind: "string",
+        required: true,
+        about: 'what you checked and found, such as "PR 11 still open at 918ae36, nothing merged; branch pushed"'
+      }
+    }
   },
   checkpoint: {
     help: "Record a phase boundary",
@@ -7037,7 +7197,14 @@ var COMMANDS = {
     positionals: ["path"]
   },
   report: { help: "Print a shareable text report from a JSON summary", positionals: ["content"] },
-  "qa-check": { help: "Validate a QA run against its scenario", positionals: ["scenario", "run"] },
+  "qa-check": {
+    help: "Validate a QA run against its scenario: qa-check <scenario> <run>, or --scenario and --run",
+    options: {
+      scenario: { kind: "string", about: "the scenario JSON file" },
+      run: { kind: "string", about: "the run JSON file" }
+    },
+    positionals: ["[scenario]", "[run]"]
+  },
   "qa-compare": {
     help: "Compare with/without-plugin runs",
     positionals: ["scenario", "with", "without"]
@@ -7103,12 +7270,12 @@ function parse2(command2, args, globals) {
       break;
     } else out._.push(arg);
   }
-  const missing = Object.entries(options).filter(([name, option]) => option.required && out[name] === void 0).map(([name]) => `--${name} is required`);
+  const missing = Object.entries(options).filter(([name, option]) => option.required && out[name] === void 0).map(([name, option]) => `--${name} is required${option.about ? ` (${option.about})` : ""}`);
   if (missing.length) throw new WorkflowError(`${command2}: ${missing.join("; ")}`);
   const wanted = spec.positionals ?? [];
   const variadic = /\.\.\.\]?$/.test(wanted.at(-1) ?? "");
   const least = wanted.filter((name) => !name.startsWith("[")).length;
-  if (variadic ? out._.length < least : out._.length !== wanted.length) {
+  if (out._.length < least || !variadic && out._.length > wanted.length) {
     const lists = Object.entries(options).filter(([, option]) => option.kind === "list").map(([name]) => `--${name}`);
     const hint = !wanted.length && lists.length ? ` (got ${out._.map((item) => JSON.stringify(item)).join(" ")}; repeat ${lists.join("/")})` : "";
     throw new WorkflowError(`${command2}: expects ${wanted.join(" ") || "no arguments"}${hint}`);
@@ -7159,9 +7326,11 @@ function usage() {
     ...Object.entries(COMMANDS).map(([name, spec]) => `  ${name.padEnd(width)}  ${spec.help}`)
   ].join("\n");
 }
-function summary(data) {
+function summary(data, status, task) {
   const last = data.increments.at(-1);
   return {
+    status,
+    task,
     goal: data.goal,
     phase: data.phase,
     next_action: data.next_action,
@@ -7249,8 +7418,13 @@ async function main(argv) {
     return 0;
   }
   if (!command2 || command2 === "--help" || command2 === "-h" || command2 === "help" || !COMMANDS[command2]) {
+    if (command2 && !["--help", "-h", "help"].includes(command2)) {
+      console.error(`Blocked: unknown command '${command2}'; the commands are below`);
+      console.error(usage());
+      return 2;
+    }
     console.log(usage());
-    return command2 && !["--help", "-h", "help"].includes(command2) ? 2 : 0;
+    return 0;
   }
   const later = {};
   const args = parse2(command2, rest, later);
@@ -7355,15 +7529,20 @@ async function main(argv) {
         cachedLister()
       );
       break;
-    case "packs":
-      if (args.files && args.diff) throw new WorkflowError("packs: pick one of --files and --diff");
+    case "packs": {
+      const files = [...args.files ?? [], ...args._];
+      if (args._.length && !args.files)
+        throw new WorkflowError(`packs: put the paths after --files: --files ${args._.join(" ")}`);
+      if (files.length && args.diff)
+        throw new WorkflowError("packs: pick one of --files and --diff");
       result = packsCommand(
         repo,
-        args.files,
+        files.length ? files : void 0,
         args.diff,
         Boolean(args.offline)
       );
       break;
+    }
     case "inventory": {
       const state = inventory(repo);
       for (const warning of state.warnings) console.error(`Warning: ${warning}`);
@@ -7384,7 +7563,9 @@ async function main(argv) {
       });
       break;
     case "user-facing": {
-      const base = args.base ?? settings.base_branch;
+      const named = settings.base_branch;
+      const remote = named && gitRun(repo, ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${named}`]);
+      const base = args.base ?? (remote && !remote.code ? `origin/${named}` : named);
       if (!base) throw new WorkflowError("user-facing: pass --base, or set base_branch");
       result = userFacing(
         repo,
@@ -7417,8 +7598,19 @@ async function main(argv) {
     case "report":
       process.stdout.write(textReport(json(positional(0))));
       return 0;
-    case "qa-check":
-      return qaCommand(command2, [positional(0), positional(1)]);
+    case "qa-check": {
+      const named = [args.scenario, args.run].filter((v) => v !== void 0).length;
+      if (named && args._.length)
+        throw new WorkflowError(
+          "qa-check: give the files as <scenario> <run> or with --scenario and --run, not both"
+        );
+      const [scenario, run3] = named ? [args.scenario, args.run] : [positional(0), positional(1)];
+      if (!scenario || !run3)
+        throw new WorkflowError(
+          "qa-check: expects <scenario> <run>, or --scenario <file> --run <file>"
+        );
+      return qaCommand(command2, [scenario, run3]);
+    }
     case "qa-compare":
       return qaCommand(command2, [positional(0), positional(1), positional(2)]);
     case "docs-check":
@@ -7512,12 +7704,19 @@ async function main(argv) {
         const budget = args.budget === void 0 ? void 0 : Number(args.budget);
         if (budget !== void 0 && !Number.isInteger(budget))
           throw new WorkflowError("--budget must be a whole number");
-        result = summary(store.start(positional(0), args.constraint ?? [], budget));
+        result = summary(
+          store.start(positional(0), args.constraint ?? [], budget),
+          "started",
+          store.name
+        );
       } else if (command2 === "resume") result = store.resume();
-      else if (command2 === "reconcile") result = summary(store.reconcile(args.found));
+      else if (command2 === "reconcile")
+        result = summary(store.reconcile(args.found), "reconciled", store.name);
       else if (command2 === "checkpoint") {
         result = summary(
-          store.checkpoint(positional(0), args.next, args.acceptance)
+          store.checkpoint(positional(0), args.next, args.acceptance),
+          "checkpointed",
+          store.name
         );
       } else if (command2 === "run") {
         result = await run(store, args.key, args.rest, Number(args.timeout ?? 120));

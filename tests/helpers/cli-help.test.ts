@@ -43,7 +43,14 @@ test('each command has --help listing its options, and unknown options point to 
   expect(missing.stderr).toContain('--level is required');
   expect(missing.stderr).toContain('--blocking-findings is required');
 
-  const positionalList = cli(['--repo', repo, 'packs', '--files', 'a.ts', 'b.ts']);
+  const positionalList = cli([
+    '--repo',
+    repo,
+    'remote-state',
+    '--version-path',
+    'a.json',
+    'b.json',
+  ]);
   expect(positionalList.code).toBe(2);
-  expect(positionalList.stderr).toContain('repeat --files');
+  expect(positionalList.stderr).toContain('repeat --version-path');
 });

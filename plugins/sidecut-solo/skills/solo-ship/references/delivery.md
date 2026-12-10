@@ -76,7 +76,7 @@ It rechecks working-state freshness, permission, exact head and CI before mergin
 
 Merge method follows --method, then merge_method, then squash.
 
-After a timeout or failure, inspect the provider and reconcile before retrying.
+After a timeout or failure, inspect the provider and reconcile before retrying. A failed merge call reads the PR once: merged at the checked head counts as the merge, an empty reply with the PR still open is retried once, and otherwise the refusal names the PR's state and the exact `resume` and `reconcile --found` calls. Never merge it another way.
 
 The merge guard refuses any gh merge in the shell, the admin override included. A merge label or GitHub auto-merge that a repository uses goes through solo automerge PR (--label NAME for a label workflow): it refuses until the head has a clean saved review and permission holds, makes the handoff, records it and waits for the merge. It cannot replace the provider-enforced required checks.
 
