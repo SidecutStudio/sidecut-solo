@@ -10,9 +10,9 @@
 // closes, stops being handed off, a required check fails or the wait runs out. A failed check takes
 // the PR off automerge and returns the commands to rerun it or hand it back. The Stop hook trusts
 // the record and GitHub's own PR state; it never reads shell commands.
-import { existsSync, readFileSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
-import { commonDir, git, spawn, WorkflowError } from '../git/git.ts';
+import { existsSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { commonDir, git, spawn, WorkflowError, worktrees } from '../git/git.ts';
 import { atomicJson, now } from '../git/state.ts';
 import {
   lastReviewedBefore,
@@ -605,7 +605,14 @@ export async function automerge(repo: string, pr: string, options: AutomergeOpti
     );
   const path = recordPath(repo, pr);
   const via = options.label ? `label ${options.label}` : 'auto-merge';
-  const { outside_solo: _outside, blocks: _blocks, method: _method, ...prior } = read(path);
+  // A handoff made here again is this worktree's, whoever it was passed to before.
+  const {
+    outside_solo: _outside,
+    blocks: _blocks,
+    method: _method,
+    handed_to: _handed,
+    ...prior
+  } = read(path);
   atomicJson(path, {
     ...prior,
     ref: number,
@@ -629,5 +636,91 @@ export async function automerge(repo: string, pr: string, options: AutomergeOpti
   return {
     ...handed,
     ...(await waitMerge(repo, pr, options.require, left, options.intervalS)),
+  };
+}
+
+/**
+ * Passes the watch over a PR handed to automerge to another session, so this one may end its turn
+ * without two sessions waiting on one merge. The record keeps who has it; with `worktree`, the
+ * Stop guard there holds the turn instead, as `solo automerge` run there would have.
+ */
+/** The physical path, or undefined when it doesn't exist. */
+function real(path: string): string | undefined {
+  try {
+    return realpathSync(path);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether a wait-merge still waits on the record: alive and inside the wait it announced. */
+function waiting(record: Handoff): boolean {
+  const pid = record.waiter?.pid;
+  if (!pid || pid === process.pid) return false;
+  try {
+    process.kill(pid, 0);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EPERM') return false;
+  }
+  const until = Date.parse(record.waiter?.until ?? '');
+  return Number.isNaN(until) || until > Date.now();
+}
+
+export function handOff(repo: string, pr: string, to: string, worktree?: string) {
+  validatePr(pr);
+  const session = to.trim();
+  if (!session || session.length > 200 || /[\p{Cc}\u2028\u2029]/u.test(session))
+    throw new WorkflowError(
+      'handoff: --to needs the session that now waits on the merge, on one line with no control characters',
+    );
+  const path = recordPath(repo, pr);
+  const number = prNumber(pr);
+  if (!existsSync(path))
+    throw new WorkflowError(
+      `handoff: PR ${number} isn't handed to automerge from this repository (no solo-handoffs/pr-${number}.json): hand it off with solo automerge first`,
+    );
+  const record = read(path);
+  // A record the turn guard wrote for a label or auto-merge set outside Solo never passed the
+  // reviewed-head gate: only solo automerge can hand that on.
+  if (record.outside_solo || !record.head)
+    throw new WorkflowError(
+      `handoff: PR ${number} was set to merge outside Solo, so its reviewed-head gate never ran: run solo automerge ${number} first, then hand it off`,
+    );
+  if (waiting(record))
+    throw new WorkflowError(
+      `handoff: solo wait-merge ${number} (process ${record.waiter?.pid}) already waits on PR ${number}: let it finish or stop it before handing the wait to another session`,
+    );
+  let moved: string | undefined;
+  if (worktree !== undefined) {
+    const wanted = real(resolve(worktree));
+    const found = wanted
+      ? worktrees(repo).find((tree) => !tree.missing && !tree.bare && real(tree.path) === wanted)
+      : undefined;
+    if (!found) throw new WorkflowError(`handoff: ${worktree} isn't a worktree of this repository`);
+    // The same spelling `solo automerge` records and the turn guard compares.
+    moved = git(found.path, ['rev-parse', '--show-toplevel']);
+    if (!existsSync(join(moved, '.solo', 'config.toml')))
+      throw new WorkflowError(
+        `handoff: ${moved} has no .solo/config.toml checked out, so its turn guard would never hold PR ${number}: check out a branch with Solo's settings there first`,
+      );
+  }
+  const { waiter: _waiter, blocks: _blocks, ...kept } = record;
+  atomicJson(path, {
+    ...kept,
+    ...(moved ? { worktree: moved } : {}),
+    handed_to: {
+      session,
+      at: now(),
+      from: record.worktree,
+      ...(moved ? { worktree: moved } : {}),
+    },
+    blocks: 0,
+  });
+  return {
+    status: 'handed-to' as const,
+    pr: number,
+    to: session,
+    ...(moved ? { worktree: moved } : {}),
+    next: `Tell ${session} to run solo wait-merge ${number}${moved ? ` from ${moved}` : ''} and carry on with the steps after the merge. This session's turn guard no longer holds it for PR ${number}; don't wait on it here too.`,
   };
 }
