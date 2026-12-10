@@ -3906,12 +3906,37 @@ ${detail}`);
   }
   return { ...result, after, status: "pushed", upstream_set: setUpstream };
 }
+function worktreeStart(repo, ref) {
+  const found = gitRun(repo, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
+  if (!found.code) return found.stdout.trim();
+  const head = gitRun(repo, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]);
+  throw new WorkflowError(
+    `worktree: --ref ${ref} isn't a commit in this repository; ${head.code ? "origin's default branch isn't known here: run `git remote set-head origin --auto`, then use origin/HEAD" : `origin's default branch is ${head.stdout.trim()}: pass --ref ${head.stdout.trim()}`}`
+  );
+}
+var INSTALLS = [
+  ["package-lock.json", "npm ci"],
+  ["pnpm-lock.yaml", "pnpm install --frozen-lockfile"],
+  ["yarn.lock", "yarn install --frozen-lockfile"],
+  ["bun.lock", "bun install --frozen-lockfile"],
+  ["bun.lockb", "bun install --frozen-lockfile"],
+  ["uv.lock", "uv sync --locked"],
+  ["poetry.lock", "poetry install"],
+  ["Gemfile.lock", "bundle install"]
+];
+function installNext(path) {
+  const commands = INSTALLS.filter(([lockfile]) => existsSync6(join6(path, lockfile))).map(
+    ([, command2]) => command2
+  );
+  if (!commands.length) return void 0;
+  return `Install packages in ${path} before building, testing or pushing (a pre-push hook may need them), with the output visible, and check it succeeded: ${[...new Set(commands)].map((c) => `\`${c}\``).join(", then ")}.`;
+}
 function createWorktree(store, destination, ref) {
   const path = resolve4(destination);
   if (existsSync6(path)) throw new WorkflowError("Task worktree destination must not exist");
+  const oid = worktreeStart(store.repo, ref);
   return store.writer(() => {
     const data = store.load();
-    const oid = git(store.repo, ["rev-parse", "--verify", `${ref}^{commit}`]);
     const record = {
       path,
       created_from: oid,
@@ -7213,6 +7238,10 @@ var COMMANDS = {
     help: "Create a task-owned worktree, or record one made outside Solo with --adopt; starts a task record if there is none",
     options: {
       ref: { kind: "string", about: "commit the new worktree starts from (default: HEAD)" },
+      goal: {
+        kind: "string",
+        about: "the goal of the task record it starts when there is none (default: from --ref)"
+      },
       adopt: {
         kind: "flag",
         about: "record an existing linked worktree of this repo so cleanup can remove it"
@@ -7815,8 +7844,16 @@ async function main(argv) {
       } else if (command2 === "worktree") {
         if (args.adopt && args.ref !== void 0)
           throw new WorkflowError("worktree: --adopt records an existing worktree; drop --ref");
-        ensureRecord(`Work in ${resolve8(positional(0))}`, "adding a worktree", "this worktree");
-        result = args.adopt ? adoptWorktree(store, positional(0)) : createWorktree(store, positional(0), args.ref ?? "HEAD");
+        const ref = args.ref ?? "HEAD";
+        if (!args.adopt) worktreeStart(repo, ref);
+        const goal = args.goal ?? (args.ref !== void 0 && ref !== "HEAD" ? `Work on ${ref} in ${resolve8(positional(0))}` : `Work in ${resolve8(positional(0))}`);
+        ensureRecord(goal, "adding a worktree", "this worktree");
+        if (args.adopt) result = adoptWorktree(store, positional(0));
+        else {
+          const created = createWorktree(store, positional(0), ref);
+          const next = installNext(created.path);
+          result = next ? { ...created, next } : created;
+        }
       } else
         result = cleanupWorktree(
           store,

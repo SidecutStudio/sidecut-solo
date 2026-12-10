@@ -18,10 +18,12 @@ import {
   deleteRemoteMerged,
   fetchRemote,
   gate,
+  installNext,
   listMerged,
   merge,
   missingRunsNext,
   push,
+  worktreeStart,
 } from './delivery/delivery.ts';
 import { automerge, handOff, waitMerge } from './delivery/handoff.ts';
 import { run } from './git/execution.ts';
@@ -339,6 +341,10 @@ const COMMANDS: Record<string, Spec> = {
     help: 'Create a task-owned worktree, or record one made outside Solo with --adopt; starts a task record if there is none',
     options: {
       ref: { kind: 'string', about: 'commit the new worktree starts from (default: HEAD)' },
+      goal: {
+        kind: 'string',
+        about: 'the goal of the task record it starts when there is none (default: from --ref)',
+      },
       adopt: {
         kind: 'flag',
         about: 'record an existing linked worktree of this repo so cleanup can remove it',
@@ -1048,10 +1054,20 @@ async function main(argv: string[]): Promise<number> {
       } else if (command === 'worktree') {
         if (args.adopt && args.ref !== undefined)
           throw new WorkflowError('worktree: --adopt records an existing worktree; drop --ref');
-        ensureRecord(`Work in ${resolve(positional(0))}`, 'adding a worktree', 'this worktree');
-        result = args.adopt
-          ? adoptWorktree(store, positional(0))
-          : createWorktree(store, positional(0), (args.ref as string) ?? 'HEAD');
+        const ref = (args.ref as string) ?? 'HEAD';
+        if (!args.adopt) worktreeStart(repo, ref);
+        const goal =
+          (args.goal as string | undefined) ??
+          (args.ref !== undefined && ref !== 'HEAD'
+            ? `Work on ${ref} in ${resolve(positional(0))}`
+            : `Work in ${resolve(positional(0))}`);
+        ensureRecord(goal, 'adding a worktree', 'this worktree');
+        if (args.adopt) result = adoptWorktree(store, positional(0));
+        else {
+          const created = createWorktree(store, positional(0), ref);
+          const next = installNext(created.path);
+          result = next ? { ...created, next } : created;
+        }
       } else
         result = cleanupWorktree(
           store,

@@ -1405,12 +1405,50 @@ export function push(
   return { ...result, after, status: 'pushed', upstream_set: setUpstream };
 }
 
+/** The commit a worktree starts from; a ref that isn't one names the remote's default branch. */
+export function worktreeStart(repo: string, ref: string): string {
+  const found = gitRun(repo, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
+  if (!found.code) return found.stdout.trim();
+  const head = gitRun(repo, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD']);
+  throw new WorkflowError(
+    `worktree: --ref ${ref} isn't a commit in this repository; ${
+      head.code
+        ? "origin's default branch isn't known here: run `git remote set-head origin --auto`, then use origin/HEAD"
+        : `origin's default branch is ${head.stdout.trim()}: pass --ref ${head.stdout.trim()}`
+    }`,
+  );
+}
+
+/** Lockfiles and the command that installs exactly what each one pins. */
+const INSTALLS: [string, string][] = [
+  ['package-lock.json', 'npm ci'],
+  ['pnpm-lock.yaml', 'pnpm install --frozen-lockfile'],
+  ['yarn.lock', 'yarn install --frozen-lockfile'],
+  ['bun.lock', 'bun install --frozen-lockfile'],
+  ['bun.lockb', 'bun install --frozen-lockfile'],
+  ['uv.lock', 'uv sync --locked'],
+  ['poetry.lock', 'poetry install'],
+  ['Gemfile.lock', 'bundle install'],
+];
+
+/**
+ * What to run in a new worktree before building or pushing: it has the files but no installed
+ * packages, so a pre-push hook that runs the project's tools fails (exit 127) until they are.
+ */
+export function installNext(path: string): string | undefined {
+  const commands = INSTALLS.filter(([lockfile]) => existsSync(join(path, lockfile))).map(
+    ([, command]) => command,
+  );
+  if (!commands.length) return undefined;
+  return `Install packages in ${path} before building, testing or pushing (a pre-push hook may need them), with the output visible, and check it succeeded: ${[...new Set(commands)].map((c) => `\`${c}\``).join(', then ')}.`;
+}
+
 export function createWorktree(store: Store, destination: string, ref: string): OwnedWorktree {
   const path = resolve(destination);
   if (existsSync(path)) throw new WorkflowError('Task worktree destination must not exist');
+  const oid = worktreeStart(store.repo, ref);
   return store.writer(() => {
     const data = store.load();
-    const oid = git(store.repo, ['rev-parse', '--verify', `${ref}^{commit}`]);
     const record: OwnedWorktree = {
       path,
       created_from: oid,

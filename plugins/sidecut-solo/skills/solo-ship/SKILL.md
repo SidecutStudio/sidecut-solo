@@ -58,7 +58,7 @@ Putting a runner, setting or ruleset back to the exact state the user approved e
 
 ## Clean up task resources
 
-Create task worktrees with `solo worktree ABSOLUTE_PATH --task ID --ref REF`, and use the result as `--repo` for later task commands. It starts a task record if there is none. Run cleanup from the original checkout with `solo cleanup PATH --task ID --preserved-ref BRANCH_OR_TAG`. For a worktree Solo didn't create, run `solo worktree --adopt PATH` from that same checkout first, so cleanup can prove and remove it.
+Create task worktrees with `solo worktree ABSOLUTE_PATH --task ID --ref REF`, and use the result as `--repo` for later task commands. It starts a task record if there is none (`--goal` names it), and its `next` gives the install command when the worktree has a lockfile: run it before building or pushing. Run cleanup from the original checkout with `solo cleanup PATH --task ID --preserved-ref BRANCH_OR_TAG`. For a worktree Solo didn't create, run `solo worktree --adopt PATH` from that same checkout first, so cleanup can prove and remove it.
 
 Clean up only when all of these hold:
 
