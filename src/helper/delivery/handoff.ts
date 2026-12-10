@@ -159,6 +159,9 @@ export type WaitResult = {
   head?: string;
   merge_commit?: string;
   failed_checks?: string[];
+  pending_checks?: string[];
+  /** The worktree `solo automerge` handed the reviewed head off from, when it merged at that head. */
+  handed_off_from?: string;
   commands?: ReturnType<typeof failedCheckSteps>['commands'];
   next: string;
 };
@@ -201,14 +204,18 @@ export async function waitMerge(
       }
       const view = seen.pr as { state?: string; mergeCommit?: { oid?: string } };
       const base = { pr: prNumber(pr), head: seen.head };
-      const handedHead = read(path).head;
+      const handoff = read(path);
+      const handedHead = handoff.head;
       if (view.state === 'MERGED') {
         done();
         // A push after the handoff that merged before a poll saw it went in unreviewed.
         const moved = typeof handedHead === 'string' && handedHead !== seen.head;
+        // Only `solo automerge` records a head, after checking the saved review of it.
+        const reviewed = handedHead === seen.head && typeof handoff.worktree === 'string';
         result = {
           ...base,
           status: moved ? 'merged-unreviewed' : 'merged',
+          ...(reviewed ? { handed_off_from: String(handoff.worktree) } : {}),
           ...(view.mergeCommit?.oid ? { merge_commit: view.mergeCommit.oid } : {}),
           next: moved
             ? `It merged at ${seen.head.slice(0, 12)}, not the reviewed ${handedHead.slice(0, 12)}: review ${handedHead.slice(0, 12)}..${seen.head.slice(0, 12)} now and tell the user what merged unreviewed and what you found, before the steps after the merge.`
@@ -278,13 +285,21 @@ export async function waitMerge(
               `A real failure needs a fix: push it, review it, save the review, then run ${commands.hand_back}. Give the same permission options as the first handoff.`,
             ].join(' '),
           };
-        } else if (Date.now() + intervalS * 1000 > deadline)
+        } else if (Date.now() + intervalS * 1000 > deadline) {
+          const pending = seen.required_checks
+            .filter((check) => check.bucket !== 'pass')
+            .map((check) => String(check.name));
+          const state = String((seen.pr as { mergeStateStatus?: string }).mergeStateStatus ?? '');
+          const via = String(read(path).via ?? 'auto-merge');
           result = {
             ...base,
             status: 'timeout',
-            next: 'Still open with checks pending. Run solo wait-merge again to keep waiting.',
+            ...(pending.length ? { pending_checks: pending } : {}),
+            next: pending.length
+              ? `Still open: required ${pending.length > 1 ? 'checks' : 'check'} ${pending.join(', ')} ${pending.length > 1 ? "haven't" : "hasn't"} passed yet. Run solo wait-merge again to keep waiting.`
+              : `Every required check passed${state ? ` and GitHub reads the PR as ${state.toLowerCase()}` : ''}, but ${via} hasn't merged it yet. Run solo wait-merge again; if it still hasn't merged, open the PR on GitHub to see what holds it (a required approval, a merge queue, a branch rule), and tell the user.`,
           };
-        else await sleep(intervalS * 1000);
+        } else await sleep(intervalS * 1000);
       }
     }
   } finally {

@@ -87,6 +87,8 @@ export type MergeIntent = {
   error?: string;
   resolution?: string;
   after?: unknown;
+  /** Who merged it, when not this record's own `solo merge`: auto-merge, a label, someone else. */
+  by?: string;
 };
 
 export type Task = {
@@ -336,6 +338,37 @@ export class Store {
       }
     }
     return records.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  }
+
+  /**
+   * Notes a merge Solo didn't make itself but saw at a reviewed head (auto-merge or a merge label
+   * after `solo automerge`, or a merge made elsewhere), so this record is finished and stops
+   * holding up later merges. Uncertain work, or drift `resume` found, still needs `reconcile`.
+   */
+  recordMerged(entry: { pr: string; head: string; by: string; merge_commit?: string }): Task {
+    return this.writer(() => {
+      const data = this.load();
+      const history = data.merge_history ?? [];
+      if (!history.some((item) => item.pr === entry.pr && item.head === entry.head)) {
+        const { merge_commit, ...rest } = entry;
+        data.merge_history = [
+          ...history,
+          {
+            ...rest,
+            reviewer: 'saved review',
+            status: 'verified',
+            at: now(),
+            ...(merge_commit ? { after: { mergeCommit: { oid: merge_commit } } } : {}),
+          },
+        ];
+      }
+      // Drift `resume` found still needs a look; the merge history lets `reconcile` finish it.
+      if (!uncertain(data) && data.end_state !== 'needs_reconciliation')
+        Object.assign(data, { end_state: 'merged', snapshot: inventory(this.repo) });
+      data.updated_at = now();
+      this.save(data);
+      return data;
+    });
   }
 
   /** Other task records here with an uncertain action or merge, or awaiting reconciliation. */

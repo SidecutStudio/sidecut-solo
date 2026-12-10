@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import { git } from '../src/helper/git/git.ts';
+import { Store } from '../src/helper/git/state.ts';
 import {
   cli,
   commit,
@@ -1076,6 +1077,69 @@ describe('solo automerge and wait-merge', () => {
     expect(result.status).toBe('merged-unreviewed');
     expect(result.next).toContain('review reviewed..pushed-later');
     expect(readdirSync(handoffs(repo))).toEqual([]);
+  });
+
+  // Seen in a real repo: green checks, GitHub saying clean, auto-merge on, and the timeout still
+  // said "checks pending".
+  test('a wait that times out names what it is still waiting on', () => {
+    const repo = soloRepo();
+    const wait = [
+      ...['--repo', repo, 'wait-merge', '461', '--require-check', 'gate'],
+      ...['--timeout', '0.1', '--interval', '0.05'],
+    ];
+    recorded(repo);
+    fakeGh([
+      { args: ['api', PR], replies: [{ stdout: rest('h', false, 'clean') }] },
+      checks('success'),
+      statuses,
+      labels('automerge'),
+    ]);
+    const green = JSON.parse(cli(wait).stdout);
+    expect(green.status).toBe('timeout');
+    expect(green.pending_checks).toBeUndefined();
+    expect(green.next).toContain(
+      "Every required check passed and GitHub reads the PR as clean, but auto-merge hasn't merged it yet",
+    );
+    expect(green.next).not.toContain('pending');
+    recorded(repo);
+    fakeGh([
+      { args: ['api', PR], replies: [{ stdout: rest('h', false) }] },
+      checks(null),
+      statuses,
+      labels('automerge'),
+    ]);
+    const running = JSON.parse(cli(wait).stdout);
+    expect(running.pending_checks).toEqual(['gate']);
+    expect(running.next).toContain("required check gate hasn't passed yet");
+  });
+
+  // Seen in a real repo: a task whose PR merged through auto-merge kept an unfinished record, and
+  // the next merge in another worktree waited on it.
+  test('a merge seen by wait-merge finishes the task record', () => {
+    const repo = soloRepo();
+    const store = new Store(repo, 'shipping');
+    store.start('Ship it', []);
+    recorded(repo, { head: 'h' });
+    fakeGh([
+      { args: ['api', PR], replies: [{ stdout: rest('h', true) }] },
+      checks('success'),
+      statuses,
+      labels('automerge'),
+    ]);
+    const done = cli([
+      ...['--repo', repo, '--task', 'shipping', 'wait-merge', '461', '--interval', '0.05'],
+    ]);
+    const result = JSON.parse(done.stdout);
+    expect(result).toMatchObject({ status: 'merged', task_record: 'shipping' });
+    const data = store.load();
+    expect(data.end_state).toBe('merged');
+    expect(data.merge_history?.at(-1)).toMatchObject({
+      pr: '461',
+      head: 'h',
+      by: 'auto-merge or a merge label',
+      status: 'verified',
+    });
+    expect(new Store(repo, 'next').openElsewhere()).toEqual([]);
   });
 
   test('a label taken off ends the wait and the hold', () => {

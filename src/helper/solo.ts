@@ -511,6 +511,54 @@ function usage(): string {
   ].join('\n');
 }
 
+/**
+ * After a handed-off PR merged at its reviewed head, notes the merge on the task record (the named
+ * one, else this worktree's own), so the record doesn't sit unfinished and hold up later merges.
+ */
+function noteMerge<
+  T extends { status: string; pr?: string | number; head?: string; handed_off_from?: string },
+>(
+  repo: string,
+  task: string | undefined,
+  outcome: T,
+): T | (T & { task_record: string }) | (T & { task_record_error: string }) {
+  // Only a reviewed head `solo automerge` handed off counts, and without --task only the record of
+  // the worktree that handed it off: a wait on someone else's PR finishes nothing here.
+  const from = outcome.handed_off_from;
+  if (outcome.status !== 'merged' || !outcome.head || outcome.pr === undefined || !from)
+    return outcome;
+  const name = task ?? defaultTask(repo);
+  try {
+    if (
+      !task &&
+      realOrSelf(from) !== realOrSelf(gitRun(repo, ['rev-parse', '--show-toplevel']).stdout.trim())
+    )
+      return outcome;
+    const store = new Store(repo, name);
+    if (!store.exists()) return outcome;
+    const extra = outcome as { via?: string; merge_commit?: string };
+    store.recordMerged({
+      pr: String(outcome.pr),
+      head: outcome.head,
+      by: extra.via ?? 'auto-merge or a merge label',
+      ...(extra.merge_commit ? { merge_commit: extra.merge_commit } : {}),
+    });
+    return { ...outcome, task_record: name };
+  } catch (error) {
+    // The PR merged either way; say why the record didn't learn it.
+    return { ...outcome, task_record_error: (error as Error).message };
+  }
+}
+
+/** The physical path, or the path as given when it can't be resolved. */
+function realOrSelf(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
+}
+
 /** The merge permission answers a named task keeps, or undefined when it keeps none. */
 function rememberedGate(repo: string, task: string): GateAnswers | undefined {
   const store = new Store(repo, task);
@@ -940,28 +988,36 @@ async function main(argv: string[]): Promise<number> {
       break;
     }
     case 'automerge':
-      result = await automerge(repo, positional(0), {
-        label: args.label as string | undefined,
-        method: (args.method as string) ?? settings.merge_method ?? DEFAULTS.merge_method,
-        problems: mergeProblems(permission()),
-        require: required,
-        base: settings.base_branch,
-        wait: !args['no-wait'],
-        timeoutS: Number(args.timeout ?? 540),
-        intervalS: Number(args.interval ?? 30),
-        runsDueS: Number(args['runs-due'] ?? 180),
-      });
+      result = noteMerge(
+        repo,
+        explicitTask,
+        await automerge(repo, positional(0), {
+          label: args.label as string | undefined,
+          method: (args.method as string) ?? settings.merge_method ?? DEFAULTS.merge_method,
+          problems: mergeProblems(permission()),
+          require: required,
+          base: settings.base_branch,
+          wait: !args['no-wait'],
+          timeoutS: Number(args.timeout ?? 540),
+          intervalS: Number(args.interval ?? 30),
+          runsDueS: Number(args['runs-due'] ?? 180),
+        }),
+      );
       break;
     case 'handoff':
       result = handOff(repo, positional(0), args.to as string, args.worktree as string | undefined);
       break;
     case 'wait-merge':
-      result = await waitMerge(
+      result = noteMerge(
         repo,
-        positional(0),
-        required,
-        Number(args.timeout ?? 540),
-        Number(args.interval ?? 30),
+        explicitTask,
+        await waitMerge(
+          repo,
+          positional(0),
+          required,
+          Number(args.timeout ?? 540),
+          Number(args.interval ?? 30),
+        ),
       );
       break;
     case 'gate': {
