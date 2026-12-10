@@ -220,7 +220,49 @@ describe('packs', () => {
     ).toEqual(['rules .solo/config.toml packs[0]', 'extra .solo/config.local.toml packs[1]']);
   });
 
-  test('--diff lists the rules whose applies_when or tags a change touches', () => {
+  test('a rule naming paths matches only a change to them; other words need half to match', () => {
+    const { repo } = makeRepo();
+    write(repo, {
+      '.solo/config.toml': '[[packs]]\nsource = "docs/context-packs"\n',
+      'docs/context-packs/api/hooks.md': RULE(
+        'Hooks never block',
+        [
+          'Editing plugins/demo/hooks/*.mjs or plugins/demo/hooks/lib/',
+          'Changing hooks/hooks.json',
+        ],
+        ['hooks', 'helper'],
+      ),
+      'docs/context-packs/api/readme.md': RULE('README claims', ['README.md', 'usage.md']),
+      'docs/context-packs/api/keys.md': RULE('Settings keys', [
+        'Adding or renaming a key in KEYS in src/config.ts',
+      ]),
+    });
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'Packs');
+    // Words from the paths a rule names, and its tags, no longer match a change that mentions them.
+    write(repo, { 'src/helper/run.ts': '// a hook helper for the plugin session, see usage\n' });
+    expect(packsCommand(repo, undefined, 'HEAD').matches).toEqual([]);
+    const titles = (files: string[]) => packsCommand(repo, files).matches?.map((m) => m.title);
+    expect(titles(['plugins/demo/hooks/stop.mjs'])).toEqual(['Hooks never block']);
+    expect(titles(['plugins/demo/hooks/lib/state.mjs'])).toEqual(['Hooks never block']);
+    expect(titles(['plugins/demo/hooks/hooks.json'])).toEqual(['Hooks never block']);
+    expect(titles(['docs/usage.md', 'src/config.ts'])).toEqual(['Settings keys', 'README claims']);
+    expect(packsCommand(repo, ['src/config.ts']).matches?.[0]?.why).toEqual(['src/config.ts']);
+  });
+
+  test('--files takes several paths after it', () => {
+    const { repo } = makeRepo();
+    write(repo, { 'docs/context-packs/api/readme.md': RULE('README claims', ['README.md']) });
+    const run = packs(repo, '--files', 'src/a.ts', 'README.md');
+    expect(run.code).toBe(0);
+    expect(run.out.files).toEqual(['src/a.ts', 'README.md']);
+    expect(run.out.matches.map((m: { title: string }) => m.title)).toEqual(['README claims']);
+    const bare = cli(['--repo', repo, 'packs', 'README.md']);
+    expect(bare.code).toBe(2);
+    expect(bare.stderr).toContain('put the paths after --files: --files README.md');
+  });
+
+  test('--diff lists the rules whose applies_when a change touches', () => {
     const { repo } = makeRepo();
     write(repo, {
       '.solo/config.toml': '[[packs]]\nsource = "docs/context-packs"\n',

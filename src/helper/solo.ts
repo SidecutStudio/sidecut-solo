@@ -121,7 +121,10 @@ const COMMANDS: Record<string, Spec> = {
   packs: {
     help: 'Resolve the declared packs (or docs/context-packs/), fetch git sources at their ref, list each rule with its applies_when; --files or --diff list the rules a change touches. Exits 1 on a bad entry',
     options: {
-      files: { kind: 'list', about: 'a changed path to match the rules against (repeat it)' },
+      files: {
+        kind: 'list',
+        about: 'changed paths to match the rules against: --files a b, or repeat it',
+      },
       diff: {
         kind: 'string',
         about:
@@ -129,6 +132,7 @@ const COMMANDS: Record<string, Spec> = {
       },
       offline: { kind: 'flag', about: 'read git sources from the cache only; fetch nothing' },
     },
+    positionals: ['[paths...]'],
   },
   inventory: {
     help: 'Branch, head, uncommitted files, worktrees and branches, with a warning for each worktree Git cannot read; no fetch',
@@ -716,15 +720,21 @@ async function main(argv: string[]): Promise<number> {
         cachedLister(),
       );
       break;
-    case 'packs':
-      if (args.files && args.diff) throw new WorkflowError('packs: pick one of --files and --diff');
+    case 'packs': {
+      // Paths after --files are more paths to match, as `--files a b` reads.
+      const files = [...((args.files as string[]) ?? []), ...args._];
+      if (args._.length && !args.files)
+        throw new WorkflowError(`packs: put the paths after --files: --files ${args._.join(' ')}`);
+      if (files.length && args.diff)
+        throw new WorkflowError('packs: pick one of --files and --diff');
       result = packsCommand(
         repo,
-        args.files as string[] | undefined,
+        files.length ? files : undefined,
         args.diff as string | undefined,
         Boolean(args.offline),
       );
       break;
+    }
     case 'inventory': {
       const state = inventory(repo);
       for (const warning of state.warnings) console.error(`Warning: ${warning}`);

@@ -793,7 +793,7 @@ function resolveIn(root: string, real: string, options: Options): Omit<PacksResu
 }
 
 const STOP = new Set(
-  'about after again also another anything because been before being between both change changes changing does each every from have into just like more most need only other over same some such than that their them then there these they this those through time under until very what when where which while with without would your adding reading sending moving file files folder thing'.split(
+  'about after again also another anything because been before being between both change changes changing does each every from have into just like more most need only other over same some such than that their them then there these they this those through time under until very what when where which while with without would your adding reading sending moving file files folder thing edit editing'.split(
     ' ',
   ),
 );
@@ -814,7 +814,17 @@ function words(text: string): Set<string> {
   return out;
 }
 
-/** Changed files and their text: paths given, or what differs from `base` (committed or not). */
+/** A line this long is generated or minified (a bundle); its words say nothing about the change. */
+const MAX_LINE = 1000;
+
+function readable(text: string): string {
+  return text
+    .split('\n')
+    .filter((line) => line.length <= MAX_LINE)
+    .join('\n');
+}
+
+/** Changed files and their text: the paths given, or what differs from `base` (committed or not). */
 function changeText(
   root: string,
   files: string[] | undefined,
@@ -824,23 +834,57 @@ function changeText(
   if (base && head) {
     const names = git(root, ['diff', '--name-only', base, head]).split('\n').filter(Boolean);
     const diff = git(root, ['diff', '--unified=0', base, head]);
-    return { files: names, text: `${names.join('\n')}\n${diff}` };
+    return { files: names, text: `${names.join('\n')}\n${readable(diff)}` };
   }
-  if (files) {
-    const text = files
-      .map((f) => {
-        const p = join(root, f);
-        return `${f}\n${isFile(p) ? readFileSync(p, 'utf8').slice(0, MAX_RULE_BYTES) : ''}`;
-      })
-      .join('\n');
-    return { files, text };
-  }
+  // Paths named before a write: what a file holds already isn't the change, and a large file's
+  // words would match every rule.
+  if (files) return { files, text: files.join('\n') };
   const names = git(root, ['diff', '--name-only', base as string])
     .split('\n')
     .concat(git(root, ['ls-files', '--others', '--exclude-standard']).split('\n'))
     .filter(Boolean);
   const diff = git(root, ['diff', '--unified=0', base as string]);
-  return { files: [...new Set(names)], text: `${names.join('\n')}\n${diff}` };
+  return { files: [...new Set(names)], text: `${names.join('\n')}\n${readable(diff)}` };
+}
+
+/** A path or glob an applies_when line names: it holds a slash, a `*` or a file extension. */
+const PATH_TOKEN = /[\w.*-]*\/[\w./*-]*|[\w*-]+\.[a-z][a-z0-9]{0,4}\b/gi;
+
+/** Whether a changed file is the path a rule names: the same file, a file under a folder, or a glob. */
+function pathMatches(token: string, file: string): boolean {
+  const named = token.replace(/^\.\//, '');
+  if (named.endsWith('/')) return file.startsWith(named) || file.includes(`/${named}`);
+  if (named.includes('*')) {
+    const glob = named
+      .split('*')
+      .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
+      .join('[^/]*');
+    return new RegExp(`(^|/)${glob}$`).test(file);
+  }
+  return file === named || file.endsWith(`/${named}`) || file.startsWith(`${named}/`);
+}
+
+/**
+ * Why a rule applies to a change, or nothing. A line that names paths matches when a changed file
+ * is one of them; a line naming none matches when at least half of its words appear in the
+ * change. Tags only label a rule: a tag such as `helper` would match every change.
+ */
+function ruleMatch(appliesWhen: string[], files: string[], have: Set<string>): string[] {
+  const why: string[] = [];
+  for (const line of appliesWhen) {
+    const paths = (line.match(PATH_TOKEN) ?? []).map((token) => token.replace(/[.,;:]+$/, ''));
+    for (const token of paths) {
+      const file = files.find((f) => pathMatches(token, f));
+      if (file && !why.includes(file)) why.push(file);
+    }
+    // A line that names paths matches by them alone: its other words are glue ("Editing ... or").
+    if (paths.length) continue;
+    const own = [...words(line)];
+    const shared = own.filter((w) => have.has(w));
+    if (own.length && shared.length >= Math.ceil(own.length / 2))
+      for (const w of shared) if (!why.includes(w)) why.push(w);
+  }
+  return why.slice(0, 6);
 }
 
 /** `solo packs`: the packs and their rules, and with --files or --diff the rules the change touches. */
@@ -876,16 +920,9 @@ export function packsCommand(
     result.files = change.files;
     result.matches = [];
     for (const rule of result.packs.flatMap((p) => p.rules)) {
-      const why = [...words([...rule.tags, ...rule.applies_when].join(' '))].filter((w) =>
-        have.has(w),
-      );
+      const why = ruleMatch(rule.applies_when, change.files, have);
       if (why.length)
-        result.matches.push({
-          pack: rule.pack,
-          path: rule.path,
-          title: rule.title,
-          why: why.slice(0, 6),
-        });
+        result.matches.push({ pack: rule.pack, path: rule.path, title: rule.title, why });
     }
   }
   return result;

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.65.7] - 2026-12-10
+
+### Fixed
+
+- `solo packs --files` takes several paths after it (`--files a.ts b.ts`), as solo-build and solo-debug ask; a path given without `--files` is refused with the call to make.
+- `solo packs --files` and `--diff` list only the rules a change touches. A line of `applies_when` that names a path or glob now matches only when a changed file is one of them, a line naming none matches when at least half its words appear in the change, and tags no longer match on their own. `--files` matches the paths, not what the files already hold, and `--diff` skips lines over 1,000 characters, which come from bundles. Before, every rule matched almost every change.
+
 ## [0.65.6] - 2026-12-10
 
 ### Fixed
