@@ -250,6 +250,30 @@ describe('packs', () => {
     expect(packsCommand(repo, ['src/config.ts']).matches?.[0]?.why).toEqual(['src/config.ts']);
   });
 
+  test('multi-dot names, ** globs and backslashes match; prose with a slash or a dot stays words', () => {
+    const { repo } = makeRepo();
+    write(repo, {
+      'docs/context-packs/api/settings.md': RULE('Settings files', [
+        'Editing config.template.toml or config.local.toml',
+      ]),
+      'docs/context-packs/api/deep.md': RULE('Deep glob', ['Any src/**/*.ts file']),
+      'docs/context-packs/api/prose.md': RULE('Prose', [
+        'Adding a read/write cache (e.g. memoized) in Node.js',
+      ]),
+    });
+    const titles = (files: string[]) =>
+      packsCommand(repo, files)
+        .matches?.map((m) => m.title)
+        .sort();
+    expect(titles(['.solo/config.local.toml'])).toEqual(['Settings files']);
+    expect(titles(['assets/settings/config.template.toml'])).toEqual(['Settings files']);
+    expect(titles(['src/a.ts'])).toEqual(['Deep glob']);
+    expect(titles(['src/a/b/c.ts'])).toEqual(['Deep glob']);
+    expect(titles(['src\\a\\b.ts'])).toEqual(['Deep glob']);
+    // "read/write", "e.g." and "Node.js" aren't paths, so the line still matches by its words.
+    expect(titles(['lib/read-cache/memoized-write.py'])).toEqual(['Prose']);
+  });
+
   test('--files takes several paths after it', () => {
     const { repo } = makeRepo();
     write(repo, { 'docs/context-packs/api/readme.md': RULE('README claims', ['README.md']) });

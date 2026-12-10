@@ -847,20 +847,56 @@ function changeText(
   return { files: [...new Set(names)], text: `${names.join('\n')}\n${readable(diff)}` };
 }
 
-/** A path or glob an applies_when line names: it holds a slash, a `*` or a file extension. */
-const PATH_TOKEN = /[\w.*-]*\/[\w./*-]*|[\w*-]+\.[a-z][a-z0-9]{0,4}\b/gi;
+/** Extensions that make a bare word a file name, so `config.local.toml` names a file and `e.g.` doesn't. */
+const EXTENSIONS = new Set(
+  'ts tsx js jsx mjs cjs mts cts json jsonc md mdx toml yaml yml py rb go rs java kt kts swift c h cc cpp cs php css scss sass less html htm vue svelte astro sh bash zsh ps1 sql graphql gql prisma lock txt env xml gradle tf hcl ini cfg conf png jpg jpeg gif svg webp ico pdf csv tmpl'.split(
+    ' ',
+  ),
+);
+
+/**
+ * The paths and globs an applies_when line names. A word with a slash counts only when it has the
+ * shape of a path (a file extension, a `*`, a trailing slash or three parts), so `read/write`
+ * stays prose; a word without one counts when it ends in a known file extension (not Node.js).
+ */
+function namedPaths(line: string): string[] {
+  const out: string[] = [];
+  for (const raw of line.split(/\s+/)) {
+    const word = raw.replace(/^[`'"(]+|[`'"),;:.!?]+$/g, '').replaceAll('\\', '/');
+    // Node.js and Next.js are libraries, not files.
+    if (!/^[\w.*/-]+$/.test(word) || !/[\w*]/.test(word) || /^[A-Z]\w*\.js$/.test(word)) continue;
+    const last = word.replace(/\/$/, '').split('/').at(-1) ?? '';
+    const extension = /\.([a-z0-9]+)$/i.exec(last)?.[1]?.toLowerCase();
+    const file = Boolean(extension && EXTENSIONS.has(extension)) || last.includes('*');
+    const parts = word.split('/').filter(Boolean).length;
+    if (word.includes('/') ? file || word.endsWith('/') || parts >= 3 : file) out.push(word);
+  }
+  return out;
+}
+
+/** A glob as a regex: `**` crosses folders, `*` stays inside one. */
+function globPattern(glob: string): RegExp {
+  const body = glob
+    .split(/(\*\*\/?|\*)/)
+    .map((part) =>
+      part === '**/'
+        ? '(.*/)?'
+        : part === '**'
+          ? '.*'
+          : part === '*'
+            ? '[^/]*'
+            : part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'),
+    )
+    .join('');
+  return new RegExp(`(^|/)${body}$`);
+}
 
 /** Whether a changed file is the path a rule names: the same file, a file under a folder, or a glob. */
-function pathMatches(token: string, file: string): boolean {
+function pathMatches(token: string, changed: string): boolean {
   const named = token.replace(/^\.\//, '');
+  const file = changed.replaceAll('\\', '/').replace(/^\.\//, '');
   if (named.endsWith('/')) return file.startsWith(named) || file.includes(`/${named}`);
-  if (named.includes('*')) {
-    const glob = named
-      .split('*')
-      .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
-      .join('[^/]*');
-    return new RegExp(`(^|/)${glob}$`).test(file);
-  }
+  if (named.includes('*')) return globPattern(named).test(file);
   return file === named || file.endsWith(`/${named}`) || file.startsWith(`${named}/`);
 }
 
@@ -872,7 +908,7 @@ function pathMatches(token: string, file: string): boolean {
 function ruleMatch(appliesWhen: string[], files: string[], have: Set<string>): string[] {
   const why: string[] = [];
   for (const line of appliesWhen) {
-    const paths = (line.match(PATH_TOKEN) ?? []).map((token) => token.replace(/[.,;:]+$/, ''));
+    const paths = namedPaths(line);
     for (const token of paths) {
       const file = files.find((f) => pathMatches(token, f));
       if (file && !why.includes(file)) why.push(file);

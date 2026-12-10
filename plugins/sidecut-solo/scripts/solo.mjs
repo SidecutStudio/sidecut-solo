@@ -6031,20 +6031,41 @@ ${readable(diff2)}` };
   return { files: [...new Set(names)], text: `${names.join("\n")}
 ${readable(diff)}` };
 }
-var PATH_TOKEN = /[\w.*-]*\/[\w./*-]*|[\w*-]+\.[a-z][a-z0-9]{0,4}\b/gi;
-function pathMatches(token, file) {
-  const named = token.replace(/^\.\//, "");
-  if (named.endsWith("/")) return file.startsWith(named) || file.includes(`/${named}`);
-  if (named.includes("*")) {
-    const glob = named.split("*").map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join("[^/]*");
-    return new RegExp(`(^|/)${glob}$`).test(file);
+var EXTENSIONS = new Set(
+  "ts tsx js jsx mjs cjs mts cts json jsonc md mdx toml yaml yml py rb go rs java kt kts swift c h cc cpp cs php css scss sass less html htm vue svelte astro sh bash zsh ps1 sql graphql gql prisma lock txt env xml gradle tf hcl ini cfg conf png jpg jpeg gif svg webp ico pdf csv tmpl".split(
+    " "
+  )
+);
+function namedPaths(line) {
+  const out = [];
+  for (const raw of line.split(/\s+/)) {
+    const word = raw.replace(/^[`'"(]+|[`'"),;:.!?]+$/g, "").replaceAll("\\", "/");
+    if (!/^[\w.*/-]+$/.test(word) || !/[\w*]/.test(word) || /^[A-Z]\w*\.js$/.test(word)) continue;
+    const last = word.replace(/\/$/, "").split("/").at(-1) ?? "";
+    const extension = /\.([a-z0-9]+)$/i.exec(last)?.[1]?.toLowerCase();
+    const file = Boolean(extension && EXTENSIONS.has(extension)) || last.includes("*");
+    const parts = word.split("/").filter(Boolean).length;
+    if (word.includes("/") ? file || word.endsWith("/") || parts >= 3 : file) out.push(word);
   }
+  return out;
+}
+function globPattern(glob) {
+  const body = glob.split(/(\*\*\/?|\*)/).map(
+    (part) => part === "**/" ? "(.*/)?" : part === "**" ? ".*" : part === "*" ? "[^/]*" : part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")
+  ).join("");
+  return new RegExp(`(^|/)${body}$`);
+}
+function pathMatches(token, changed) {
+  const named = token.replace(/^\.\//, "");
+  const file = changed.replaceAll("\\", "/").replace(/^\.\//, "");
+  if (named.endsWith("/")) return file.startsWith(named) || file.includes(`/${named}`);
+  if (named.includes("*")) return globPattern(named).test(file);
   return file === named || file.endsWith(`/${named}`) || file.startsWith(`${named}/`);
 }
 function ruleMatch(appliesWhen, files, have) {
   const why2 = [];
   for (const line of appliesWhen) {
-    const paths = (line.match(PATH_TOKEN) ?? []).map((token) => token.replace(/[.,;:]+$/, ""));
+    const paths = namedPaths(line);
     for (const token of paths) {
       const file = files.find((f) => pathMatches(token, f));
       if (file && !why2.includes(file)) why2.push(file);
