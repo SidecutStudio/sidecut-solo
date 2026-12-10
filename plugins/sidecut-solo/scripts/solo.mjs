@@ -6000,7 +6000,7 @@ function resolveIn(root, real, options) {
   };
 }
 var STOP = new Set(
-  "about after again also another anything because been before being between both change changes changing does each every from have into just like more most need only other over same some such than that their them then there these they this those through time under until very what when where which while with without would your adding reading sending moving file files folder thing".split(
+  "about after again also another anything because been before being between both change changes changing does each every from have into just like more most need only other over same some such than that their them then there these they this those through time under until very what when where which while with without would your adding reading sending moving file files folder thing edit editing".split(
     " "
   )
 );
@@ -6014,25 +6014,70 @@ function words(text) {
   }
   return out;
 }
+var MAX_LINE = 1e3;
+function readable(text) {
+  return text.split("\n").filter((line) => line.length <= MAX_LINE).join("\n");
+}
 function changeText(root, files, base, head) {
   if (base && head) {
     const names2 = git(root, ["diff", "--name-only", base, head]).split("\n").filter(Boolean);
     const diff2 = git(root, ["diff", "--unified=0", base, head]);
     return { files: names2, text: `${names2.join("\n")}
-${diff2}` };
+${readable(diff2)}` };
   }
-  if (files) {
-    const text = files.map((f) => {
-      const p = join12(root, f);
-      return `${f}
-${isFile(p) ? readFileSync10(p, "utf8").slice(0, MAX_RULE_BYTES) : ""}`;
-    }).join("\n");
-    return { files, text };
-  }
+  if (files) return { files, text: files.join("\n") };
   const names = git(root, ["diff", "--name-only", base]).split("\n").concat(git(root, ["ls-files", "--others", "--exclude-standard"]).split("\n")).filter(Boolean);
   const diff = git(root, ["diff", "--unified=0", base]);
   return { files: [...new Set(names)], text: `${names.join("\n")}
-${diff}` };
+${readable(diff)}` };
+}
+var EXTENSIONS = new Set(
+  "ts tsx js jsx mjs cjs mts cts json jsonc md mdx toml yaml yml py rb go rs java kt kts swift c h cc cpp cs php css scss sass less html htm vue svelte astro sh bash zsh ps1 sql graphql gql prisma lock txt env xml gradle tf hcl ini cfg conf png jpg jpeg gif svg webp ico pdf csv tmpl".split(
+    " "
+  )
+);
+function namedPaths(line) {
+  const out = [];
+  for (const raw of line.split(/\s+/)) {
+    const word = raw.replace(/^[`'"(]+|[`'"),;:.!?]+$/g, "").replaceAll("\\", "/");
+    if (!/^[\w.*/-]+$/.test(word) || !/[\w*]/.test(word) || /^[A-Z]\w*\.js$/.test(word)) continue;
+    const last = word.replace(/\/$/, "").split("/").at(-1) ?? "";
+    const extension = /\.([a-z0-9]+)$/i.exec(last)?.[1]?.toLowerCase();
+    const file = Boolean(extension && EXTENSIONS.has(extension)) || last.includes("*");
+    const parts = word.split("/").filter(Boolean).length;
+    if (word.includes("/") ? file || word.endsWith("/") || parts >= 3 : file) out.push(word);
+  }
+  return out;
+}
+function globPattern(glob) {
+  const body = glob.split(/(\*\*\/?|\*)/).map(
+    (part) => part === "**/" ? "(.*/)?" : part === "**" ? ".*" : part === "*" ? "[^/]*" : part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")
+  ).join("");
+  return new RegExp(`(^|/)${body}$`);
+}
+function pathMatches(token, changed) {
+  const named = token.replace(/^\.\//, "");
+  const file = changed.replaceAll("\\", "/").replace(/^\.\//, "");
+  if (named.endsWith("/")) return file.startsWith(named) || file.includes(`/${named}`);
+  if (named.includes("*")) return globPattern(named).test(file);
+  return file === named || file.endsWith(`/${named}`) || file.startsWith(`${named}/`);
+}
+function ruleMatch(appliesWhen, files, have) {
+  const why2 = [];
+  for (const line of appliesWhen) {
+    const paths = namedPaths(line);
+    for (const token of paths) {
+      const file = files.find((f) => pathMatches(token, f));
+      if (file && !why2.includes(file)) why2.push(file);
+    }
+    if (paths.length) continue;
+    const own = [...words(line)];
+    const shared = own.filter((w) => have.has(w));
+    if (own.length && shared.length >= Math.ceil(own.length / 2)) {
+      for (const w of shared) if (!why2.includes(w)) why2.push(w);
+    }
+  }
+  return why2.slice(0, 6);
 }
 function packsCommand(repo, files, diff, offline = false) {
   if (diff?.includes("..."))
@@ -6055,16 +6100,9 @@ function packsCommand(repo, files, diff, offline = false) {
     result.files = change.files;
     result.matches = [];
     for (const rule of result.packs.flatMap((p) => p.rules)) {
-      const why2 = [...words([...rule.tags, ...rule.applies_when].join(" "))].filter(
-        (w) => have.has(w)
-      );
+      const why2 = ruleMatch(rule.applies_when, change.files, have);
       if (why2.length)
-        result.matches.push({
-          pack: rule.pack,
-          path: rule.path,
-          title: rule.title,
-          why: why2.slice(0, 6)
-        });
+        result.matches.push({ pack: rule.pack, path: rule.path, title: rule.title, why: why2 });
     }
   }
   return result;
@@ -6749,13 +6787,17 @@ var COMMANDS = {
   packs: {
     help: "Resolve the declared packs (or docs/context-packs/), fetch git sources at their ref, list each rule with its applies_when; --files or --diff list the rules a change touches. Exits 1 on a bad entry",
     options: {
-      files: { kind: "list", about: "a changed path to match the rules against (repeat it)" },
+      files: {
+        kind: "list",
+        about: "changed paths to match the rules against: --files a b, or repeat it"
+      },
       diff: {
         kind: "string",
         about: "match what differs from this base, committed or not; base..head reads the settings and packs at base and matches base against head"
       },
       offline: { kind: "flag", about: "read git sources from the cache only; fetch nothing" }
-    }
+    },
+    positionals: ["[paths...]"]
   },
   inventory: {
     help: "Branch, head, uncommitted files, worktrees and branches, with a warning for each worktree Git cannot read; no fetch"
@@ -7263,15 +7305,20 @@ async function main(argv) {
         cachedLister()
       );
       break;
-    case "packs":
-      if (args.files && args.diff) throw new WorkflowError("packs: pick one of --files and --diff");
+    case "packs": {
+      const files = [...args.files ?? [], ...args._];
+      if (args._.length && !args.files)
+        throw new WorkflowError(`packs: put the paths after --files: --files ${args._.join(" ")}`);
+      if (files.length && args.diff)
+        throw new WorkflowError("packs: pick one of --files and --diff");
       result = packsCommand(
         repo,
-        args.files,
+        files.length ? files : void 0,
         args.diff,
         Boolean(args.offline)
       );
       break;
+    }
     case "inventory": {
       const state = inventory(repo);
       for (const warning of state.warnings) console.error(`Warning: ${warning}`);
