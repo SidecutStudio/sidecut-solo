@@ -1,4 +1,4 @@
-# solo-template-version: 2
+# solo-template-version: 3
 # Sidecut Solo settings for this repository, read by every Solo skill. Every key is optional:
 # a commented key keeps the default shown. One person's overrides go in .solo/config.local.toml
 # (gitignored), and personal defaults for every project in ~/.config/solo/preferences.toml.
@@ -8,6 +8,7 @@
 base_branch = "main"
 merge = "when-green"
 merge_method = "squash"
+publication_effect = "automatic"   # unknown | automatic: automatic when merges may publish; unknown inspects each one
 worktrees = "when-overlapping"
 protected_paths = [
   "plugins/sidecut-solo/scripts/server.mjs", # npm run build
@@ -47,10 +48,8 @@ check = "npm run check"
 
 # --- Integrations, only for services the project uses; "off" in a local file disables one ---
 
-# [integrations]
-# issue_tracker = "Your issue tracker"
-# task_board = "Your task board"
-# ci = "Your CI service or runner guide"
+[integrations]
+issue_tracker = "Linear (team Sidecut Studio, key SC; one project per repo)"
 
 # --- Packs: rules Solo reads and cites, declared here; local and personal files add more ---
 # With no [[packs]], docs/context-packs/ is read as before.
@@ -63,6 +62,3 @@ check = "npm run check"
 # source = "ssh://git@example.com/your-org/house-rules.git"
 # ref = "v1.0.0"                   # required for a git source: a tag or a full commit sha
 # path = "packs"                   # the folder inside that repo that holds the packs
-
-[integrations]
-issue_tracker = "Linear (team Sidecut Studio, key SC; one project per repo)"

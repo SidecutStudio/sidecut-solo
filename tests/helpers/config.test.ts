@@ -24,6 +24,7 @@ describe('settings', () => {
     expect(result.defaults).toEqual({
       merge: 'ask',
       merge_method: 'squash',
+      publication_effect: 'unknown',
       worktrees: 'when-overlapping',
       review: 'auto',
       review_tier: 'standard',
@@ -103,6 +104,7 @@ describe('settings', () => {
     expect(result.config).toEqual({ merge: 'never' });
     expect(result.defaults).toEqual({
       merge_method: 'squash',
+      publication_effect: 'unknown',
       worktrees: 'when-overlapping',
       review: 'auto',
       review_tier: 'standard',

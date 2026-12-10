@@ -251,6 +251,7 @@ describe('new settings', () => {
     expect(load(repo).new_settings?.map((s) => s.key)).toEqual([
       'deep_review_tier',
       'agy_review_model',
+      'publication_effect',
     ]);
 
     const shown = run(
@@ -260,6 +261,8 @@ describe('new settings', () => {
       'deep_review_tier="deep"',
       '--answer',
       'agy_review_model=""',
+      '--answer',
+      'publication_effect="unknown"',
     );
     expect(shown.written).toBe(false);
     expect(shown.diff).toContain(`+# solo-template-version: ${TEMPLATE_VERSION}`);
@@ -270,6 +273,8 @@ describe('new settings', () => {
       'deep_review_tier="deep"',
       '--answer',
       'agy_review_model=""',
+      '--answer',
+      'publication_effect="unknown"',
       '--write',
     );
     text = readFileSync(join(repo, '.solo/config.toml'), 'utf8');
@@ -277,6 +282,7 @@ describe('new settings', () => {
     // Kept defaults raise the version line without being written.
     expect(text).not.toMatch(/^deep_review_tier =/m);
     expect(text).not.toMatch(/^agy_review_model =/m);
+    expect(text).not.toMatch(/^publication_effect =/m);
     const after = run(repo, 'config');
     expect(after.new_settings).toBeUndefined();
     expect(after.problems).toEqual([]);
@@ -298,6 +304,8 @@ describe('new settings', () => {
       'deep_review_tier="deep"',
       '--answer',
       'agy_review_model=""',
+      '--answer',
+      'publication_effect="unknown"',
       '--write',
     );
     const after = load(repo);

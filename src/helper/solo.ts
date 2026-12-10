@@ -36,7 +36,7 @@ import {
   worktreeWarnings,
 } from './git/git.ts';
 import { pluginRoot } from './git/paths.ts';
-import { defaultTask, Store, type Task } from './git/state.ts';
+import { defaultTask, type GateAnswers, liveGate, Store, type Task } from './git/state.ts';
 import { textReport } from './review/present.ts';
 import { qaCommand } from './review/qa.ts';
 import type { ReviewPolicy } from './review/review.ts';
@@ -188,8 +188,8 @@ const COMMANDS: Record<string, Spec> = {
     positionals: ['branches...'],
   },
   start: {
-    help: 'Create a task record',
-    options: { constraint: { kind: 'list' }, budget: { kind: 'string' } },
+    help: 'Create a task record; with --task, the merge permission flags given here hold for every merge under it',
+    options: { constraint: { kind: 'list' }, budget: { kind: 'string' }, ...AUTHORIZATION },
     positionals: ['goal'],
   },
   resume: { help: 'Compare a task record with the current state' },
@@ -511,6 +511,12 @@ function usage(): string {
   ].join('\n');
 }
 
+/** The merge permission answers a named task keeps, or undefined when it keeps none. */
+function rememberedGate(repo: string, task: string): GateAnswers | undefined {
+  const store = new Store(repo, task);
+  return store.exists() ? liveGate(store.load()) : undefined;
+}
+
 /**
  * Short view of a saved task, led by what happened and the ID to pass as --task later; `resume`
  * prints the full record.
@@ -530,6 +536,13 @@ function summary(data: Task, status: string, task: string) {
     branch: data.snapshot.branch,
     dirty_entries: data.snapshot.status.length,
     fingerprint: data.snapshot.fingerprint,
+    ...(data.gate_answers
+      ? {
+          gate_answers: liveGate(data)
+            ? data.gate_answers
+            : { ...data.gate_answers, expired: true },
+        }
+      : {}),
   };
 }
 
@@ -676,13 +689,44 @@ async function main(argv: string[]): Promise<number> {
       ...((args['require-check'] as string[]) ?? []),
     ]),
   ];
-  const permission = () =>
-    resolveAuthorization(settings.merge ?? DEFAULTS.merge, {
-      userMerge: Boolean(args.authorized),
-      userPublication: Boolean(args['publication-authorized']),
-      publicationEffect: (args['publication-effect'] as string) ?? 'unknown',
+  // The answers given on this command line, kept on a named task when given to start.
+  const given = {
+    ...(args.authorized ? { authorized: true as const } : {}),
+    ...(args['publication-authorized'] ? { publication_authorized: true as const } : {}),
+    ...(args['publication-effect']
+      ? { publication_effect: args['publication-effect'] as string }
+      : {}),
+    ...(args['host-scope'] ? { host_scope: args['host-scope'] as string } : {}),
+  };
+  const permission = () => {
+    // A flag wins; then what the user answered when starting this named task; then the settings.
+    const kept =
+      explicitTask && command !== 'start' ? rememberedGate(repo, explicitTask) : undefined;
+    const from: Record<string, string> = {};
+    const pick = <T>(
+      key: 'authorized' | 'publication_authorized' | 'publication_effect',
+      setting?: T,
+    ): T | undefined => {
+      if (given[key] !== undefined) return given[key] as T;
+      if (kept?.[key] !== undefined) {
+        from[key] =
+          `task ${explicitTask} (given ${kept.at} for "${kept.goal}", until ${kept.until})`;
+        return kept[key] as T;
+      }
+      if (setting !== undefined && setting !== 'unknown') {
+        from[key] = loaded.sources?.[key] ?? '.solo/config.toml';
+        return setting;
+      }
+      return undefined;
+    };
+    const resolved = resolveAuthorization(settings.merge ?? DEFAULTS.merge, {
+      userMerge: Boolean(pick('authorized')),
+      userPublication: Boolean(pick('publication_authorized')),
+      publicationEffect: pick('publication_effect', settings.publication_effect) ?? 'unknown',
       hostScope: (args['host-scope'] as string) ?? 'unknown',
     });
+    return Object.keys(from).length ? { ...resolved, answered_by: from } : resolved;
+  };
   /** What still stops a merge the user asked for; one refusal names them all. */
   const mergeProblems = (resolved: ReturnType<typeof permission>) => {
     if (resolved.merge_vetoed)
@@ -952,8 +996,24 @@ async function main(argv: string[]): Promise<number> {
         const budget = args.budget === undefined ? undefined : Number(args.budget);
         if (budget !== undefined && !Number.isInteger(budget))
           throw new WorkflowError('--budget must be a whole number');
+        // Only the answer that asks for more permission is kept: whether a merge publishes nothing
+        // depends on what each PR changes, so "none" is checked and given merge by merge.
+        // Host scope is this session's approval mode, not the user's answer: it is never kept.
+        if (given.host_scope)
+          throw new WorkflowError(
+            "start: --host-scope describes this session's tool approval, so it isn't kept on a task; give it on each command",
+          );
+        if (given.publication_effect === 'none')
+          throw new WorkflowError(
+            'start: --publication-effect none is checked merge by merge, since a PR can add publishing; give it on each merge instead',
+          );
+        if (Object.keys(given).length && !explicitTask)
+          throw new WorkflowError(
+            "start: merge permission answers are kept only on a named task: pass --task NAME, so another worktree's default record never inherits them",
+          );
+        const started = store.start(positional(0), (args.constraint as string[]) ?? [], budget);
         result = summary(
-          store.start(positional(0), (args.constraint as string[]) ?? [], budget),
+          Object.keys(given).length ? store.rememberGate(given) : started,
           'started',
           store.name,
         );

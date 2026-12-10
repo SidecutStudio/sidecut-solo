@@ -110,7 +110,28 @@ export type Task = {
   auto_started?: boolean;
   merge_intent?: MergeIntent;
   merge_history?: MergeIntent[];
+  /** Merge permission answers the user gave when starting a named task, for every merge under it. */
+  gate_answers?: GateAnswers;
 };
+
+export type GateAnswers = {
+  authorized?: true;
+  publication_authorized?: true;
+  publication_effect?: string;
+  at: string;
+  /** After this the answers no longer count: a later run under the same name asks again. */
+  until: string;
+  goal: string;
+};
+
+/** How long merge permission answers kept on a task count: one hands-off run, not a standing grant. */
+const GATE_ANSWERS_MS = 12 * 60 * 60 * 1000;
+
+/** The task's kept merge permission answers while they still count, else undefined. */
+export function liveGate(data: Task, at = Date.now()): GateAnswers | undefined {
+  const kept = data.gate_answers;
+  return kept && Date.parse(kept.until) > at ? kept : undefined;
+}
 
 /** The Solo ownership marker in a worktree's Git folder, if it has one. Throws if Git can't read it. */
 export function ownerMarker(worktree: string): { path: string; token: string | null } {
@@ -424,8 +445,12 @@ export class Store {
         // A record `merge` or `worktree` started on its own, with nothing run under it, becomes
         // this task's record and keeps its worktrees.
         const prior = this.load();
-        if (auto || !prior.auto_started || !unstartedMerge(prior))
-          throw new WorkflowError('Task exists; use resume instead of overwriting');
+        if (auto || !prior.auto_started || !unstartedMerge(prior)) {
+          const kept = liveGate(prior);
+          throw new WorkflowError(
+            `Task exists; use resume instead of overwriting${kept ? `. It keeps merge permission answers given at ${kept.at} for "${kept.goal}" until ${kept.until}: use another task name for other work` : ''}`,
+          );
+        }
         const { auto_started: _, ...kept } = prior;
         const data: Task = {
           ...kept,
@@ -466,6 +491,22 @@ export class Store {
         end_state: 'in_progress',
         ...(auto ? { auto_started: true } : {}),
       };
+      this.save(data);
+      return data;
+    });
+  }
+
+  /** Keep the merge permission answers given at start on the record. */
+  rememberGate(answers: Omit<GateAnswers, 'at' | 'until' | 'goal'>): Task {
+    return this.writer(() => {
+      const data = this.load();
+      data.gate_answers = {
+        ...answers,
+        at: now(),
+        until: new Date(Date.now() + GATE_ANSWERS_MS).toISOString(),
+        goal: data.goal,
+      };
+      data.updated_at = now();
       this.save(data);
       return data;
     });

@@ -1,4 +1,4 @@
-import { readdirSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { resolveAuthorization } from '../../src/helper/delivery/authorization.ts';
@@ -94,5 +94,86 @@ describe('authorization', () => {
     expect(result.code).toBe(0);
     expect(JSON.parse(result.stdout).ready).toBe(true);
     expect(files()).toEqual(before);
+  });
+
+  test('publication_effect in the settings answers what merging publishes', () => {
+    const { repo } = makeRepo();
+    writeFileSync(settingsPath(repo), 'publication_effect = "automatic"\n');
+    const shown = JSON.parse(cli(['--repo', repo, 'authorization']).stdout);
+    expect(shown.publication_effect).toBe('automatic');
+    expect(shown.answered_by).toEqual({ publication_effect: '.solo/config.toml' });
+    expect(shown.missing_user_authorizations).toContain('publication');
+    // A flag still wins.
+    const flagged = JSON.parse(
+      cli(['--repo', repo, 'authorization', '--publication-effect', 'none']).stdout,
+    );
+    expect(flagged.publication_effect).toBe('none');
+    expect(flagged.answered_by).toBeUndefined();
+    writeFileSync(settingsPath(repo), 'publication_effect = "unknown"\n');
+    const unset = JSON.parse(cli(['--repo', repo, 'authorization']).stdout);
+    expect(unset.publication_effect).toBe('unknown');
+    expect(unset.answered_by).toBeUndefined();
+    // "none" is never a standing answer: a PR can add publishing.
+    writeFileSync(settingsPath(repo), 'publication_effect = "none"\n');
+    expect(cli(['--repo', repo, 'authorization']).stderr).toContain('publication_effect');
+    writeFileSync(settingsPath(repo), 'publication_effect = "sometimes"\n');
+    expect(cli(['--repo', repo, 'authorization']).stderr).toContain('publication_effect');
+  });
+
+  test('a named task keeps the permission answers given when it started, for one run', () => {
+    const { repo } = makeRepo();
+    const answers = [
+      '--authorized',
+      '--publication-effect',
+      'automatic',
+      '--publication-authorized',
+    ];
+    const run = (...args: string[]) => cli(['--repo', repo, ...args]);
+    expect(
+      run('--task', 'quiet', 'start', 'Ship', '--publication-effect', 'none').stderr,
+    ).toContain('checked merge by merge');
+    // Host scope is this session's approval mode, never a kept answer.
+    expect(run('--task', 'quiet', 'start', 'Ship', '--host-scope', 'allowed').stderr).toContain(
+      "isn't kept on a task",
+    );
+    // Only a named task keeps them, so a worktree's default record never inherits them.
+    expect(run('start', 'Ship the fixes', ...answers).stderr).toContain('pass --task NAME');
+    const started = run('--task', 'run', 'start', 'Ship the fixes', ...answers);
+    expect(started.code).toBe(0);
+    const gate = JSON.parse(started.stdout).gate_answers;
+    expect(gate).toMatchObject({
+      authorized: true,
+      publication_authorized: true,
+      publication_effect: 'automatic',
+      goal: 'Ship the fixes',
+    });
+    expect(gate.host_scope).toBeUndefined();
+    const kept = JSON.parse(
+      run('--task', 'run', 'authorization', '--host-scope', 'allowed').stdout,
+    );
+    expect(kept.ready).toBe(true);
+    expect(kept.answered_by.authorized).toContain('task run (given');
+    expect(kept.answered_by.authorized).toContain('"Ship the fixes"');
+    // Host scope still comes from each command.
+    expect(JSON.parse(run('--task', 'run', 'authorization').stdout).host_scope).toBe('unknown');
+    // Another task, or no task, gets none of them.
+    expect(JSON.parse(run('authorization', '--host-scope', 'allowed').stdout).ready).toBe(false);
+    expect(
+      JSON.parse(run('--task', 'other', 'authorization', '--host-scope', 'allowed').stdout).ready,
+    ).toBe(false);
+    // Starting other work under the same name says the task carries them.
+    expect(run('--task', 'run', 'start', 'Something else').stderr).toContain(
+      'keeps merge permission answers',
+    );
+    // They end with the run: past their time, the task asks again.
+    const record = join(repo, '.git', 'solo-workflow', 'run', 'task.json');
+    const data = JSON.parse(readFileSync(record, 'utf8'));
+    data.gate_answers.until = new Date(Date.now() - 1000).toISOString();
+    writeFileSync(record, JSON.stringify(data));
+    const expired = JSON.parse(
+      run('--task', 'run', 'authorization', '--host-scope', 'allowed').stdout,
+    );
+    expect(expired.ready).toBe(false);
+    expect(expired.answered_by).toBeUndefined();
   });
 });
