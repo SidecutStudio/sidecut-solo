@@ -7812,8 +7812,8 @@ async function main(argv) {
     default: {
       let task = explicitTask ?? defaultTask(repo);
       if (!explicitTask && command2 === "cleanup" && positional(0)) {
-        const given = resolve8(positional(0));
-        const path = existsSync12(given) ? realpathSync7(given) : given;
+        const given2 = resolve8(positional(0));
+        const path = existsSync12(given2) ? realpathSync7(given2) : given2;
         task = new Store(repo, task, command2).ownerElsewhere(path)?.name ?? task;
       }
       const store = new Store(repo, task, command2);
