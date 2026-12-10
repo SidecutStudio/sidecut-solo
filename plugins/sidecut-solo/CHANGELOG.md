@@ -8,6 +8,14 @@
 - `worktree` takes `--goal`, and without it the task's goal names the ref it started from.
 - `worktree` returns the install command to run next when the new checkout has a lockfile (npm, pnpm, yarn, bun, uv, poetry or bundler), so hooks that need packages don't fail the first push.
 
+## [0.65.12] - 2026-12-10
+
+### Fixed
+
+- `merge` no longer refuses a task record that is behind only the branch's own commits. With the same branch, a clean tree and the record's head an ancestor of HEAD, it moves the record up and notes it; before, it said "resume and reconcile" and then `reconcile` refused without `--found`.
+- When `merge` does refuse a changed or uncertain record, it names the exact `resume` and `reconcile --found` calls, and `reconcile` says what `--found` should hold.
+- A failed merge call now reads the PR once before giving up. Merged at the checked head counts as the merge; an empty reply from GitHub with the PR still open is retried once; otherwise the refusal says whether the PR is still open (retry after reconciling) or merged elsewhere. Before, it said only "Merge did not confirm success" and left the next step to the agent.
+
 ## [0.65.11] - 2026-12-10
 
 ### Fixed

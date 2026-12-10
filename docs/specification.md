@@ -174,7 +174,7 @@ Never overwrite or delete another worktree's record. One writer owns each task; 
 
 Inspect uncertain command or merge effects in Git and the provider before reconciling or retrying them.
 
-After direct edits, resume and reconcile the observed changes and checks before checkpointing. Reconciliation never renews review or CI evidence.
+After direct edits, resume and reconcile the observed changes and checks before checkpointing. Reconciliation never renews review or CI evidence. `merge` moves a task record up past the branch's own new commits on a clean tree (the snapshot's head an ancestor of HEAD, same branch) and notes it as `advanced`; anything else that changed needs `resume` and `reconcile`, and the refusal names both calls. A merge call that fails reads the PR once: merged at the checked head is recorded as the merge, an empty reply with the PR still open at that head is retried once, and otherwise the record needs reconciling and the refusal says whether the PR is still open or merged elsewhere.
 
 Verified completed merge records, and merge records whose merge never began, do not block later merges through stale snapshots. A build checkpoint reopens work deliberately.
 
