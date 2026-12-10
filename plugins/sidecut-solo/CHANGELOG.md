@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.65.9] - 2026-12-10
+
+### Fixed
+
+- `user-facing` with no `--base` now compares against `origin/<base_branch>` when it exists, so a checkout with a stale or missing local base branch no longer counts files from pull requests that already merged.
+- `user-facing` treats hook files (plugin and marketplace `hooks/`, `.husky`, `.githooks`, `.claude/hooks`, `.codex/hooks`, a root `hooks/`) as delivery guards, and no longer reads `session` in a hook's file name as sign-in.
+
 ## [0.65.8] - 2026-12-10
 
 ### Fixed
