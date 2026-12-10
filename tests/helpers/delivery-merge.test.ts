@@ -36,8 +36,10 @@ describe('merge', () => {
 
   test('a failed merge needs reconciling, then allows a retry', () => {
     const { store, head } = task('merge-failed');
-    fakeGh(provider(head, { code: 1, stderr: 'timed out talking to GitHub' }));
-    expect(() => merge(store, '1', true, cleanReview(head))).toThrow('reconcile before retry');
+    fakeGh(provider(head, { code: 1, stderr: 'timed out talking to GitHub' }, restPr(head)));
+    expect(() => merge(store, '1', true, cleanReview(head))).toThrow(
+      /still open at the checked head .*reconcile --found "PR 1 still open/,
+    );
     let data = store.load();
     expect(data.end_state).toBe('needs_reconciliation');
     expect(data.merge_intent?.status).toBe('uncertain');
@@ -46,6 +48,41 @@ describe('merge', () => {
     data = store.load();
     expect(data.merge_intent).toBeUndefined();
     expect(data.merge_history?.[0]?.status).toBe('reconciled');
+  });
+
+  test('an empty reply with the PR still open is retried once', () => {
+    const { store, head } = task('merge-empty');
+    const pr = restPr(head);
+    const calls = fakeGh([
+      {
+        args: ['api', PR],
+        replies: [{ stdout: pr }, { stdout: pr }, { stdout: pr }, { stdout: restPr(head, true) }],
+      },
+      ...provider(head).slice(1, 2),
+      {
+        args: ['api', '--method', 'PUT'],
+        replies: [
+          { code: 1, stderr: 'unexpected end of JSON input' },
+          { stdout: { merged: true } },
+        ],
+      },
+      ...provider(head).slice(3),
+    ]);
+    const after = merge(store, '1', true, cleanReview(head));
+    expect(after.state).toBe('MERGED');
+    expect(calls().filter((args) => args[1] === '--method')).toHaveLength(2);
+    expect(store.load().merge_history?.at(-1)).toMatchObject({
+      status: 'verified',
+      error: 'unexpected end of JSON input',
+    });
+  });
+
+  test('a failed call that merged anyway is a merge, read once from GitHub', () => {
+    const { store, head } = task('merge-merged-anyway');
+    const calls = fakeGh(provider(head, { code: 1, stderr: 'HTTP 502: Bad Gateway' }));
+    expect(merge(store, '1', true, cleanReview(head)).state).toBe('MERGED');
+    expect(calls().filter((args) => args[1] === '--method')).toHaveLength(1);
+    expect(store.load().end_state).toBe('merged');
   });
 
   test('the merge method is restricted', () => {

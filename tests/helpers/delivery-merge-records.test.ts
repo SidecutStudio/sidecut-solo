@@ -131,8 +131,30 @@ describe('merge', () => {
     const data = record.load();
     data.actions.build = { status: 'done' } as never;
     atomicJson(record.path, data);
-    commit(repo, 'next.txt', 'next\n', 'Next PR');
-    expect(cliMerge(repo, '56').stderr).toContain('Working state changed');
+    git(repo, ['checkout', '-q', '-b', 'elsewhere']);
+    const refused = cliMerge(repo, '56').stderr;
+    expect(refused).toContain('Working state changed');
+    expect(refused).toMatch(/resume`.*reconcile --found/);
+  });
+
+  test("a record behind only the branch's own commits moves up to them", () => {
+    const { repo } = makeRepo();
+    const record = new Store(repo, defaultTask(repo));
+    record.start('Ship the change', []);
+    const data = record.load();
+    data.actions.build = { status: 'done' } as never;
+    atomicJson(record.path, data);
+    commit(repo, 'next.txt', 'next\n', 'The change');
+    const result = cliMerge(repo, '56');
+    expect(result.stderr).not.toContain('Working state changed');
+    expect(record.load().reconciliations.some((r) => r.resolution === 'advanced')).toBe(true);
+    // New commits beside uncommitted work still need a look.
+    const other = makeRepo().repo;
+    const loose = new Store(other, defaultTask(other));
+    loose.start('Ship another change', []);
+    commit(other, 'more.txt', 'more\n', 'More');
+    writeFileSync(join(other, 'loose.txt'), 'loose\n');
+    expect(cliMerge(other, '57').stderr).toContain('Working state changed');
   });
 
   test("without --task, a worktree merges past another worktree's default record", () => {
