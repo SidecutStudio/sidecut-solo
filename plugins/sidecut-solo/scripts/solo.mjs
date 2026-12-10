@@ -2300,6 +2300,35 @@ var Store = class {
     }
     return records.sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
   }
+  /**
+   * Notes a merge Solo didn't make itself but saw at a reviewed head (auto-merge or a merge label
+   * after `solo automerge`, or a merge made elsewhere), so this record is finished and stops
+   * holding up later merges. Uncertain work on the record still needs `reconcile`.
+   */
+  recordMerged(entry) {
+    return this.writer(() => {
+      const data = this.load();
+      const history = data.merge_history ?? [];
+      if (!history.some((item) => item.pr === entry.pr && item.head === entry.head)) {
+        const { merge_commit, ...rest } = entry;
+        data.merge_history = [
+          ...history,
+          {
+            ...rest,
+            reviewer: "saved review",
+            status: "verified",
+            at: now(),
+            ...merge_commit ? { after: { mergeCommit: { oid: merge_commit } } } : {}
+          }
+        ];
+      }
+      if (!uncertain(data))
+        Object.assign(data, { end_state: "merged", snapshot: inventory(this.repo) });
+      data.updated_at = now();
+      this.save(data);
+      return data;
+    });
+  }
   /** Other task records here with an uncertain action or merge, or awaiting reconciliation. */
   openElsewhere() {
     return this.otherRecords().filter(
@@ -3681,6 +3710,38 @@ function merge(store, pr, authorized, review, method = "squash", require2 = [], 
       reasons.push(`couldn't read the PR's checks: ${error.message}`);
       throw new WorkflowError(`Merge blocked: ${reasons.join("; ")}`);
     }
+    if (evidence.pr?.state === "MERGED") {
+      const at = String(evidence.pr.headRefOid ?? evidence.head);
+      const oid = evidence.pr.mergeCommit?.oid;
+      const merged = `PR ${pr} is already merged${oid ? ` as ${oid.slice(0, 12)}` : ""} at ${at.slice(0, 12)}`;
+      if (at === actual.head && review.head === at && !reviewProblems(review).length) {
+        const by = "GitHub, before this merge ran";
+        data.merge_history = [
+          ...data.merge_history ?? [],
+          {
+            pr,
+            head: at,
+            reviewer: review.reviewer,
+            by,
+            status: "verified",
+            at: now(),
+            after: evidence.pr
+          }
+        ];
+        data.evidence.push(evidence);
+        Object.assign(data, { end_state: "merged", updated_at: now() });
+        store.save(data);
+        return {
+          ...evidence.pr,
+          already_merged: true,
+          next: `${merged}, the reviewed head, so nothing was merged now. Carry on with the steps after the merge: confirm the merged head, then every requested release, deployment and cleanup.`
+        };
+      }
+      const solo = `solo --repo ${shellQuote(store.repo)} --task ${shellQuote(store.name)}`;
+      throw new WorkflowError(
+        at === actual.head ? `Merge blocked: ${merged}, which no saved review covers: review what merged and tell the user what you found, then run \`${solo} reconcile --found "PR ${pr} merged at ${at.slice(0, 12)} outside solo merge"\`.` : `Merge blocked: ${merged}, not this checkout's ${actual.head.slice(0, 12)}: find out what merged and tell the user, then run \`${solo} reconcile --found "<what merged>"\`.`
+      );
+    }
     if (evidence.head !== actual.head)
       reasons.push(headElsewhere(store.repo, pr, actual.head, evidence.head));
     const unreviewed = review.head ? commitsAfter(store.repo, review.head, evidence.head) : void 0;
@@ -4317,13 +4378,17 @@ async function waitMerge(repo, pr, require2, timeoutS, intervalS) {
               `A real failure needs a fix: push it, review it, save the review, then run ${commands.hand_back}. Give the same permission options as the first handoff.`
             ].join(" ")
           };
-        } else if (Date.now() + intervalS * 1e3 > deadline)
+        } else if (Date.now() + intervalS * 1e3 > deadline) {
+          const pending = seen.required_checks.filter((check) => check.bucket !== "pass").map((check) => String(check.name));
+          const state = String(seen.pr.mergeStateStatus ?? "");
+          const via = String(read(path).via ?? "auto-merge");
           result = {
             ...base,
             status: "timeout",
-            next: "Still open with checks pending. Run solo wait-merge again to keep waiting."
+            ...pending.length ? { pending_checks: pending } : {},
+            next: pending.length ? `Still open: required ${pending.length > 1 ? "checks" : "check"} ${pending.join(", ")} ${pending.length > 1 ? "haven't" : "hasn't"} passed yet. Run solo wait-merge again to keep waiting.` : `Every required check passed${state ? ` and GitHub reads the PR as ${state.toLowerCase()}` : ""}, but ${via} hasn't merged it yet. Run solo wait-merge again; if it still hasn't merged, open the PR on GitHub to see what holds it (a required approval, a merge queue, a branch rule), and tell the user.`
           };
-        else await sleep(intervalS * 1e3);
+        } else await sleep(intervalS * 1e3);
       }
     }
   } finally {
@@ -7420,6 +7485,24 @@ function usage() {
     ...Object.entries(COMMANDS).map(([name, spec]) => `  ${name.padEnd(width)}  ${spec.help}`)
   ].join("\n");
 }
+function noteMerge(repo, task, outcome) {
+  if (outcome.status !== "merged" || !outcome.head || outcome.pr === void 0) return outcome;
+  const name = task ?? defaultTask(repo);
+  try {
+    const store = new Store(repo, name);
+    if (!store.exists()) return outcome;
+    const extra = outcome;
+    store.recordMerged({
+      pr: String(outcome.pr),
+      head: outcome.head,
+      by: extra.via ?? "auto-merge or a merge label",
+      ...extra.merge_commit ? { merge_commit: extra.merge_commit } : {}
+    });
+    return { ...outcome, task_record: name };
+  } catch (error) {
+    return { ...outcome, task_record_error: error.message };
+  }
+}
 function rememberedGate(repo, task) {
   const store = new Store(repo, task);
   return store.exists() ? liveGate(store.load()) : void 0;
@@ -7774,28 +7857,36 @@ async function main(argv) {
       break;
     }
     case "automerge":
-      result = await automerge(repo, positional(0), {
-        label: args.label,
-        method: args.method ?? settings.merge_method ?? DEFAULTS.merge_method,
-        problems: mergeProblems(permission()),
-        require: required,
-        base: settings.base_branch,
-        wait: !args["no-wait"],
-        timeoutS: Number(args.timeout ?? 540),
-        intervalS: Number(args.interval ?? 30),
-        runsDueS: Number(args["runs-due"] ?? 180)
-      });
+      result = noteMerge(
+        repo,
+        explicitTask,
+        await automerge(repo, positional(0), {
+          label: args.label,
+          method: args.method ?? settings.merge_method ?? DEFAULTS.merge_method,
+          problems: mergeProblems(permission()),
+          require: required,
+          base: settings.base_branch,
+          wait: !args["no-wait"],
+          timeoutS: Number(args.timeout ?? 540),
+          intervalS: Number(args.interval ?? 30),
+          runsDueS: Number(args["runs-due"] ?? 180)
+        })
+      );
       break;
     case "handoff":
       result = handOff(repo, positional(0), args.to, args.worktree);
       break;
     case "wait-merge":
-      result = await waitMerge(
+      result = noteMerge(
         repo,
-        positional(0),
-        required,
-        Number(args.timeout ?? 540),
-        Number(args.interval ?? 30)
+        explicitTask,
+        await waitMerge(
+          repo,
+          positional(0),
+          required,
+          Number(args.timeout ?? 540),
+          Number(args.interval ?? 30)
+        )
       );
       break;
     case "gate": {

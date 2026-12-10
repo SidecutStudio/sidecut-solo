@@ -1106,6 +1106,42 @@ export function merge(
       reasons.push(`couldn't read the PR's checks: ${(error as Error).message}`);
       throw new WorkflowError(`Merge blocked: ${reasons.join('; ')}`);
     }
+    if (evidence.pr?.state === 'MERGED') {
+      // Already merged, by auto-merge or someone else: there is nothing left to merge, only to
+      // check that what merged is what was reviewed.
+      const at = String(evidence.pr.headRefOid ?? evidence.head);
+      const oid = evidence.pr.mergeCommit?.oid as string | undefined;
+      const merged = `PR ${pr} is already merged${oid ? ` as ${oid.slice(0, 12)}` : ''} at ${at.slice(0, 12)}`;
+      if (at === actual.head && review.head === at && !reviewProblems(review).length) {
+        const by = 'GitHub, before this merge ran';
+        data.merge_history = [
+          ...(data.merge_history ?? []),
+          {
+            pr,
+            head: at,
+            reviewer: review.reviewer as string,
+            by,
+            status: 'verified',
+            at: now(),
+            after: evidence.pr,
+          },
+        ];
+        data.evidence.push(evidence);
+        Object.assign(data, { end_state: 'merged', updated_at: now() });
+        store.save(data);
+        return {
+          ...evidence.pr,
+          already_merged: true,
+          next: `${merged}, the reviewed head, so nothing was merged now. Carry on with the steps after the merge: confirm the merged head, then every requested release, deployment and cleanup.`,
+        };
+      }
+      const solo = `solo --repo ${shellQuote(store.repo)} --task ${shellQuote(store.name)}`;
+      throw new WorkflowError(
+        at === actual.head
+          ? `Merge blocked: ${merged}, which no saved review covers: review what merged and tell the user what you found, then run \`${solo} reconcile --found "PR ${pr} merged at ${at.slice(0, 12)} outside solo merge"\`.`
+          : `Merge blocked: ${merged}, not this checkout's ${actual.head.slice(0, 12)}: find out what merged and tell the user, then run \`${solo} reconcile --found "<what merged>"\`.`,
+      );
+    }
     // Judge the PR at its own head, so a checkout elsewhere is one reason, not three.
     if (evidence.head !== actual.head)
       reasons.push(headElsewhere(store.repo, pr, actual.head, evidence.head));

@@ -85,6 +85,38 @@ describe('merge', () => {
     expect(store.load().end_state).toBe('merged');
   });
 
+  // Seen in a real repo: auto-merge merged the PR first, and `solo merge` said "PR is not open".
+  test('a PR already merged at the reviewed head is done, with nothing merged again', () => {
+    const { store, head } = task('merge-already');
+    const merged = { stdout: restPr(head, true) };
+    const calls = fakeGh([
+      { args: ['api', PR], replies: [merged, merged] },
+      ...provider(head).slice(1),
+    ]);
+    const result = merge(store, '1', true, cleanReview(head));
+    expect(result).toMatchObject({ state: 'MERGED', already_merged: true });
+    expect(result.next).toContain(`PR 1 is already merged as m at ${head.slice(0, 12)}`);
+    expect(calls().some((args) => args[1] === '--method')).toBe(false);
+    const data = store.load();
+    expect(data.end_state).toBe('merged');
+    expect(data.merge_history?.at(-1)).toMatchObject({
+      head,
+      status: 'verified',
+      by: 'GitHub, before this merge ran',
+    });
+    // Merged at a head no saved review covers: nothing is recorded as reviewed.
+    const other = task('merge-already-unreviewed');
+    const unreviewed = { stdout: restPr(other.head, true) };
+    fakeGh([
+      { args: ['api', PR], replies: [unreviewed, unreviewed] },
+      ...provider(other.head).slice(1),
+    ]);
+    expect(() => merge(other.store, '1', true, cleanReview('0'.repeat(40)))).toThrow(
+      'which no saved review covers',
+    );
+    expect(other.store.load().merge_history ?? []).toEqual([]);
+  });
+
   test('the merge method is restricted', () => {
     const { store } = task('merge-method');
     expect(() => merge(store, '1', true, {}, '--admin')).toThrow('Merge method');

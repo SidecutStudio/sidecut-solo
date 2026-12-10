@@ -159,6 +159,7 @@ export type WaitResult = {
   head?: string;
   merge_commit?: string;
   failed_checks?: string[];
+  pending_checks?: string[];
   commands?: ReturnType<typeof failedCheckSteps>['commands'];
   next: string;
 };
@@ -278,13 +279,21 @@ export async function waitMerge(
               `A real failure needs a fix: push it, review it, save the review, then run ${commands.hand_back}. Give the same permission options as the first handoff.`,
             ].join(' '),
           };
-        } else if (Date.now() + intervalS * 1000 > deadline)
+        } else if (Date.now() + intervalS * 1000 > deadline) {
+          const pending = seen.required_checks
+            .filter((check) => check.bucket !== 'pass')
+            .map((check) => String(check.name));
+          const state = String((seen.pr as { mergeStateStatus?: string }).mergeStateStatus ?? '');
+          const via = String(read(path).via ?? 'auto-merge');
           result = {
             ...base,
             status: 'timeout',
-            next: 'Still open with checks pending. Run solo wait-merge again to keep waiting.',
+            ...(pending.length ? { pending_checks: pending } : {}),
+            next: pending.length
+              ? `Still open: required ${pending.length > 1 ? 'checks' : 'check'} ${pending.join(', ')} ${pending.length > 1 ? "haven't" : "hasn't"} passed yet. Run solo wait-merge again to keep waiting.`
+              : `Every required check passed${state ? ` and GitHub reads the PR as ${state.toLowerCase()}` : ''}, but ${via} hasn't merged it yet. Run solo wait-merge again; if it still hasn't merged, open the PR on GitHub to see what holds it (a required approval, a merge queue, a branch rule), and tell the user.`,
           };
-        else await sleep(intervalS * 1000);
+        } else await sleep(intervalS * 1000);
       }
     }
   } finally {

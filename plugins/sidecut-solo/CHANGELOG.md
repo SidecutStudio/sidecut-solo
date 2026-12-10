@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.66.5] - 2026-12-10
+
+### Fixed
+
+- `solo wait-merge` and `solo automerge` no longer say "checks pending" at a timeout when every required check passed: they name the checks still running, or say GitHub hasn't merged the PR yet and where to look.
+- `solo merge` on a PR GitHub already merged at the reviewed head records the merge instead of refusing with "PR is not open"; merged at any other head, it says to find out what merged and reconcile.
+- A merge `solo wait-merge` or `solo automerge` sees at the reviewed head now finishes the task record, so an auto-merged task no longer holds up the next merge in another worktree.
+
 ## [0.66.4] - 2026-12-10
 
 ### Fixed
