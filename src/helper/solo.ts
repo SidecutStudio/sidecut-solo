@@ -492,7 +492,13 @@ function summary(data: Task) {
     branch: data.snapshot.branch,
     dirty_entries: data.snapshot.status.length,
     fingerprint: data.snapshot.fingerprint,
-    ...(data.gate_answers ? { gate_answers: data.gate_answers } : {}),
+    ...(data.gate_answers
+      ? {
+          gate_answers: liveGate(data)
+            ? data.gate_answers
+            : { ...data.gate_answers, expired: true },
+        }
+      : {}),
   };
 }
 
