@@ -1,12 +1,21 @@
 # Changelog
 
-## [0.65.11] - 2026-12-10
+## [0.66.1] - 2026-12-10
 
 ### Fixed
 
 - `worktree` checks `--ref` before it starts anything. A ref that isn't a commit gets an error naming origin's default branch to pass instead.
 - `worktree` takes `--goal`, and without it the task's goal names the ref it started from.
 - `worktree` returns the install command to run next when the new checkout has a lockfile (npm, pnpm, yarn, bun, uv, poetry or bundler), so hooks that need packages don't fail the first push.
+
+## [0.65.11] - 2026-12-10
+
+### Fixed
+
+- `review` refuses placeholder notes such as `x` or `ok`: notes need enough words to say what was read and found (six letters at least, with each Chinese, Japanese or Korean character counting twice). Before, a placeholder was saved as the record.
+- `review` now prints `status: "saved"` and, as `next`, what the saved record leaves: merge once checks pass, a fix-diff review, or the whole change again. A fix-diff review with blocker or major findings says straight away that the whole change needs review again, at the change's strongest level; before, that only came out when the next `review` was refused.
+- An independent `review` lists, as `covers`, the commits its reviewer has to have read, and says to save it for the head the reviewer's report names. Before, an independent review could be saved for a follow-up commit its reviewer never saw, with nothing to catch it.
+- `start`, `checkpoint` and `reconcile` print `status` and the task ID (`task`), so a later `--task` can find a record `start` made without one.
 
 ## [0.65.10] - 2026-12-10
 
