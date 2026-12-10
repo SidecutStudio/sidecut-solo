@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.65.5] - 2026-12-10
+
+### Fixed
+
+- `automerge` now exits 0 when it returns `ready-to-merge`. That status means every required check already passed and GitHub reports the PR clean, so the next step is `solo merge`; nothing failed. Before, it exited 1, and scripts and hooks read it as a failure.
+
 ## [0.65.4] - 2026-12-10
 
 ### Fixed

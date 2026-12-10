@@ -7453,7 +7453,7 @@ async function main(argv) {
   }
   console.log(JSON.stringify(result, null, 2));
   const status = result ?? {};
-  if (command2 === "gate" && !status.allowed || command2 === "docs-check" && !result.ok || command2 === "packs" && result.errors.length > 0 || command2 === "run" && !["passed", "reconciled"].includes(status.status ?? "") || command2 === "wait-merge" && status.status !== "merged" || command2 === "automerge" && !["merged", "handed-off"].includes(status.status ?? "")) {
+  if (command2 === "gate" && !status.allowed || command2 === "docs-check" && !result.ok || command2 === "packs" && result.errors.length > 0 || command2 === "run" && !["passed", "reconciled"].includes(status.status ?? "") || command2 === "wait-merge" && status.status !== "merged" || command2 === "automerge" && !["merged", "handed-off", "ready-to-merge"].includes(status.status ?? "")) {
     return 1;
   }
   return 0;

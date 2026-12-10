@@ -921,7 +921,8 @@ async function main(argv: string[]): Promise<number> {
     (command === 'packs' && (result as { errors: string[] }).errors.length > 0) ||
     (command === 'run' && !['passed', 'reconciled'].includes(status.status ?? '')) ||
     (command === 'wait-merge' && status.status !== 'merged') ||
-    (command === 'automerge' && !['merged', 'handed-off'].includes(status.status ?? ''))
+    (command === 'automerge' &&
+      !['merged', 'handed-off', 'ready-to-merge'].includes(status.status ?? ''))
   ) {
     return 1;
   }
