@@ -8,6 +8,12 @@
 - `worktree` takes `--goal`, and without it the task's goal names the ref it started from.
 - `worktree` returns the install command to run next when the new checkout has a lockfile (npm, pnpm, yarn, bun, uv, poetry or bundler), so hooks that need packages don't fail the first push.
 
+## [0.65.13] - 2026-12-10
+
+### Added
+
+- `solo handoff <pr> --to <session>` passes the wait on a PR handed to automerge to another session. The turn guard here then lets the turn end, so two sessions don't both run `wait-merge` on one PR; with `--worktree <path>`, the guard in that session's worktree holds it instead. Before, a session that gave its PR to another was held at every stop until it waited on the merge itself.
+
 ## [0.65.12] - 2026-12-10
 
 ### Fixed

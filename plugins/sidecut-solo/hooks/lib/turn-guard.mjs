@@ -195,6 +195,8 @@ function ownHandoffs(input, where) {
     .filter(
       ([, record]) =>
         record &&
+        // A PR passed to another session with `solo handoff` is held only where it was moved to.
+        (!record.handed_to || record.handed_to.worktree === where.top) &&
         (record.worktree === where.top ||
           (!record.worktree && record.session && record.session === input.session)),
     );

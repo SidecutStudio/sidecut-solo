@@ -25,7 +25,7 @@ import {
   push,
   worktreeStart,
 } from './delivery/delivery.ts';
-import { automerge, waitMerge } from './delivery/handoff.ts';
+import { automerge, handOff, waitMerge } from './delivery/handoff.ts';
 import { run } from './git/execution.ts';
 import {
   freshRemoteState,
@@ -319,6 +319,21 @@ const COMMANDS: Record<string, Spec> = {
       timeout: { kind: 'string', about: 'seconds to wait before giving up (default 540)' },
       interval: { kind: 'string', about: 'seconds between reads (default 30)' },
       ...REQUIRE,
+    },
+    positionals: ['pr'],
+  },
+  handoff: {
+    help: 'Pass the wait on a PR handed to automerge to another session, so the turn guard here lets go',
+    options: {
+      to: {
+        kind: 'string',
+        required: true,
+        about: 'the session that now waits on the merge, by its name or ID',
+      },
+      worktree: {
+        kind: 'string',
+        about: "that session's worktree of this repo, whose turn guard then holds it instead",
+      },
     },
     positionals: ['pr'],
   },
@@ -892,6 +907,9 @@ async function main(argv: string[]): Promise<number> {
         intervalS: Number(args.interval ?? 30),
         runsDueS: Number(args['runs-due'] ?? 180),
       });
+      break;
+    case 'handoff':
+      result = handOff(repo, positional(0), args.to as string, args.worktree as string | undefined);
       break;
     case 'wait-merge':
       result = await waitMerge(
