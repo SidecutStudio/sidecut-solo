@@ -155,17 +155,20 @@ export function userFacing(dir: string, base: string, head?: string, policy?: Re
       try {
         return { p, text: readFileSync(join(repo, p), 'utf8') };
       } catch {
-        return { p, text: '' };
+        return { p, text: null };
       }
     });
     changed =
       changedLines(from) +
-      untrackedText.reduce((sum, { text }) => sum + (text ? text.split('\n').length : 0), 0);
+      untrackedText.reduce(
+        (sum, { text }) => sum + (text === null ? 0 : text.split('\n').length),
+        0,
+      );
     // Untracked files read as all-added sections of the same diff.
     diff = [
       diffText(from),
       ...untrackedText.map(
-        ({ p, text }) => `diff --git a/${p} b/${p}\n${text.replace(/^/gm, '+')}`,
+        ({ p, text }) => `diff --git a/${p} b/${p}\n${(text ?? '').replace(/^/gm, '+')}`,
       ),
     ].join('\n');
   }

@@ -20,8 +20,9 @@ const DEEP: [string, RegExp[]][] = [
     // A scanner's exclude or allow list decides which leaks go unreported, however small the edit.
     'what a secret scan skips',
     [
-      /(^|\/)\.?(trufflehog|gitleaks|ggshield|gitguardian|talisman)[^/]*$/i,
-      /(^|\/)\.(talismanrc|secrets\.baseline)$/,
+      // Settings and lists only: a scanner's name on code or docs, such as gitleaks-parser.ts, isn't one.
+      /(^|\/)\.?(trufflehog|gitleaks|ggshield|gitguardian)[^/]*\.(txt|ya?ml|toml|json|ini|cfg|conf)$/i,
+      /(^|\/)\.(gitleaksignore|trufflehogignore|talismanrc|secrets\.baseline)$/,
     ],
   ],
   [

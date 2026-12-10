@@ -1383,8 +1383,9 @@ var DEEP = [
     // A scanner's exclude or allow list decides which leaks go unreported, however small the edit.
     "what a secret scan skips",
     [
-      /(^|\/)\.?(trufflehog|gitleaks|ggshield|gitguardian|talisman)[^/]*$/i,
-      /(^|\/)\.(talismanrc|secrets\.baseline)$/
+      // Settings and lists only: a scanner's name on code or docs, such as gitleaks-parser.ts, isn't one.
+      /(^|\/)\.?(trufflehog|gitleaks|ggshield|gitguardian)[^/]*\.(txt|ya?ml|toml|json|ini|cfg|conf)$/i,
+      /(^|\/)\.(gitleaksignore|trufflehogignore|talismanrc|secrets\.baseline)$/
     ]
   ],
   [
@@ -4843,15 +4844,18 @@ function userFacing(dir, base, head, policy) {
       try {
         return { p, text: readFileSync7(join9(repo, p), "utf8") };
       } catch {
-        return { p, text: "" };
+        return { p, text: null };
       }
     });
-    changed = changedLines(from) + untrackedText.reduce((sum, { text }) => sum + (text ? text.split("\n").length : 0), 0);
+    changed = changedLines(from) + untrackedText.reduce(
+      (sum, { text }) => sum + (text === null ? 0 : text.split("\n").length),
+      0
+    );
     diff = [
       diffText(from),
       ...untrackedText.map(
         ({ p, text }) => `diff --git a/${p} b/${p}
-${text.replace(/^/gm, "+")}`
+${(text ?? "").replace(/^/gm, "+")}`
       )
     ].join("\n");
   }

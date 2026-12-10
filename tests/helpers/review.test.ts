@@ -59,6 +59,9 @@ describe('review level', () => {
     ['a gitleaks allow list', ['.gitleaks.toml'], 2, 'deep'],
     ['a gitleaks ignore file', ['.gitleaksignore'], 1, 'deep'],
     ['a detect-secrets baseline', ['.secrets.baseline'], 4, 'deep'],
+    ['a TruffleHog ignore file', ['.trufflehogignore'], 1, 'deep'],
+    ['code named after a scanner', ['src/gitleaks-parser.ts'], 4, 'light'],
+    ['docs named after a scanner', ['docs/trufflehog-guide.md'], 4, 'light'],
     ['many changed lines', ['src/a.ts', 'src/b.ts', 'src/c.ts'], 1600, 'deep'],
   ];
   for (const [name, paths, lines, level] of cases) {
