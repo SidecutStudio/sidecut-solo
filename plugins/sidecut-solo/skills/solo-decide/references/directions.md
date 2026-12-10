@@ -1,6 +1,8 @@
 # Visual directions
 
-Read this when a new page, site or visual identity has no design the user has picked.
+Read this when a new page, site, visual identity or product section has no design the user has picked.
+
+A new section or screen inside an existing product counts too, but lighter: skip the outside research in step 2 and build each direction from the product's own design system (or its current screens when it has none), tokens and words; each direction then takes a different idea for the layout, and the report leaves out the research. Every other step holds, the screen review in step 5 included.
 
 The user chooses by looking. Copy alone in chat is never the draft of a new page.
 

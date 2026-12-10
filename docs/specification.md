@@ -29,7 +29,7 @@ Verify claimed provider outcomes before reporting them. Report decisions, skippe
 | Skill | Responsibility |
 | --- | --- |
 | solo | Route requests and preserve context and permission across the required steps. |
-| solo-decide | Compare grounded options and recommend a direction, including rendered visual directions for a new page or identity and blind draft comparisons when useful. |
+| solo-decide | Compare grounded options and recommend a direction, including rendered visual directions for a new page, identity or product section and blind draft comparisons when useful. |
 | solo-research | Report outside evidence with source links and dates. |
 | solo-plan | Produce ordered steps and acceptance checks without implementation. |
 | solo-shape-domain | Settle names, states, routes and folder layout before code spreads them, and propose restructures without moving files. |

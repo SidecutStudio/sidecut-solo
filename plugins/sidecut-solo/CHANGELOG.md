@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.66.3] - 2026-12-10
+
+### Fixed
+
+- The `solo` skill names `hands-off.md` by its full path in the plugin root, so agents no longer look for it in the skill's own folder.
+- A new section or screen inside an existing product now goes to `solo-decide` for design directions from every entry point. It gets a lighter pass: no outside research, and each direction built from the product's own design system or current screens.
+
 ## [0.66.2] - 2026-12-10
 
 ### Fixed
