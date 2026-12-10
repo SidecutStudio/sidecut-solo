@@ -33,7 +33,7 @@ import {
   worktreeWarnings,
 } from './git/git.ts';
 import { pluginRoot } from './git/paths.ts';
-import { defaultTask, type GateAnswers, Store, type Task } from './git/state.ts';
+import { defaultTask, type GateAnswers, liveGate, Store, type Task } from './git/state.ts';
 import { textReport } from './review/present.ts';
 import { qaCommand } from './review/qa.ts';
 import type { ReviewPolicy } from './review/review.ts';
@@ -475,7 +475,7 @@ function usage(): string {
 /** The merge permission answers a named task keeps, or undefined when it keeps none. */
 function rememberedGate(repo: string, task: string): GateAnswers | undefined {
   const store = new Store(repo, task);
-  return store.exists() ? store.load().gate_answers : undefined;
+  return store.exists() ? liveGate(store.load()) : undefined;
 }
 
 /** Short view of a saved task; `resume` prints the full record. */
@@ -647,10 +647,14 @@ async function main(argv: string[]): Promise<number> {
     const kept =
       explicitTask && command !== 'start' ? rememberedGate(repo, explicitTask) : undefined;
     const from: Record<string, string> = {};
-    const pick = <T>(key: keyof typeof given, setting?: T): T | undefined => {
+    const pick = <T>(
+      key: 'authorized' | 'publication_authorized' | 'publication_effect',
+      setting?: T,
+    ): T | undefined => {
       if (given[key] !== undefined) return given[key] as T;
       if (kept?.[key] !== undefined) {
-        from[key] = `task ${explicitTask}`;
+        from[key] =
+          `task ${explicitTask} (given ${kept.at} for "${kept.goal}", until ${kept.until})`;
         return kept[key] as T;
       }
       if (setting !== undefined && setting !== 'unknown') {
@@ -663,7 +667,7 @@ async function main(argv: string[]): Promise<number> {
       userMerge: Boolean(pick('authorized')),
       userPublication: Boolean(pick('publication_authorized')),
       publicationEffect: pick('publication_effect', settings.publication_effect) ?? 'unknown',
-      hostScope: pick('host_scope') ?? 'unknown',
+      hostScope: (args['host-scope'] as string) ?? 'unknown',
     });
     return Object.keys(from).length ? { ...resolved, answered_by: from } : resolved;
   };
@@ -917,6 +921,11 @@ async function main(argv: string[]): Promise<number> {
           throw new WorkflowError('--budget must be a whole number');
         // Only the answer that asks for more permission is kept: whether a merge publishes nothing
         // depends on what each PR changes, so "none" is checked and given merge by merge.
+        // Host scope is this session's approval mode, not the user's answer: it is never kept.
+        if (given.host_scope)
+          throw new WorkflowError(
+            "start: --host-scope describes this session's tool approval, so it isn't kept on a task; give it on each command",
+          );
         if (given.publication_effect === 'none')
           throw new WorkflowError(
             'start: --publication-effect none is checked merge by merge, since a PR can add publishing; give it on each merge instead',

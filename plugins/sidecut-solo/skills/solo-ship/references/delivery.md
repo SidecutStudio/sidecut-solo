@@ -38,7 +38,7 @@ Use solo authorization with --publication-effect, --host-scope and existing perm
 
 Set --authorized only when the user already authorized merging. Set --publication-authorized only for publication already authorized.
 
-For a hands-off run over several PRs, give those answers once: solo --task NAME start GOAL with the permission flags keeps them on that named task, and every authorization, merge and automerge under --task NAME uses them, and `answered_by` names where each came from. They last as long as the task: --host-scope on one command still overrides, but --authorized and --publication-authorized can't be withdrawn per command, so give them only for a run the user allowed end to end, and start a new task name to drop them. --publication-effect none is never kept, and the default per-worktree record keeps none of them.
+For a hands-off run over several PRs, give the user's answers once: solo --task NAME start GOAL with --authorized, --publication-authorized and --publication-effect automatic keeps them on that named task for 12 hours, and every authorization, gate, merge and automerge under --task NAME uses them; `answered_by` names the task, when they were given and for which goal. Give them only for a run the user allowed end to end: --authorized and --publication-authorized can't be withdrawn per command, and other work needs another task name. start refuses --host-scope, which describes this session's approval mode and is given on each command, and --publication-effect none, which each PR answers on its own. The default per-worktree record keeps none of them.
 
 These flags record permission; they cannot create it. A ready permission result does not prove checks or review passed.
 

@@ -2145,6 +2145,11 @@ function atomicJson(path, value) {
     rmSync2(temp, { force: true });
   }
 }
+var GATE_ANSWERS_MS = 12 * 60 * 60 * 1e3;
+function liveGate(data, at = Date.now()) {
+  const kept = data.gate_answers;
+  return kept && Date.parse(kept.until) > at ? kept : void 0;
+}
 function ownerMarker(worktree) {
   const admin = git(worktree, ["rev-parse", "--path-format=absolute", "--git-dir"]);
   const found = OWNER_MARKERS.map((name) => join4(admin, name)).find((path) => existsSync4(path));
@@ -2364,8 +2369,12 @@ var Store = class {
       const actual = inventory(this.repo);
       if (existsSync4(this.path)) {
         const prior = this.load();
-        if (auto || !prior.auto_started || !unstartedMerge(prior))
-          throw new WorkflowError("Task exists; use resume instead of overwriting");
+        if (auto || !prior.auto_started || !unstartedMerge(prior)) {
+          const kept2 = liveGate(prior);
+          throw new WorkflowError(
+            `Task exists; use resume instead of overwriting${kept2 ? `. It keeps merge permission answers given at ${kept2.at} for "${kept2.goal}" until ${kept2.until}: use another task name for other work` : ""}`
+          );
+        }
         const { auto_started: _, ...kept } = prior;
         const data2 = {
           ...kept,
@@ -2414,7 +2423,12 @@ var Store = class {
   rememberGate(answers) {
     return this.writer(() => {
       const data = this.load();
-      data.gate_answers = { ...answers, at: now() };
+      data.gate_answers = {
+        ...answers,
+        at: now(),
+        until: new Date(Date.now() + GATE_ANSWERS_MS).toISOString(),
+        goal: data.goal
+      };
       data.updated_at = now();
       this.save(data);
       return data;
@@ -7126,7 +7140,7 @@ function usage() {
 }
 function rememberedGate(repo, task) {
   const store = new Store(repo, task);
-  return store.exists() ? store.load().gate_answers : void 0;
+  return store.exists() ? liveGate(store.load()) : void 0;
 }
 function summary(data) {
   const last = data.increments.at(-1);
@@ -7256,7 +7270,7 @@ async function main(argv) {
     const pick = (key, setting) => {
       if (given[key] !== void 0) return given[key];
       if (kept?.[key] !== void 0) {
-        from[key] = `task ${explicitTask}`;
+        from[key] = `task ${explicitTask} (given ${kept.at} for "${kept.goal}", until ${kept.until})`;
         return kept[key];
       }
       if (setting !== void 0 && setting !== "unknown") {
@@ -7269,7 +7283,7 @@ async function main(argv) {
       userMerge: Boolean(pick("authorized")),
       userPublication: Boolean(pick("publication_authorized")),
       publicationEffect: pick("publication_effect", settings.publication_effect) ?? "unknown",
-      hostScope: pick("host_scope") ?? "unknown"
+      hostScope: args["host-scope"] ?? "unknown"
     });
     return Object.keys(from).length ? { ...resolved, answered_by: from } : resolved;
   };
@@ -7507,6 +7521,10 @@ async function main(argv) {
         const budget = args.budget === void 0 ? void 0 : Number(args.budget);
         if (budget !== void 0 && !Number.isInteger(budget))
           throw new WorkflowError("--budget must be a whole number");
+        if (given.host_scope)
+          throw new WorkflowError(
+            "start: --host-scope describes this session's tool approval, so it isn't kept on a task; give it on each command"
+          );
         if (given.publication_effect === "none")
           throw new WorkflowError(
             "start: --publication-effect none is checked merge by merge, since a PR can add publishing; give it on each merge instead"
