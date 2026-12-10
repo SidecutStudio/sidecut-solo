@@ -1002,6 +1002,7 @@ function ownCommits(repo: string, data: Task, actual: Inventory): boolean {
   const before = data.snapshot;
   return (
     Boolean(before.branch) &&
+    !before.branch.startsWith('(') &&
     before.branch === actual.branch &&
     before.status.length === 0 &&
     actual.status.length === 0 &&
@@ -1208,7 +1209,7 @@ export function merge(
         typeof after === 'object' && after?.state === 'OPEN' && after.headRefOid === actual.head;
       // An empty reply (gh: "unexpected end of JSON input") is GitHub dropping the answer, not a
       // refusal; with the PR still open at the checked head, one retry is safe.
-      if (openAtHead && /unexpected end of JSON input|^exit \d+$|EOF/i.test(failure)) {
+      if (openAtHead && /unexpected end of JSON input|^exit \d+$|\bEOF\b/.test(failure)) {
         const retried = call();
         after = look();
         failure = retried === null ? null : `${failure}; retry: ${retried}`;
@@ -1222,7 +1223,7 @@ export function merge(
         const state =
           typeof after === 'object' && after
             ? after.state === 'OPEN' && after.headRefOid === actual.head
-              ? `PR ${pr} is still open at the checked head ${actual.head.slice(0, 12)}, so nothing merged: run \`${solo} resume\` and \`${solo} reconcile --found "PR ${pr} still open at ${actual.head.slice(0, 12)}, not merged"\`, then \`solo merge ${pr}\` again`
+              ? `PR ${pr} reads as still open at the checked head ${actual.head.slice(0, 12)}: check it on GitHub, then run \`${solo} resume\` and \`${solo} reconcile --found "PR ${pr} still open at ${actual.head.slice(0, 12)}, not merged"\`, then \`solo merge ${pr}\` again`
               : after.state === 'MERGED'
                 ? `PR ${pr} is merged${after.mergeCommit?.oid ? ` as ${String(after.mergeCommit.oid).slice(0, 12)}` : ''}, but at ${String(after.headRefOid).slice(0, 12)}, not the checked head ${actual.head.slice(0, 12)}: review what merged, then run \`${solo} resume\` and \`${solo} reconcile --found "<what merged>"\``
                 : `PR ${pr} is ${String(after.state).toLowerCase()} at ${String(after.headRefOid).slice(0, 12)}: find out why, then run \`${solo} resume\` and \`${solo} reconcile --found "<what you found>"\``

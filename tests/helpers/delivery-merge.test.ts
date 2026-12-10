@@ -38,7 +38,7 @@ describe('merge', () => {
     const { store, head } = task('merge-failed');
     fakeGh(provider(head, { code: 1, stderr: 'timed out talking to GitHub' }, restPr(head)));
     expect(() => merge(store, '1', true, cleanReview(head))).toThrow(
-      /still open at the checked head .*reconcile --found "PR 1 still open/,
+      /reads as still open at the checked head .*reconcile --found "PR 1 still open/,
     );
     let data = store.load();
     expect(data.end_state).toBe('needs_reconciliation');

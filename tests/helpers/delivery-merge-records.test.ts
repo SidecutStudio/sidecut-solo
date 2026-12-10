@@ -155,6 +155,12 @@ describe('merge', () => {
     commit(other, 'more.txt', 'more\n', 'More');
     writeFileSync(join(other, 'loose.txt'), 'loose\n');
     expect(cliMerge(other, '57').stderr).toContain('Working state changed');
+    // A detached HEAD is no branch, so its commits aren't the branch's own.
+    const detached = makeRepo().repo;
+    git(detached, ['checkout', '-q', '--detach']);
+    new Store(detached, defaultTask(detached)).start('Ship from a detached head', []);
+    commit(detached, 'more.txt', 'more\n', 'More');
+    expect(cliMerge(detached, '58').stderr).toContain('Working state changed');
   });
 
   test("without --task, a worktree merges past another worktree's default record", () => {

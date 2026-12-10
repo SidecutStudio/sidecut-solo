@@ -3534,7 +3534,7 @@ function headElsewhere(repo, pr, head, prHead) {
 }
 function ownCommits(repo, data, actual) {
   const before = data.snapshot;
-  return Boolean(before.branch) && before.branch === actual.branch && before.status.length === 0 && actual.status.length === 0 && before.head !== actual.head && SHA.test(before.head) && !gitRun(repo, ["merge-base", "--is-ancestor", before.head, actual.head]).code;
+  return Boolean(before.branch) && !before.branch.startsWith("(") && before.branch === actual.branch && before.status.length === 0 && actual.status.length === 0 && before.head !== actual.head && SHA.test(before.head) && !gitRun(repo, ["merge-base", "--is-ancestor", before.head, actual.head]).code;
 }
 function reconcileSteps(store, data, pr) {
   const solo = `solo --repo ${shellQuote(store.repo)} --task ${shellQuote(store.name)}`;
@@ -3679,7 +3679,7 @@ function merge(store, pr, authorized, review, method = "squash", require2 = [], 
     if (failure !== null) {
       after = look();
       const openAtHead = typeof after === "object" && after?.state === "OPEN" && after.headRefOid === actual.head;
-      if (openAtHead && /unexpected end of JSON input|^exit \d+$|EOF/i.test(failure)) {
+      if (openAtHead && /unexpected end of JSON input|^exit \d+$|\bEOF\b/.test(failure)) {
         const retried = call();
         after = look();
         failure = retried === null ? null : `${failure}; retry: ${retried}`;
@@ -3689,7 +3689,7 @@ function merge(store, pr, authorized, review, method = "squash", require2 = [], 
         Object.assign(data, { end_state: "needs_reconciliation", updated_at: now() });
         store.save(data);
         const solo = `solo --repo ${shellQuote(store.repo)} --task ${shellQuote(store.name)}`;
-        const state = typeof after === "object" && after ? after.state === "OPEN" && after.headRefOid === actual.head ? `PR ${pr} is still open at the checked head ${actual.head.slice(0, 12)}, so nothing merged: run \`${solo} resume\` and \`${solo} reconcile --found "PR ${pr} still open at ${actual.head.slice(0, 12)}, not merged"\`, then \`solo merge ${pr}\` again` : after.state === "MERGED" ? `PR ${pr} is merged${after.mergeCommit?.oid ? ` as ${String(after.mergeCommit.oid).slice(0, 12)}` : ""}, but at ${String(after.headRefOid).slice(0, 12)}, not the checked head ${actual.head.slice(0, 12)}: review what merged, then run \`${solo} resume\` and \`${solo} reconcile --found "<what merged>"\`` : `PR ${pr} is ${String(after.state).toLowerCase()} at ${String(after.headRefOid).slice(0, 12)}: find out why, then run \`${solo} resume\` and \`${solo} reconcile --found "<what you found>"\`` : `reading PR ${pr} afterwards failed too (${String(after).slice(0, 200)}): check it on GitHub, then run \`${solo} resume\` and \`${solo} reconcile --found "<what you found>"\``;
+        const state = typeof after === "object" && after ? after.state === "OPEN" && after.headRefOid === actual.head ? `PR ${pr} reads as still open at the checked head ${actual.head.slice(0, 12)}: check it on GitHub, then run \`${solo} resume\` and \`${solo} reconcile --found "PR ${pr} still open at ${actual.head.slice(0, 12)}, not merged"\`, then \`solo merge ${pr}\` again` : after.state === "MERGED" ? `PR ${pr} is merged${after.mergeCommit?.oid ? ` as ${String(after.mergeCommit.oid).slice(0, 12)}` : ""}, but at ${String(after.headRefOid).slice(0, 12)}, not the checked head ${actual.head.slice(0, 12)}: review what merged, then run \`${solo} resume\` and \`${solo} reconcile --found "<what merged>"\`` : `PR ${pr} is ${String(after.state).toLowerCase()} at ${String(after.headRefOid).slice(0, 12)}: find out why, then run \`${solo} resume\` and \`${solo} reconcile --found "<what you found>"\`` : `reading PR ${pr} afterwards failed too (${String(after).slice(0, 200)}): check it on GitHub, then run \`${solo} resume\` and \`${solo} reconcile --found "<what you found>"\``;
         throw new WorkflowError(
           `Merge did not confirm success (${failure.slice(0, 300)}). ${state}. Don't merge it any other way.`
         );
