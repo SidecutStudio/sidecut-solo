@@ -3963,7 +3963,6 @@ var REBUILDABLE = /* @__PURE__ */ new Set([
   "node_modules",
   ".pnpm-store",
   "dist",
-  "build",
   ".output",
   ".next",
   ".nuxt",
@@ -3971,7 +3970,6 @@ var REBUILDABLE = /* @__PURE__ */ new Set([
   ".astro",
   ".vercel",
   ".turbo",
-  ".cache",
   ".parcel-cache",
   ".vite",
   "coverage",
@@ -3984,8 +3982,10 @@ var REBUILDABLE = /* @__PURE__ */ new Set([
   ".ruff_cache",
   ".tox"
 ]);
+var KEPT = /(^|\/)\.env[^/]*$|\.(sqlite3?|db)$/;
 function rebuildable(path) {
   const parts = path.replace(/^"|"$/g, "").split("/");
+  if (KEPT.test(parts.join("/"))) return false;
   return parts.slice(0, -1).some((part) => REBUILDABLE.has(part)) || /\.(tsbuildinfo|pyc)$/.test(path);
 }
 function cleanupWorktree(store, destination, preservedRef, task) {

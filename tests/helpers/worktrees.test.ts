@@ -104,12 +104,14 @@ describe('task worktrees', () => {
       mkdirSync(join(path, dir), { recursive: true });
     writeFileSync(join(path, 'node_modules/pkg/index.js'), '');
     writeFileSync(join(path, 'dist/app.js'), '');
+    writeFileSync(join(path, 'dist/.env.local'), 'SECRET=1');
     writeFileSync(join(path, '.output/server/index.mjs'), '');
     writeFileSync(join(path, 'notes/todo.md'), 'keep me');
     expect(() => cleanupWorktree(store, path, 'archive/rebuildable')).toThrow(
-      `preserve first (!! notes/todo.md). They're all ignored files: if none is worth keeping, \`git -C ${path} clean -fdX\` deletes them`,
+      `preserve first (!! dist/.env.local, !! notes/todo.md). They're all ignored files: if none is worth keeping, \`git -C ${path} clean -fdX\` deletes them`,
     );
     unlinkSync(join(path, 'notes/todo.md'));
+    unlinkSync(join(path, 'dist/.env.local'));
     expect(cleanupWorktree(store, path, 'archive/rebuildable').status).toBe('removed');
     expect(existsSync(path)).toBe(false);
   });
