@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.65.8] - 2026-12-10
+
+### Fixed
+
+- The QA session run template now carries an example `tools` entry (name, version, what it helped with and what was skipped), so an agent filling it in sees the shape `qa-check` expects.
+
 ## [0.65.7] - 2026-12-10
 
 ### Fixed
