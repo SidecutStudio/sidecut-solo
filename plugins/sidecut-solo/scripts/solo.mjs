@@ -4600,6 +4600,7 @@ function summaryStatus(checks) {
 }
 function statusProblem(run3) {
   if (!STATUSES.includes(run3?.status) || !Array.isArray(run3?.checks)) return void 0;
+  if (run3.checks.some((item) => !STATUSES.includes(item?.status))) return void 0;
   const expected = summaryStatus(run3.checks);
   if (run3.status === expected) return void 0;
   const check = run3.checks.find((item) => item?.status === expected);
