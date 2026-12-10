@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.65.10] - 2026-12-10
+
+### Fixed
+
+- An unknown command now names the word it didn't know, prints the usage on stderr and exits 2.
+- `qa-check` takes `--scenario <file> --run <file>` as well as two positional files, and says what it expects when one is missing.
+- `qa-check` blames a summary `status` that disagrees with the checks on `status` itself, and a missing `finished_at` names that field. A check with an unknown status gets the schema's own error, not a guessed summary.
+
 ## [0.65.9] - 2026-12-10
 
 ### Fixed

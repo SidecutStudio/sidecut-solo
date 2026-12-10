@@ -330,7 +330,14 @@ const COMMANDS: Record<string, Spec> = {
     positionals: ['path'],
   },
   report: { help: 'Print a shareable text report from a JSON summary', positionals: ['content'] },
-  'qa-check': { help: 'Validate a QA run against its scenario', positionals: ['scenario', 'run'] },
+  'qa-check': {
+    help: 'Validate a QA run against its scenario: qa-check <scenario> <run>, or --scenario and --run',
+    options: {
+      scenario: { kind: 'string', about: 'the scenario JSON file' },
+      run: { kind: 'string', about: 'the run JSON file' },
+    },
+    positionals: ['[scenario]', '[run]'],
+  },
   'qa-compare': {
     help: 'Compare with/without-plugin runs',
     positionals: ['scenario', 'with', 'without'],
@@ -413,7 +420,7 @@ function parse(command: string, args: string[], globals: Globals): Parsed {
   const wanted = spec.positionals ?? [];
   const variadic = /\.\.\.\]?$/.test(wanted.at(-1) ?? '');
   const least = wanted.filter((name) => !name.startsWith('[')).length;
-  if (variadic ? out._.length < least : out._.length !== wanted.length) {
+  if (out._.length < least || (!variadic && out._.length > wanted.length)) {
     const lists = Object.entries(options)
       .filter(([, option]) => option.kind === 'list')
       .map(([name]) => `--${name}`);
@@ -599,8 +606,14 @@ async function main(argv: string[]): Promise<number> {
     command === 'help' ||
     !COMMANDS[command]
   ) {
+    if (command && !['--help', '-h', 'help'].includes(command)) {
+      // Name the word: the whole usage alone left agents guessing which part was wrong.
+      console.error(`Blocked: unknown command '${command}'; the commands are below`);
+      console.error(usage());
+      return 2;
+    }
     console.log(usage());
-    return command && !['--help', '-h', 'help'].includes(command) ? 2 : 0;
+    return 0;
   }
   const later: Globals = {};
   const args = parse(command, rest, later);
@@ -797,8 +810,21 @@ async function main(argv: string[]): Promise<number> {
     case 'report':
       process.stdout.write(textReport(json(positional(0))));
       return 0;
-    case 'qa-check':
-      return qaCommand(command, [positional(0), positional(1)]);
+    case 'qa-check': {
+      const named = [args.scenario, args.run].filter((v) => v !== undefined).length;
+      if (named && args._.length)
+        throw new WorkflowError(
+          'qa-check: give the files as <scenario> <run> or with --scenario and --run, not both',
+        );
+      const [scenario, run] = named
+        ? [args.scenario as string | undefined, args.run as string | undefined]
+        : [positional(0), positional(1)];
+      if (!scenario || !run)
+        throw new WorkflowError(
+          'qa-check: expects <scenario> <run>, or --scenario <file> --run <file>',
+        );
+      return qaCommand(command, [scenario, run]);
+    }
     case 'qa-compare':
       return qaCommand(command, [positional(0), positional(1), positional(2)]);
     case 'docs-check':
