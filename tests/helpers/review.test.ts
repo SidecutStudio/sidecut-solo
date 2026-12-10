@@ -75,6 +75,20 @@ describe('review level', () => {
     ]);
   });
 
+  test('a hook is a delivery guard in any plugin folder, and its session in a name is no sign-in', () => {
+    expect(reviewLevel(['marketplace/lab/hooks/lib/session-context.mjs'], 4).reasons).toEqual([
+      'delivery and its guards',
+    ]);
+    expect(reviewLevel(['plugins/x/hooks/session-start.mjs'], 4).reasons).toEqual([
+      'delivery and its guards',
+    ]);
+    expect(reviewLevel(['.claude/hooks/check.sh'], 4).level).toBe('deep');
+    // A React hook about sessions is app code: still sign-in, and never a delivery guard.
+    expect(reviewLevel(['src/hooks/session.ts'], 4).reasons).toEqual([
+      'sign-in, accounts or secrets',
+    ]);
+  });
+
   test('review = "deep" makes every change deep', () => {
     expect(reviewLevel(['README.md'], 2, 'deep').level).toBe('deep');
   });

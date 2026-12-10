@@ -27,6 +27,7 @@ import { automerge, waitMerge } from './delivery/handoff.ts';
 import { run } from './git/execution.ts';
 import {
   freshRemoteState,
+  gitRun,
   inventory,
   WorkflowError,
   worktrees,
@@ -154,7 +155,10 @@ const COMMANDS: Record<string, Spec> = {
   'user-facing': {
     help: 'List changed files people would see, say whether the change needs a design review and suggest its review level',
     options: {
-      base: { kind: 'string', about: 'where the change starts (default: base_branch)' },
+      base: {
+        kind: 'string',
+        about: 'where the change starts (default: origin/<base_branch>, else base_branch)',
+      },
       head: {
         kind: 'string',
         about: 'commit to stop at (default: the working tree, untracked included)',
@@ -755,7 +759,12 @@ async function main(argv: string[]): Promise<number> {
       });
       break;
     case 'user-facing': {
-      const base = (args.base as string) ?? settings.base_branch;
+      const named = settings.base_branch;
+      // The remote's copy of base_branch, when there is one: a local base branch is often stale
+      // in a worktree, or missing, and would count files from already-merged changes.
+      const remote =
+        named && gitRun(repo, ['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${named}`]);
+      const base = (args.base as string) ?? (remote && !remote.code ? `origin/${named}` : named);
       if (!base) throw new WorkflowError('user-facing: pass --base, or set base_branch');
       result = userFacing(
         repo,

@@ -5,10 +5,19 @@ export const REVIEW_POLICIES = ['auto', 'deep', 'light'] as const;
 export type ReviewPolicy = (typeof REVIEW_POLICIES)[number];
 export type ReviewLevel = 'light' | 'standard' | 'deep';
 
+/** Hook scripts and their settings: in a plugin folder at any depth, or the host's own folders. */
+const HOOKS = [
+  /(^|\/)(plugins|marketplaces?)\/(.+\/)?hooks\//,
+  /(^|\/)(\.husky|\.githooks|\.claude\/hooks|\.codex\/hooks)\//,
+  /^hooks\//,
+  /(^|\/)hooks\/hooks\.json$/,
+];
+const SIGN_IN = 'sign-in, accounts or secrets';
+
 /** Areas where a missed defect costs money, data, access or a bad release. */
 const DEEP: [string, RegExp[]][] = [
   [
-    'sign-in, accounts or secrets',
+    SIGN_IN,
     [
       /(^|[/_.-])(auth|authn|authz|authenticat\w*|authori[sz]\w*|oauth|oidc|saml|sso|log-?in|log-?out|sign-?in|sign-?up|session|password|passkey|mfa|otp|secret|credential|permission|rbac|acl|crypto|encrypt\w*|decrypt\w*)s?([/_.-]|$)/i,
       // Token code, not design tokens: only source files.
@@ -43,9 +52,7 @@ const DEEP: [string, RegExp[]][] = [
     'delivery and its guards',
     [
       /(^|\/)\.github\/workflows\//,
-      /(^|\/)(plugins\/[^/]+\/hooks|\.husky|\.githooks)\//,
-      /^hooks\//,
-      /(^|\/)hooks\/hooks\.json$/,
+      ...HOOKS,
       /^(\.claude\/settings(\.local)?\.json|\.codex\/(config\.toml|hooks\.json))$/,
       /(^|\/)(release|deploy|publish)[^/]*\.[^/]+$/i,
       /^(\.solo\/config|solo-workflow)\.toml$/,
@@ -101,7 +108,11 @@ export function reviewLevel(
   const files = [...new Set(paths)];
   const reasons: string[] = [];
   for (const [why, res] of DEEP) {
-    if (files.some((p) => res.some((re) => re.test(p)))) reasons.push(why);
+    // A hook named session-context.mjs is about the agent's session, not a sign-in; hooks are
+    // rated deep as delivery guards.
+    const considered =
+      why === SIGN_IN ? files.filter((p) => !HOOKS.some((re) => re.test(p))) : files;
+    if (considered.some((p) => res.some((re) => re.test(p)))) reasons.push(why);
   }
   if (!reasons.includes('what a secret scan skips') && changesScanSkips(diff))
     reasons.push('what a secret scan skips');
