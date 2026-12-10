@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.65.7] - 2026-12-10
+## [0.65.8] - 2026-12-10
 
 ### Fixed
 
@@ -8,6 +8,13 @@
 - `review` now prints `status: "saved"` and, as `next`, what the saved record leaves: merge once checks pass, a fix-diff review, or the whole change again. A fix-diff review with blocker or major findings says straight away that the whole change needs review again, at the change's strongest level; before, that only came out when the next `review` was refused.
 - An independent `review` lists, as `covers`, the commits its reviewer has to have read, and says to save it for the head the reviewer's report names. Before, an independent review could be saved for a follow-up commit its reviewer never saw, with nothing to catch it.
 - `start`, `checkpoint` and `reconcile` print `status` and the task ID (`task`), so a later `--task` can find a record `start` made without one.
+
+## [0.65.7] - 2026-12-10
+
+### Fixed
+
+- `solo packs --files` takes several paths after it (`--files a.ts b.ts`), as solo-build and solo-debug ask; a path given without `--files` is refused with the call to make.
+- `solo packs --files` and `--diff` list only the rules a change touches. A line of `applies_when` that names a path or glob now matches only when a changed file is one of them, a line naming none matches when at least half its words appear in the change, and tags no longer match on their own. `--files` matches the paths, not what the files already hold, and `--diff` skips lines over 1,000 characters, which come from bundles. Before, every rule matched almost every change.
 
 ## [0.65.6] - 2026-12-10
 
