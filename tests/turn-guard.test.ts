@@ -131,6 +131,30 @@ describe('automerge handoff', () => {
     expect(hook(stop(repo), home)?.reason).toContain('solo wait-merge 461');
   });
 
+  test('a PR passed to another session with solo handoff lets this turn end', () => {
+    const repo = soloRepo();
+    const home = scratch();
+    recorded(repo);
+    const passed = cli(['--repo', repo, 'handoff', '461', '--to', 'Preview listener ownership']);
+    expect(passed.code).toBe(0);
+    expect(JSON.parse(passed.stdout)).toMatchObject({ status: 'handed-to', pr: '461' });
+    expect(record(repo).handed_to.session).toBe('Preview listener ownership');
+    expect(hook(stop(repo), home)).toBeNull();
+    // Moved to that session's worktree, the guard there holds it instead.
+    const other = join(scratch(), 'other');
+    git(repo, ['add', '-A']);
+    git(repo, ['commit', '-qm', 'settings']);
+    git(repo, ['worktree', 'add', '-q', '-b', 'other', other]);
+    const moved = cli(['--repo', repo, 'handoff', '461', '--to', 'peer', '--worktree', other]);
+    expect(moved.code).toBe(0);
+    expect(hook(stop(repo), home)).toBeNull();
+    expect(hook(stop(other), home)?.reason).toContain('solo wait-merge 461');
+    // Only a PR handed off here can be passed on.
+    expect(cli(['--repo', repo, 'handoff', '462', '--to', 'peer']).stderr).toContain(
+      'solo automerge first',
+    );
+  });
+
   test("another worktree's handoff doesn't hold this one", () => {
     const repo = soloRepo();
     const home = scratch();

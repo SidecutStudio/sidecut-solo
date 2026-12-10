@@ -148,6 +148,8 @@ function handedOffPr(co) {
   for (const name of list(dir)) {
     if (!/^pr-[1-9][0-9]*\.json$/.test(name)) continue;
     const record = readJson(join(dir, name), undefined);
+    // A PR passed on with `solo handoff` is another session's, unless it was moved here.
+    if (record?.handed_to && record.handed_to.worktree !== co.top) continue;
     if (record?.worktree === co.top) return String(record.ref ?? name.slice(3, -5));
   }
   return undefined;

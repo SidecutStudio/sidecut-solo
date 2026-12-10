@@ -2,7 +2,7 @@ import { createRequire } from 'node:module'; const require = createRequire(impor
 
 // src/helper/solo.ts
 import { readFileSync as readFileSync12 } from "node:fs";
-import { join as join14, resolve as resolve7 } from "node:path";
+import { join as join14, resolve as resolve8 } from "node:path";
 import { cwd } from "node:process";
 
 // src/helper/settings/config.ts
@@ -3978,8 +3978,8 @@ function adoptWorktree(store, destination) {
 }
 
 // src/helper/delivery/handoff.ts
-import { existsSync as existsSync7, readFileSync as readFileSync5, rmSync as rmSync3 } from "node:fs";
-import { join as join7 } from "node:path";
+import { existsSync as existsSync7, readFileSync as readFileSync5, realpathSync as realpathSync5, rmSync as rmSync3 } from "node:fs";
+import { join as join7, resolve as resolve5 } from "node:path";
 var GRACE_MS = 6e4;
 function prNumber(pr) {
   return /([1-9][0-9]*)$/.exec(pr)?.[1] ?? pr;
@@ -4372,7 +4372,13 @@ async function automerge(repo, pr, options) {
     );
   const path = recordPath(repo, pr);
   const via = options.label ? `label ${options.label}` : "auto-merge";
-  const { outside_solo: _outside, blocks: _blocks, method: _method, ...prior } = read(path);
+  const {
+    outside_solo: _outside,
+    blocks: _blocks,
+    method: _method,
+    handed_to: _handed,
+    ...prior
+  } = read(path);
   atomicJson(path, {
     ...prior,
     ref: number,
@@ -4395,6 +4401,47 @@ async function automerge(repo, pr, options) {
   return {
     ...handed,
     ...await waitMerge(repo, pr, options.require, left2, options.intervalS)
+  };
+}
+function handOff(repo, pr, to, worktree) {
+  validatePr(pr);
+  const session = to.trim();
+  if (!session || session.length > 200 || /[\n\r]/.test(session))
+    throw new WorkflowError(
+      "handoff: --to needs the session that now waits on the merge, on one line"
+    );
+  const path = recordPath(repo, pr);
+  const number = prNumber(pr);
+  if (!existsSync7(path))
+    throw new WorkflowError(
+      `handoff: PR ${number} isn't handed to automerge from this repository (no solo-handoffs/pr-${number}.json): hand it off with solo automerge first`
+    );
+  const record = read(path);
+  let moved;
+  if (worktree !== void 0) {
+    const wanted = realpathSync5(resolve5(worktree));
+    moved = worktrees(repo).find((tree) => realpathSync5(tree.path) === wanted)?.path;
+    if (!moved) throw new WorkflowError(`handoff: ${worktree} isn't a worktree of this repository`);
+    moved = git(moved, ["rev-parse", "--show-toplevel"]);
+  }
+  const { waiter: _waiter, blocks: _blocks, ...kept } = record;
+  atomicJson(path, {
+    ...kept,
+    ...moved ? { worktree: moved } : {},
+    handed_to: {
+      session,
+      at: now(),
+      from: record.worktree,
+      ...moved ? { worktree: moved } : {}
+    },
+    blocks: 0
+  });
+  return {
+    status: "handed-to",
+    pr: number,
+    to: session,
+    ...moved ? { worktree: moved } : {},
+    next: `Tell ${session} to run solo wait-merge ${number}${moved ? ` from ${moved}` : ""} and carry on with the steps after the merge. This session's turn guard no longer holds it for PR ${number}; don't wait on it here too.`
   };
 }
 
@@ -5430,13 +5477,13 @@ import {
   mkdtempSync as mkdtempSync2,
   readdirSync as readdirSync6,
   readFileSync as readFileSync10,
-  realpathSync as realpathSync5,
+  realpathSync as realpathSync6,
   renameSync as renameSync2,
   rmSync as rmSync4,
   writeFileSync as writeFileSync2
 } from "node:fs";
 import { homedir as homedir2, tmpdir as tmpdir2 } from "node:os";
-import { basename as basename2, dirname as dirname4, join as join12, resolve as resolve5, sep as sep2 } from "node:path";
+import { basename as basename2, dirname as dirname4, join as join12, resolve as resolve6, sep as sep2 } from "node:path";
 var DEFAULT_PACKS = "docs/context-packs";
 var FULL_SHA2 = /^[0-9a-f]{40}$/;
 var MAX_RULE_BYTES = 2e5;
@@ -5480,8 +5527,8 @@ var isFile = (path) => lstatSync5(path, { throwIfNoEntry: false })?.isFile() ===
 var isDir = (path) => lstatSync5(path, { throwIfNoEntry: false })?.isDirectory() === true;
 function inside(path, base) {
   try {
-    const real = realpathSync5(path);
-    const top = realpathSync5(base);
+    const real = realpathSync6(path);
+    const top = realpathSync6(base);
     return real === top || real.startsWith(top + sep2);
   } catch {
     return false;
@@ -5678,7 +5725,7 @@ function readRefs(file) {
   }
 }
 function fetchGit(root, source, ref, offline = false) {
-  const url = /^(https?|ssh|git|file):\/\//.test(source) || /^[\w.-]+@[\w.-]+:/.test(source) ? source : source.startsWith("~/") ? join12(homedir2(), source.slice(2)) : resolve5(root, source);
+  const url = /^(https?|ssh|git|file):\/\//.test(source) || /^[\w.-]+@[\w.-]+:/.test(source) ? source : source.startsWith("~/") ? join12(homedir2(), source.slice(2)) : resolve6(root, source);
   const dir = join12(cacheRoot(root), createHash4("sha256").update(url).digest("hex").slice(0, 16));
   const bare = join12(dir, "repo.git");
   const refsFile = join12(dir, "refs.json");
@@ -6082,7 +6129,7 @@ import {
   writeFileSync as writeFileSync3
 } from "node:fs";
 import { homedir as homedir3, tmpdir as tmpdir3 } from "node:os";
-import { dirname as dirname5, join as join13, resolve as resolve6 } from "node:path";
+import { dirname as dirname5, join as join13, resolve as resolve7 } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 var SETTINGS_FILE = ".solo/config.toml";
 var LOCAL_SETTINGS_FILE = ".solo/config.local.toml";
@@ -6463,7 +6510,7 @@ function diffOf(root, changes) {
       const old = change.from ?? change.path;
       writeFileSync3(
         before,
-        existsSync11(resolve6(root, old)) ? readFileSync11(resolve6(root, old), "utf8") : ""
+        existsSync11(resolve7(root, old)) ? readFileSync11(resolve7(root, old), "utf8") : ""
       );
       writeFileSync3(after, change.text);
       const run3 = spawnSync2("git", ["diff", "--no-index", "--no-color", "--", before, after], {
@@ -6693,7 +6740,7 @@ function planInit(root, answers, known) {
 }
 function apply(root, plan) {
   for (const change of plan.changes) {
-    const target = resolve6(root, change.path);
+    const target = resolve7(root, change.path);
     mkdirSync3(dirname5(target), { recursive: true });
     if (change.action === "move" && change.from) {
       const tracked = gitRun(root, ["ls-files", "--error-unmatch", "--", change.from]).code === 0;
@@ -6925,6 +6972,21 @@ var COMMANDS = {
       timeout: { kind: "string", about: "seconds to wait before giving up (default 540)" },
       interval: { kind: "string", about: "seconds between reads (default 30)" },
       ...REQUIRE
+    },
+    positionals: ["pr"]
+  },
+  handoff: {
+    help: "Pass the wait on a PR handed to automerge to another session, so the turn guard here lets go",
+    options: {
+      to: {
+        kind: "string",
+        required: true,
+        about: "the session that now waits on the merge, by its name or ID"
+      },
+      worktree: {
+        kind: "string",
+        about: "that session's worktree of this repo, whose turn guard then holds it instead"
+      }
     },
     positionals: ["pr"]
   },
@@ -7378,6 +7440,9 @@ async function main(argv) {
         runsDueS: Number(args["runs-due"] ?? 180)
       });
       break;
+    case "handoff":
+      result = handOff(repo, positional(0), args.to, args.worktree);
+      break;
     case "wait-merge":
       result = await waitMerge(
         repo,
@@ -7449,7 +7514,7 @@ async function main(argv) {
       } else if (command2 === "worktree") {
         if (args.adopt && args.ref !== void 0)
           throw new WorkflowError("worktree: --adopt records an existing worktree; drop --ref");
-        ensureRecord(`Work in ${resolve7(positional(0))}`, "adding a worktree", "this worktree");
+        ensureRecord(`Work in ${resolve8(positional(0))}`, "adding a worktree", "this worktree");
         result = args.adopt ? adoptWorktree(store, positional(0)) : createWorktree(store, positional(0), args.ref ?? "HEAD");
       } else
         result = cleanupWorktree(
