@@ -193,7 +193,14 @@ const COMMANDS: Record<string, Spec> = {
   resume: { help: 'Compare a task record with the current state' },
   reconcile: {
     help: 'Record what is actually present now',
-    options: { found: { kind: 'string', required: true } },
+    options: {
+      found: {
+        kind: 'string',
+        required: true,
+        about:
+          'what you checked and found, such as "PR 11 still open at 918ae36, nothing merged; branch pushed"',
+      },
+    },
   },
   checkpoint: {
     help: 'Record a phase boundary',
@@ -415,7 +422,7 @@ function parse(command: string, args: string[], globals: Globals): Parsed {
   }
   const missing = Object.entries(options)
     .filter(([name, option]) => option.required && out[name] === undefined)
-    .map(([name]) => `--${name} is required`);
+    .map(([name, option]) => `--${name} is required${option.about ? ` (${option.about})` : ''}`);
   if (missing.length) throw new WorkflowError(`${command}: ${missing.join('; ')}`);
   const wanted = spec.positionals ?? [];
   const variadic = /\.\.\.\]?$/.test(wanted.at(-1) ?? '');
