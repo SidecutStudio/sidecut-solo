@@ -483,10 +483,15 @@ function usage(): string {
   ].join('\n');
 }
 
-/** Short view of a saved task; `resume` prints the full record. */
-function summary(data: Task) {
+/**
+ * Short view of a saved task, led by what happened and the ID to pass as --task later; `resume`
+ * prints the full record.
+ */
+function summary(data: Task, status: string, task: string) {
   const last = data.increments.at(-1);
   return {
+    status,
+    task,
     goal: data.goal,
     phase: data.phase,
     next_action: data.next_action,
@@ -916,12 +921,19 @@ async function main(argv: string[]): Promise<number> {
         const budget = args.budget === undefined ? undefined : Number(args.budget);
         if (budget !== undefined && !Number.isInteger(budget))
           throw new WorkflowError('--budget must be a whole number');
-        result = summary(store.start(positional(0), (args.constraint as string[]) ?? [], budget));
+        result = summary(
+          store.start(positional(0), (args.constraint as string[]) ?? [], budget),
+          'started',
+          store.name,
+        );
       } else if (command === 'resume') result = store.resume();
-      else if (command === 'reconcile') result = summary(store.reconcile(args.found as string));
+      else if (command === 'reconcile')
+        result = summary(store.reconcile(args.found as string), 'reconciled', store.name);
       else if (command === 'checkpoint') {
         result = summary(
           store.checkpoint(positional(0), args.next as string, args.acceptance as string),
+          'checkpointed',
+          store.name,
         );
       } else if (command === 'run') {
         result = await run(store, args.key as string, args.rest, Number(args.timeout ?? 120));
