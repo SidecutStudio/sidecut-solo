@@ -2303,7 +2303,7 @@ var Store = class {
   /**
    * Notes a merge Solo didn't make itself but saw at a reviewed head (auto-merge or a merge label
    * after `solo automerge`, or a merge made elsewhere), so this record is finished and stops
-   * holding up later merges. Uncertain work on the record still needs `reconcile`.
+   * holding up later merges. Uncertain work, or drift `resume` found, still needs `reconcile`.
    */
   recordMerged(entry) {
     return this.writer(() => {
@@ -2322,7 +2322,7 @@ var Store = class {
           }
         ];
       }
-      if (!uncertain(data))
+      if (!uncertain(data) && data.end_state !== "needs_reconciliation")
         Object.assign(data, { end_state: "merged", snapshot: inventory(this.repo) });
       data.updated_at = now();
       this.save(data);
@@ -4318,13 +4318,16 @@ async function waitMerge(repo, pr, require2, timeoutS, intervalS) {
       }
       const view = seen.pr;
       const base = { pr: prNumber(pr), head: seen.head };
-      const handedHead = read(path).head;
+      const handoff = read(path);
+      const handedHead = handoff.head;
       if (view.state === "MERGED") {
         done();
         const moved = typeof handedHead === "string" && handedHead !== seen.head;
+        const reviewed = handedHead === seen.head && typeof handoff.worktree === "string";
         result = {
           ...base,
           status: moved ? "merged-unreviewed" : "merged",
+          ...reviewed ? { handed_off_from: String(handoff.worktree) } : {},
           ...view.mergeCommit?.oid ? { merge_commit: view.mergeCommit.oid } : {},
           next: moved ? `It merged at ${seen.head.slice(0, 12)}, not the reviewed ${handedHead.slice(0, 12)}: review ${handedHead.slice(0, 12)}..${seen.head.slice(0, 12)} now and tell the user what merged unreviewed and what you found, before the steps after the merge.` : "Carry on with the steps after the merge: confirm the merged head, then every requested release, deployment and cleanup."
         };
@@ -7486,9 +7489,13 @@ function usage() {
   ].join("\n");
 }
 function noteMerge(repo, task, outcome) {
-  if (outcome.status !== "merged" || !outcome.head || outcome.pr === void 0) return outcome;
+  const from = outcome.handed_off_from;
+  if (outcome.status !== "merged" || !outcome.head || outcome.pr === void 0 || !from)
+    return outcome;
   const name = task ?? defaultTask(repo);
   try {
+    if (!task && realOrSelf(from) !== realOrSelf(gitRun(repo, ["rev-parse", "--show-toplevel"]).stdout.trim()))
+      return outcome;
     const store = new Store(repo, name);
     if (!store.exists()) return outcome;
     const extra = outcome;
@@ -7501,6 +7508,13 @@ function noteMerge(repo, task, outcome) {
     return { ...outcome, task_record: name };
   } catch (error) {
     return { ...outcome, task_record_error: error.message };
+  }
+}
+function realOrSelf(path) {
+  try {
+    return realpathSync7(path);
+  } catch {
+    return path;
   }
 }
 function rememberedGate(repo, task) {

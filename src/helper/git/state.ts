@@ -343,7 +343,7 @@ export class Store {
   /**
    * Notes a merge Solo didn't make itself but saw at a reviewed head (auto-merge or a merge label
    * after `solo automerge`, or a merge made elsewhere), so this record is finished and stops
-   * holding up later merges. Uncertain work on the record still needs `reconcile`.
+   * holding up later merges. Uncertain work, or drift `resume` found, still needs `reconcile`.
    */
   recordMerged(entry: { pr: string; head: string; by: string; merge_commit?: string }): Task {
     return this.writer(() => {
@@ -362,7 +362,8 @@ export class Store {
           },
         ];
       }
-      if (!uncertain(data))
+      // Drift `resume` found still needs a look; the merge history lets `reconcile` finish it.
+      if (!uncertain(data) && data.end_state !== 'needs_reconciliation')
         Object.assign(data, { end_state: 'merged', snapshot: inventory(this.repo) });
       data.updated_at = now();
       this.save(data);

@@ -160,6 +160,8 @@ export type WaitResult = {
   merge_commit?: string;
   failed_checks?: string[];
   pending_checks?: string[];
+  /** The worktree `solo automerge` handed the reviewed head off from, when it merged at that head. */
+  handed_off_from?: string;
   commands?: ReturnType<typeof failedCheckSteps>['commands'];
   next: string;
 };
@@ -202,14 +204,18 @@ export async function waitMerge(
       }
       const view = seen.pr as { state?: string; mergeCommit?: { oid?: string } };
       const base = { pr: prNumber(pr), head: seen.head };
-      const handedHead = read(path).head;
+      const handoff = read(path);
+      const handedHead = handoff.head;
       if (view.state === 'MERGED') {
         done();
         // A push after the handoff that merged before a poll saw it went in unreviewed.
         const moved = typeof handedHead === 'string' && handedHead !== seen.head;
+        // Only `solo automerge` records a head, after checking the saved review of it.
+        const reviewed = handedHead === seen.head && typeof handoff.worktree === 'string';
         result = {
           ...base,
           status: moved ? 'merged-unreviewed' : 'merged',
+          ...(reviewed ? { handed_off_from: String(handoff.worktree) } : {}),
           ...(view.mergeCommit?.oid ? { merge_commit: view.mergeCommit.oid } : {}),
           next: moved
             ? `It merged at ${seen.head.slice(0, 12)}, not the reviewed ${handedHead.slice(0, 12)}: review ${handedHead.slice(0, 12)}..${seen.head.slice(0, 12)} now and tell the user what merged unreviewed and what you found, before the steps after the merge.`
