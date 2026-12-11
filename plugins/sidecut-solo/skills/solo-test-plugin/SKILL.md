@@ -11,7 +11,7 @@ allowed-tools:
 
 # Test plugin
 
-Start project work with `solo config` as `references/settings.md` from the loaded plugin root says.
+Start project work with `get_settings` as `references/settings.md` from the loaded plugin root says.
 
 Record what a plugin actually contributed and limit conclusions to observed evidence. Keep version comparisons distinct from comparisons with no plugin.
 

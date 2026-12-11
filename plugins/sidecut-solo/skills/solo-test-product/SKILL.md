@@ -10,13 +10,13 @@ allowed-tools:
 
 # Test product
 
-Start project work with `solo config` as `references/settings.md` from the loaded plugin root says.
+Start project work with `get_settings` as `references/settings.md` from the loaded plugin root says.
 
 Use the interface a customer or operator actually touches. Check a specific promise or explore a real journey from a plausible starting state.
 
 ## Steps
 
-1. Read repository instructions and run solo config. Name the expected outcomes and what would prove them. For exploratory dogfood, name the user’s goal and record the routes attempted, including unexpected friction.
+1. Read repository instructions and the settings. Name the expected outcomes and what would prove them. For exploratory dogfood, name the user’s goal and record the routes attempted, including unexpected friction.
 2. Pin the commit or build, dirty changes, environment, account and data. Use the repository's documented previews and isolated test setup.
 3. Confirm allowed effects. Reuse bounded account or provider allowances already granted. Verification alone permits no production writes, payments, emails, paid runs or publication.
 4. Reuse passing required checks on the pinned subject and run any that lack a current result. An earlier commit, another platform, a queued job or a skipped check supplies no pass.

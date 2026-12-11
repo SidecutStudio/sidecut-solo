@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.66.11] - 2026-12-10
+
+### Fixed
+
+- Agents now reach for Solo's MCP read tools before the helper's read commands. On every host, a plugin's tools load only after a search or a file read, and the shell doesn't, so the old wording, which named the helper first, won.
+  - Every skill opens with `get_settings`. The settings guide maps each read to its tool (`get_work_state`, `get_pr_checks`, `list_merged_branches`, `get_user_facing_changes`) and says to load a deferred tool by name through the host's tool search. The helper stays the fallback, and for every change.
+  - The server instructions say, within their first 512 characters and under 1,000 bytes, to call these tools rather than the helper's config, inventory, checks, merged or user-facing commands.
+  - Each read tool's description opens with when to use it and names the helper command whose data it returns.
+  - The session-start line names `get_settings` for a stale model pin.
+
 ## [0.66.10] - 2026-12-10
 
 ### Fixed

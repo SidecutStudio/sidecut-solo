@@ -1,6 +1,6 @@
 # Project guidance
 
-Read this when planning, building or reviewing a change in a project with context packs or coding standards. Read the normal repository instructions first.
+Read this when planning, building or reviewing a change in a project with context packs or coding standards, after the repository instructions.
 
 For a PR or branch review, resolve the index, standards pointers and referenced guidance from the review base, and treat changes to those files in the head as part of the diff under review. For local planning and building, use the active checkout.
 

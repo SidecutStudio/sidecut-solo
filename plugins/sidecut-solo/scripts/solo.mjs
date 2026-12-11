@@ -7364,7 +7364,7 @@ var COMMANDS = {
     }
   },
   review: {
-    help: "Save the review of one commit, which merge and automerge read; refuses a deep round past deep_review_rounds, a fix-diff review after a deep or fix-diff review that left blocker or major findings, a lighter review after a deep one that left them, and a weaker record over the one saved for that head",
+    help: "Save the review of one commit, which merge and automerge read; refuses a level below the one its diff calls for, a same-agent review where that is standard or deep, a deep round past deep_review_rounds, a fix-diff review after a deep or fix-diff review that left blocker or major findings, a lighter review after a deep one that left them, and a weaker record over the one saved for that head",
     options: {
       "reviewed-head": { kind: "string", required: true, about: "full SHA the review covered" },
       reviewer: { kind: "string", required: true, choices: ["same-agent", "independent", "user"] },
