@@ -4476,7 +4476,7 @@ async function createdChecks(repo, pr, options, until) {
       failures = 0;
       const view = got.seen.pr;
       const head = got.seen.head;
-      const blocked = options.problems.length > 0 || view.state !== "OPEN" || view.mergeStateStatus === "DIRTY" || !loadReview(repo, head) || got.seen.required_checks.some(
+      const blocked = options.problems.length > 0 || view.state !== "OPEN" || view.isDraft === true || view.mergeStateStatus === "DIRTY" || !loadReview(repo, head) || got.seen.required_checks.some(
         (check) => ["fail", "cancel", "skipping"].includes(String(check.bucket))
       );
       const done = (end = {}) => ({

@@ -408,11 +408,18 @@ async function createdChecks(repo: string, pr: string, options: AutomergeOptions
     try {
       const got = readChecks(repo, pr, options.require);
       failures = 0;
-      const view = got.seen.pr as { state?: string; mergeStateStatus?: string; createdAt?: string };
+      const view = got.seen.pr as {
+        state?: string;
+        mergeStateStatus?: string;
+        createdAt?: string;
+        isDraft?: boolean;
+      };
       const head = got.seen.head;
+      // A draft is refused whatever its checks do, and its workflows may skip drafts.
       const blocked =
         options.problems.length > 0 ||
         view.state !== 'OPEN' ||
+        view.isDraft === true ||
         view.mergeStateStatus === 'DIRTY' ||
         !loadReview(repo, head) ||
         got.seen.required_checks.some((check) =>
