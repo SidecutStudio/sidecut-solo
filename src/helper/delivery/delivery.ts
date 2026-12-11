@@ -1,6 +1,6 @@
 // Fail-closed current-head checks, verified merges and conservative cleanup of task-owned work.
 import { existsSync, lstatSync, realpathSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import {
   type Branch,
   branches,
@@ -991,13 +991,24 @@ export function openPrs(repo: string, pr: string): OpenPr[] | null {
   }
 }
 
+/** The way out of a checkout that can't merge: a clean worktree of the PR head, made by Solo. */
+function worktreeRoute(task: string, ref: string): string {
+  return `make a clean worktree of it with \`solo worktree <new folder> --task ${task} --ref ${ref}\` and run the merge there (--repo <new folder>)`;
+}
+
 /** Where the PR head is checked out, when it isn't here: the fix for a HEAD mismatch. */
-function headElsewhere(repo: string, pr: string, head: string, prHead: string): string {
+function headElsewhere(
+  repo: string,
+  pr: string,
+  head: string,
+  prHead: string,
+  task: string,
+): string {
   const mismatch = `HEAD here is ${head.slice(0, 12)}, not PR ${pr}'s head ${prHead.slice(0, 12)}`;
   const there = worktrees(repo).find((tree) => tree.head === prHead && !tree.current);
   return there
     ? `${mismatch}; it is checked out in ${there.path}: run the merge from there (--repo ${JSON.stringify(there.path)})`
-    : `${mismatch}; check out the PR head, or run from the worktree that has it (--repo <worktree>)`;
+    : `${mismatch}; check out the PR head, or ${worktreeRoute(task, prHead)}`;
 }
 
 /**
@@ -1095,7 +1106,7 @@ export function merge(
       const shown = actual.status.slice(0, 3).join(', ');
       const more = actual.status.length > 3 ? ` and ${actual.status.length - 3} more` : '';
       reasons.push(
-        `Delivery worktree must be clean (${shown}${more}); preserve user work separately`,
+        `Delivery worktree must be clean (${shown}${more}); preserve user work separately, or ${worktreeRoute(basename(store.directory), actual.head)}`,
       );
     }
     if (problems.length) {
@@ -1167,7 +1178,9 @@ export function merge(
     }
     // Judge the PR at its own head, so a checkout elsewhere is one reason, not three.
     if (evidence.head !== actual.head)
-      reasons.push(headElsewhere(store.repo, pr, actual.head, evidence.head));
+      reasons.push(
+        headElsewhere(store.repo, pr, actual.head, evidence.head, basename(store.directory)),
+      );
     // Commits pushed after the review, such as a fix, need their own review before merging.
     const unreviewed = review.head
       ? commitsAfter(store.repo, review.head, evidence.head)

@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.66.14] - 2026-12-10
+## [0.66.17] - 2026-12-10
 
 ### Fixed
 
@@ -12,6 +12,18 @@
   - `solo merge` and `solo automerge` apply the same rule to the saved record they rely on, older records included, and `solo merge` also applies it to inline reviews.
   - The owner's recorded approval (`--owner-approved`) still lifts each refusal.
   - Four records showed same-agent reviews passing the gate on changes that needed an independent reviewer.
+
+## [0.66.16] - 2026-12-10
+
+### Fixed
+
+- When `solo merge` refuses a checkout with uncommitted files, or one whose HEAD isn't the PR head and no other worktree has it, the refusal now names the way out: make a clean worktree of the head with `solo worktree <new folder> --task <id> --ref <head>` and run the merge there. Before, they named no route, and recorded sessions stalled there.
+
+## [0.66.15] - 2026-12-10
+
+### Added
+
+- Three more read tools stand in for the helper commands agents run most that had none: `get_docs_problems` (`solo docs-check`), `list_pack_rules` (`solo packs`, with `files` or `diffBase`/`diffHead`; it reads packs from other repositories from Solo's cache only and never fetches, since a pack's source comes from repository content) and `list_retired_names` (`solo retired-names`). The docs and packs tools return the report when it finds problems, rather than an error. The server instructions name all three.
 
 ## [0.66.13] - 2026-12-10
 
