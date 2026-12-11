@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.66.9] - 2026-12-10
+
+### Fixed
+
+- solo-setup no longer offers a `docs` check in the committed `.solo/config.toml`, where its command would carry this machine's helper path; it offers one only in the ignored `.solo/config.local.toml`.
+
 ## [0.66.6] - 2026-12-10
 
 ### Fixed
