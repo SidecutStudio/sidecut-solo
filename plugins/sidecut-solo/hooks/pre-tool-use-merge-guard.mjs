@@ -61,7 +61,8 @@ export function words(part) {
     } else if (char === ' ' || char === '\t') {
       if (word !== null) out.push(word);
       word = null;
-    } else if (/[#$`<>(){}\\*?[\]~!]|[^\x21-\x7e]/.test(char)) return null;
+    } else if (/[#$`<>(){}\\*?[\]~!^%]|[^\x21-\x7e]/.test(char) || (char === '=' && word === null))
+      return null;
     else word = (word ?? '') + char;
   }
   if (quote) return null;
@@ -196,21 +197,23 @@ function targets(part) {
  */
 export function refusal(command, own = null) {
   if (!GH.test(command)) return '';
-  // Turning auto-merge off hands nothing over; it is how a session stops a merge.
+  // A merge passes only when it is the whole command: nothing else in it can redefine gh, change
+  // PATH or its arguments, and no backslash or carriage return can join or split lines differently
+  // from the shell.
+  const alone =
+    !/[\\\r]/.test(command) && command.split(/[\n;&|]+/).filter((part) => part.trim()).length === 1;
   // Bash joins a line that ends in a backslash to the next.
   const parts = command
     .replace(/\\\r?\n/g, ' ')
     .split(/[\n;&|]+/)
-    .filter((part) => MERGE.test(part) && !turnsOffAuto(part));
+    .filter((part) => MERGE.test(part));
   if (!parts.length) return '';
-  // A merge in another repository passes only when it is the whole command: nothing else in it can
-  // redefine gh, change PATH or its arguments, and no backslash or carriage return can join or split
-  // lines differently from the shell. It must be one gh reads plainly, and every repository it acts
-  // on another one.
-  const alone =
-    !/[\\\r]/.test(command) && command.split(/[\n;&|]+/).filter((part) => part.trim()).length === 1;
+  // Turning auto-merge off hands nothing over; it is how a session stops a merge.
+  if (alone && turnsOffAuto(parts[0])) return '';
+  // A merge in another repository must be one gh reads plainly, and every repository it acts on
+  // another one.
   if (alone && own?.length && targets(parts[0])?.every((name) => !own.includes(name))) return '';
-  return 'Sidecut Solo refuses a gh merge in this repo: merge with `solo merge <pr>`, or hand the PR to automerge with `solo automerge <pr>` (`--label <name>` where a label does the merge). Both check the saved review of the PR head, its required checks and your permission first; solo-ship lists every step. If the command only mentions a merge in text, such as a commit message or PR body, put that text in a file and pass the file instead.';
+  return 'Sidecut Solo refuses a gh merge in this repo: merge with `solo merge <pr>`, or hand the PR to automerge with `solo automerge <pr>` (`--label <name>` where a label does the merge). Both check the saved review of the PR head, its required checks and your permission first; solo-ship lists every step. A merge in another repository passes only on its own, as plain `gh pr merge <pr> -R owner/name`. If the command only mentions a merge in text, such as a commit message or PR body, put that text in a file and pass the file instead.';
 }
 
 /** The GitHub repos this checkout's remotes point at, or null when they can't be read. */

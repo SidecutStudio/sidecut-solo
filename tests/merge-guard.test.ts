@@ -182,6 +182,13 @@ describe('merge guard hook', () => {
       'cd .. && gh pr merge 5 -R other/x',
       './gh pr merge 5 -R other/x',
       '/usr/local/bin/gh pr merge 5 -R other/x',
+      // Turning auto-merge off is exempt only on its own, too.
+      'gh() { command gh "$@" --disable-auto=false -s; }; gh pr merge 5 --disable-auto',
+      'export PATH=/tmp/fake:$PATH; gh pr merge 5 --disable-auto',
+      'gh pr merge 5 --disable-auto; gh pr merge 5 -R other/x',
+      // A zsh glob or equals expansion can change the words gh gets.
+      'gh pr merge -s -t ^zz -R other/x',
+      'gh pr merge 5 -R =other/x',
       // The shell splits words only on spaces and tabs.
       'gh pr merge 7 -t x\r-R\rother/x',
       'gh pr merge 7 -t x\u00a0-R\u00a0other/x',
