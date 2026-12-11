@@ -708,6 +708,69 @@ describe('remote-state', () => {
     expect(result.version_gate).toBe('passed');
   });
 
+  // The remote reads as a GitHub repo, so open PRs are asked about, while Git still uses the bare repo.
+  function onGithub(repo: string) {
+    const bare = git(repo, ['remote', 'get-url', 'origin']);
+    git(repo, ['config', `url.${bare}.insteadOf`, 'https://github.com/o/r']);
+    git(repo, ['remote', 'set-url', 'origin', 'https://github.com/o/r']);
+  }
+
+  // Two PRs that bump to the same version both pass the base-branch check; the second to merge
+  // would publish nothing new.
+  test("another open PR claiming the same version blocks it, and this branch's own PR does not", () => {
+    const repo = withRemote();
+    onGithub(repo);
+    git(repo, ['checkout', '-q', '-b', 'other']);
+    writeFileSync(join(repo, 'plugin.json'), '{"version": "1.1.0"}\n');
+    git(repo, ['commit', '-qam', 'other bump']);
+    const other = git(repo, ['rev-parse', 'HEAD']);
+    git(repo, ['push', '-q', 'origin', `${other}:refs/pull/7/head`]);
+    git(repo, ['checkout', '-q', '-b', 'mine', 'main']);
+    writeFileSync(join(repo, 'plugin.json'), '{"version": "1.1.0"}\n');
+    git(repo, ['commit', '-qam', 'my bump']);
+    const pr = (number: number, sha: string, ref: string) => ({
+      number,
+      head: { sha, ref, repo: { full_name: 'o/r' } },
+      base: { ref: 'main', repo: { full_name: 'o/r' } },
+    });
+    const mine = git(repo, ['rev-parse', 'HEAD']);
+    fakeGh([
+      { args: ['api'], replies: [{ stdout: [[pr(7, other, 'other'), pr(8, mine, 'mine')]] }] },
+    ]);
+    const blocked = cli(['--repo', repo, 'remote-state', '--version-path', 'plugin.json']);
+    expect(blocked.code).toBe(2);
+    expect(blocked.stderr).toContain('open PR #7 (other) also sets plugin.json to 1.1.0');
+    expect(blocked.stderr).not.toContain('#8');
+    writeFileSync(join(repo, 'plugin.json'), '{"version": "1.2.0"}\n');
+    const passed = JSON.parse(
+      cli(['--repo', repo, 'remote-state', '--version-path', 'plugin.json']).stdout,
+    );
+    expect(passed.open_prs).toBe('no other claims');
+  });
+
+  test("when GitHub can't list open PRs, the version gate says their claims went unchecked", () => {
+    const repo = withRemote();
+    onGithub(repo);
+    writeFileSync(join(repo, 'plugin.json'), '{"version": "1.1.0"}\n');
+    const calls = fakeGh([{ args: ['api'], replies: [{ stderr: 'HTTP 502', code: 1 }] }]);
+    const result = cli(['--repo', repo, 'remote-state', '--version-path', 'plugin.json']);
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.stdout).open_prs).toBe('unchecked');
+    expect(result.stderr).toContain("open pull requests' versions went unchecked");
+    // The PRs asked about are the remote's own, into its default branch.
+    expect(calls()[0]?.join(' ')).toContain('repos/o/r/pulls?state=open&base=main');
+  });
+
+  test('a remote that is not on GitHub leaves the open-PR claims unchecked without asking GitHub', () => {
+    const repo = withRemote();
+    writeFileSync(join(repo, 'plugin.json'), '{"version": "1.1.0"}\n');
+    const calls = fakeGh([]);
+    const result = cli(['--repo', repo, 'remote-state', '--version-path', 'plugin.json']);
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.stdout).open_prs).toBe('unchecked');
+    expect(calls()).toEqual([]);
+  });
+
   test('an equal remote version blocks the release', () => {
     const repo = withRemote();
     const result = cli(['--repo', repo, 'remote-state', '--version-path', 'plugin.json']);

@@ -23,6 +23,7 @@ import {
   merge,
   missingRunsNext,
   push,
+  versionClaims,
   worktreeStart,
 } from './delivery/delivery.ts';
 import { automerge, handOff, waitMerge } from './delivery/handoff.ts';
@@ -915,13 +916,32 @@ async function main(argv: string[]): Promise<number> {
       result = state;
       break;
     }
-    case 'remote-state':
-      result = freshRemoteState(
+    case 'remote-state': {
+      const remote = (args.remote as string) ?? 'origin';
+      const state = freshRemoteState(
         repo,
-        (args.remote as string) ?? 'origin',
+        remote,
         (args['version-path'] as string[] | undefined) ?? [],
       );
+      const versions = state.versions as
+        | { version_path: string; local_version: string }[]
+        | undefined;
+      if (versions?.length) {
+        const claims = versionClaims(repo, remote, String(state.default_branch), versions);
+        if (claims === null) {
+          state.open_prs = 'unchecked';
+          console.error(
+            "Warning: open pull requests' versions went unchecked (GitHub or their heads couldn't be read); check that no other open PR bumps to the same version",
+          );
+        } else if (claims.length) {
+          throw new WorkflowError(
+            `release version collision: ${claims.map((claim) => `open PR #${claim.pr} (${claim.branch}) also sets ${claim.version_path} to ${claim.version}`).join('; ')}; take a version no open PR claims, or reconcile before shipping`,
+          );
+        } else state.open_prs = 'no other claims';
+      }
+      result = state;
       break;
+    }
     case 'push':
       result = push(repo, settings.base_branch, {
         to: args.to as string | undefined,

@@ -3598,6 +3598,64 @@ function validatePr(pr) {
     throw new WorkflowError("PR must be a positive number or an HTTPS pull-request URL");
   }
 }
+function versionClaims(repo, remote, base, versions) {
+  const github = remoteGithubRepo(repo, remote);
+  if (!github) return null;
+  let pages;
+  try {
+    pages = gh(repo, [
+      "api",
+      `repos/${github}/pulls?state=open&base=${encodeURIComponent(base)}&per_page=100`,
+      "--paginate",
+      "--slurp"
+    ]);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(pages)) return null;
+  const head = git(repo, ["rev-parse", "HEAD"]);
+  const branch = gitRun(repo, ["symbolic-ref", "--quiet", "--short", "HEAD"]).stdout.trim();
+  const others = pages.flatMap((page) => Array.isArray(page) ? page : [page]).filter(
+    (item) => Number.isInteger(item?.number) && SHA.test(String(item?.head?.sha ?? "")) && item.head.sha !== head && !(item.head.ref === branch && Boolean(item.head.repo?.full_name) && item.head.repo.full_name === item.base?.repo?.full_name)
+  );
+  if (!others.length) return [];
+  try {
+    const fetched = spawn(
+      [
+        ...["git", "-C", repo, "fetch", "--no-tags", "--quiet", remote],
+        ...others.map((item) => `refs/pull/${item.number}/head`)
+      ],
+      void 0,
+      void 0,
+      6e4
+    );
+    if (fetched.code) return null;
+  } catch {
+    return null;
+  }
+  const claims = [];
+  for (const item of others) {
+    if (gitRun(repo, ["cat-file", "-e", `${item.head.sha}^{commit}`]).code) return null;
+    for (const { version_path, local_version } of versions) {
+      const shown = gitRun(repo, ["show", `${item.head.sha}:${version_path}`]);
+      if (shown.code) continue;
+      let version;
+      try {
+        version = JSON.parse(shown.stdout).version;
+      } catch {
+        continue;
+      }
+      if (version === local_version)
+        claims.push({
+          pr: item.number,
+          branch: String(item.head.ref ?? ""),
+          version_path,
+          version
+        });
+    }
+  }
+  return claims;
+}
 function prApi(pr) {
   const url = pr.match(/^https:\/\/([^/]+)\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)$/);
   const repoPath = url ? `repos/${url[2]}/${url[3]}` : "repos/{owner}/{repo}";
@@ -7940,13 +7998,30 @@ async function main(argv) {
       result = state;
       break;
     }
-    case "remote-state":
-      result = freshRemoteState(
+    case "remote-state": {
+      const remote = args.remote ?? "origin";
+      const state = freshRemoteState(
         repo,
-        args.remote ?? "origin",
+        remote,
         args["version-path"] ?? []
       );
+      const versions = state.versions;
+      if (versions?.length) {
+        const claims = versionClaims(repo, remote, String(state.default_branch), versions);
+        if (claims === null) {
+          state.open_prs = "unchecked";
+          console.error(
+            "Warning: open pull requests' versions went unchecked (GitHub or their heads couldn't be read); check that no other open PR bumps to the same version"
+          );
+        } else if (claims.length) {
+          throw new WorkflowError(
+            `release version collision: ${claims.map((claim) => `open PR #${claim.pr} (${claim.branch}) also sets ${claim.version_path} to ${claim.version}`).join("; ")}; take a version no open PR claims, or reconcile before shipping`
+          );
+        } else state.open_prs = "no other claims";
+      }
+      result = state;
       break;
+    }
     case "push":
       result = push(repo, settings.base_branch, {
         to: args.to,
