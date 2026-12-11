@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.66.16] - 2026-12-10
+
+### Fixed
+
+- When `solo merge` refuses a checkout with uncommitted files, or one whose HEAD isn't the PR head and no other worktree has it, the refusal now names the way out: make a clean worktree of the head with `solo worktree <new folder> --task <id> --ref <head>` and run the merge there. Before, they named no route, and recorded sessions stalled there.
+
 ## [0.66.15] - 2026-12-10
 
 ### Added
