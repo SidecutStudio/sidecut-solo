@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.66.15] - 2026-12-10
+
+### Added
+
+- Three more read tools stand in for the helper commands agents run most that had none: `get_docs_problems` (`solo docs-check`), `list_pack_rules` (`solo packs`, with `files` or `diffBase`/`diffHead`; it reads packs from other repositories from Solo's cache only and never fetches, since a pack's source comes from repository content) and `list_retired_names` (`solo retired-names`). The docs and packs tools return the report when it finds problems, rather than an error. The server instructions name all three.
+
 ## [0.66.13] - 2026-12-10
 
 ### Changed
