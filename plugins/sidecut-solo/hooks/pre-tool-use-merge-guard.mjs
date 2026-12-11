@@ -38,24 +38,26 @@ export function githubName(value) {
   return name?.every((part) => /^[\w.-]+$/.test(part)) ? name.join('/').toLowerCase() : null;
 }
 
-/** Quoted text, such as a body or title, never names a target or turns auto-merge off. */
+/** Quoted text, such as a body or title, never sets a flag or turns auto-merge off. */
 const unquoted = (part) => part.replace(/(["'])(?:\\.|(?!\1)[\s\S])*\1/g, '""');
 
 /**
- * Every repository one merge names, or null when it names none, or names one that can't be read.
- * A GraphQL merge names a pull request by id, so it never counts as another repository's.
+ * Every repository one merge could act on, or null when that can't be told. A `pr merge` must carry
+ * its own `-R`/`--repo` (in a group of short flags too, as gh reads `-dR o/n`), and a REST merge
+ * names its repository in its path. Every PR URL and REST merge path anywhere in it counts as well,
+ * quoted or not, since gh takes the repository from a PR URL over `-R`. A merge phrase seen only in
+ * quotes is a command inside another (`bash -c "…"`), and a GraphQL merge names a pull request by
+ * id: neither can be told apart from this repository's.
  */
 function targets(part) {
-  if (/mergePullRequest|enablePullRequestAutoMerge/.test(part)) return null;
   const text = unquoted(part);
-  // `pr merge` takes its repository from `-R`/`--repo` or a PR URL given as the PR itself, and a REST
-  // merge from its path; a URL anywhere else is only a flag's value, such as a body.
-  const named = [
-    ...text.matchAll(/(?:^|\s)(?:-R\s*|--repo[= ])(\S+)/g),
-    ...text.matchAll(/\bmerge\s+(?:https?:\/\/)?github\.com\/([^/\s]+\/[^/\s]+)\/pull\/\d+/g),
-    ...text.matchAll(/repos\/([^/\s]+\/[^/\s]+)\/pulls\/\d+\/merge\b/g),
-  ].map((match) => githubName(match[1]));
-  return named.length && named.every(Boolean) ? named : null;
+  if (!MERGE.test(text) || /mergePullRequest|enablePullRequestAutoMerge/.test(part)) return null;
+  const flags = [...text.matchAll(/(?:^|\s)(?:-[a-zA-Z]*R(?:=|\s*)|--repo[= ])(\S+)/g)];
+  const paths = [...part.matchAll(/repos\/([^/\s"']+\/[^/\s"']+)\/pulls\/\d+\/merge\b/g)];
+  if (!flags.length && !paths.length) return null;
+  const urls = [...part.matchAll(/github\.com\/([^/\s"']+\/[^/\s"']+)\/pull\/\d+/g)];
+  const named = [...flags, ...paths, ...urls].map((match) => githubName(match[1]));
+  return named.every(Boolean) ? named : null;
 }
 
 /**
@@ -65,7 +67,9 @@ function targets(part) {
 export function refusal(command, own = null) {
   if (!GH.test(command)) return '';
   // Turning auto-merge off hands nothing over; it is how a session stops a merge.
+  // Bash joins a line that ends in a backslash to the next.
   const parts = command
+    .replace(/\\\r?\n/g, ' ')
     .split(/[\n;&|]+/)
     .filter((part) => MERGE.test(part) && !/--disable-auto\b/.test(unquoted(part)));
   if (!parts.length) return '';

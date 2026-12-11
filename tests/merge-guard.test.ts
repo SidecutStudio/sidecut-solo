@@ -125,7 +125,9 @@ describe('merge guard hook', () => {
     for (const command of [
       'gh pr merge 7 --squash --repo acme/elsewhere',
       'gh pr merge 7 -R github.com/other/tool',
-      'gh pr merge https://github.com/other/tool/pull/7 --squash',
+      'gh pr merge https://github.com/other/tool/pull/7 --squash -R other/tool',
+      'gh pr merge 7 -dR other/tool',
+      'gh -R other/tool pr merge 7',
       'gh api -X PUT repos/other/tool/pulls/7/merge',
     ])
       expect(guard(command, shop)).toEqual({ code: 0, out: '' });
@@ -143,9 +145,19 @@ describe('merge guard hook', () => {
       // Every repository a merge names counts, not only the first.
       'gh pr merge 7 -R other/tool -R acme/shop',
       'gh pr merge https://github.com/acme/shop/pull/7 -R other/tool',
-      // A URL that is only a flag's value names nothing.
+      // A `pr merge` needs its own -R, and gh takes a PR URL over -R wherever it sits.
       'gh pr merge 7 -b https://github.com/other/tool/pull/3',
+      'gh pr merge https://github.com/other/tool/pull/7',
+      'gh pr merge --squash https://github.com/acme/shop/pull/7 -R other/x',
+      'gh pr merge "https://github.com/acme/shop/pull/7" -R other/x',
+      // gh reads -R inside a group of short flags, and the last one wins.
+      'gh pr merge 7 -R other/x -dRacme/shop',
+      // Every REST merge path counts, quoted or not.
       'gh api -X PUT repos/acme/shop/pulls/7/merge -F note=https://github.com/other/tool/pull/1',
+      'gh api -X PUT "repos/acme/shop/pulls/7/merge" -f title=repos/other/x/pulls/1/merge',
+      // A merge only inside quotes is a command in a command, whatever follows it.
+      'bash -c "gh pr merge 7" -R other/x',
+      'gh pr \\\nmerge 7',
       "gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'",
     ])
       expect(decision(guard(command, shop).out)).toBe('deny');

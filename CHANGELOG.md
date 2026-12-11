@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- The merge guard no longer refuses a merge in another repository. A command passes when every repository each merge in it names (`-R`, `--repo`, a PR URL given as the PR, or a REST merge path, outside quoted text) is one that none of the checkout's remotes point at. A merge in this repository, one that names no repository, or one in a checkout whose GitHub remotes can't be read is refused as before.
+- The merge guard no longer refuses a merge in another repository. A command passes when each merge in it sets its repository itself (`-R` or `--repo` on a `pr merge`, the path of a REST merge) and every repository it could act on, any PR URL or REST merge path in it included, is one that none of the checkout's remotes point at. A merge in this repository, one that names no repository, or one in a checkout whose GitHub remotes can't be read is refused as before.
 
 ## [0.66.21] - 2026-12-10
 
