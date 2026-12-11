@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.66.25] - 2026-12-11
+
+### Fixed
+
+- The merge guard no longer refuses a merge in another repository. A command passes when each merge in it is a plain `gh pr merge` with its own `-R` or `--repo`, or a `gh api` merge of `repos/O/N/pulls/N/merge`, read the way gh reads its flags, and every repository it acts on is one that none of the checkout's remotes point at. A merge in this repository, one that names no repository, or one in a checkout whose GitHub remotes can't be read is refused as before.
+
 ## [0.66.23] - 2026-12-11
 
 ### Fixed
