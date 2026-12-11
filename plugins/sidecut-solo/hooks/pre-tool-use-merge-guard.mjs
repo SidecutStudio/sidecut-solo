@@ -75,6 +75,15 @@ export function githubName(value) {
   return name?.every((part) => /^[\w.-]+$/.test(part)) ? name.join('/').toLowerCase() : null;
 }
 
+/** `text` without spaces or tabs at either end, in one pass (a trailing-blank regex is quadratic). */
+function trimBlanks(text) {
+  let start = 0;
+  let end = text.length;
+  while (start < end && (text[start] === ' ' || text[start] === '\t')) start++;
+  while (end > start && (text[end - 1] === ' ' || text[end - 1] === '\t')) end--;
+  return text.slice(start, end);
+}
+
 /**
  * The words a shell would pass, or null when the text does more than pass words: a comment,
  * substitution, redirection, subshell or escape makes what gh receives something a word check can't
@@ -86,7 +95,7 @@ export function words(part) {
   let quote = '';
   // The shell splits words only on spaces and tabs; any other control or Unicode space outside
   // quotes would be split differently here, so it can't be read.
-  for (const char of part.replace(/^[ \t]+|[ \t]+$/g, '')) {
+  for (const char of trimBlanks(part)) {
     if (quote) {
       if (char === quote) quote = '';
       else if (quote === '"' && /[$`\\]/.test(char)) return null;

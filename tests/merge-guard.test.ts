@@ -135,6 +135,7 @@ describe('merge guard hook', () => {
     expect(refusal(`echo ${'pr -a '.repeat(40_000)}; gh pr merge 5`, ['o/r'])).not.toBe('');
     expect(refusal(`gh pr -b 'a b' merge 5 -t ${'\\"'.repeat(100_000)}`, ['o/r'])).not.toBe('');
     expect(refusal(`gh ${'pr -R o/r '.repeat(20_000)}merge 5`, ['o/r'])).not.toBe('');
+    expect(refusal(`"'${' '.repeat(100_000)} gh pr merge 5`, ['o/r'])).not.toBe('');
     expect(Date.now() - started).toBeLessThan(1000);
   });
 
