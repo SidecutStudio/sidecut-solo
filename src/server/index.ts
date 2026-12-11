@@ -341,7 +341,7 @@ server.registerTool(
   {
     title: 'List pack rules',
     description:
-      "Use this to find the project rules from its context packs that a change has to follow; same data as the helper's `solo packs`. Returns each rule with when it applies, only those the given paths or diff touch when you pass them, and fetches a pack kept in another repository into Solo's cache unless offline is set.",
+      "Use this to find the project rules from its context packs that a change has to follow; same data as the helper's `solo packs`. Returns each rule with when it applies, only those the given paths or diff touch when you pass them, reading a pack kept in another repository from Solo's cache only, so run `solo packs` once to fetch it.",
     inputSchema: z.object({
       repo: repoInput,
       files: z
@@ -350,15 +350,11 @@ server.registerTool(
         .describe('Changed paths to match the rules against; leave out to list every rule'),
       diffBase: ref('Base to match the changes since, committed or not').optional(),
       diffHead: ref('Commit to compare diffBase with; needs diffBase').optional(),
-      offline: z
-        .boolean()
-        .optional()
-        .describe("Read packs kept in other repositories from Solo's cache only; default: false"),
     }),
     outputSchema: resultOutput,
-    annotations: github,
+    annotations: local,
   },
-  async ({ repo, files, diffBase, diffHead, offline }) => {
+  async ({ repo, files, diffBase, diffHead }) => {
     const root = project(repo);
     if (typeof root !== 'string') return root;
     if (files?.length && diffBase) return failure('Give files or diffBase, not both.');
@@ -370,9 +366,10 @@ server.registerTool(
         'packs',
         ...(files ?? []).map((file) => `--files=${file}`),
         ...diff,
-        ...(offline ? ['--offline'] : []),
+        // A read fetches nothing: a pack's git source comes from repository content.
+        '--offline',
       ],
-      180_000,
+      undefined,
       { findings: true },
     );
   },

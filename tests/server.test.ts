@@ -191,12 +191,20 @@ test('the get_ and list_ tools are read-only, and the tools that change refs say
 // docs-check and packs exit 1 when they find problems; their report is still the answer.
 test('the docs, pack and retired-name tools return the report, problems included', async () => {
   writeFileSync(join(repo, 'AGENTS.md'), 'See [the guide](docs/missing.md).\n');
+  try {
+    await checkReports();
+  } finally {
+    rmSync(join(repo, 'AGENTS.md'));
+  }
+});
+
+async function checkReports() {
   const docs = await call('get_docs_problems', { repo });
   expect(docs.isError).toBeFalsy();
   const report = docs.structuredContent?.result as { ok: boolean; problems: { file: string }[] };
   expect(report.ok).toBe(false);
   expect(report.problems.map((problem) => problem.file)).toContain('AGENTS.md');
-  const packs = await call('list_pack_rules', { repo, files: ['src/a.ts'], offline: true });
+  const packs = await call('list_pack_rules', { repo, files: ['src/a.ts'] });
   expect(packs.isError).toBeFalsy();
   expect(packs.structuredContent?.result).toHaveProperty('packs');
   const both = await call('list_pack_rules', { repo, files: ['a.ts'], diffBase: 'main' });
@@ -204,8 +212,9 @@ test('the docs, pack and retired-name tools return the report, problems included
   const retired = await call('list_retired_names', { repo });
   expect(retired.isError).toBeFalsy();
   expect(retired.structuredContent?.result).toHaveProperty('findings');
-  rmSync(join(repo, 'AGENTS.md'));
-});
+  const dashed = await call('list_pack_rules', { repo, files: ['--offline'] });
+  expect(dashed.isError).toBe(true);
+}
 
 test('push_branch pushes a branch and refuses the base branch', async () => {
   const git = (...args: string[]) => runCommand(['git', '-C', repo, ...args]);
