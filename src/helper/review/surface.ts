@@ -92,7 +92,13 @@ export function classify(paths: string[]) {
  */
 const BINARY_LINES = 50;
 
-export function userFacing(dir: string, base: string, head?: string, policy?: ReviewPolicy) {
+export function userFacing(
+  dir: string,
+  base: string,
+  head?: string,
+  policy?: ReviewPolicy,
+  { direct = false }: { direct?: boolean } = {},
+) {
   // Diff paths are relative to the top folder; untracked ones only list from where Git runs.
   const repo = git(dir, ['rev-parse', '--show-toplevel']);
   const baseSha = git(repo, ['rev-parse', '--verify', `${base}^{commit}`]);
@@ -138,11 +144,11 @@ export function userFacing(dir: string, base: string, head?: string, policy?: Re
   let diff: string;
   if (head) {
     headLabel = git(repo, ['rev-parse', '--verify', `${head}^{commit}`]);
-    paths = lines(
-      git(repo, ['diff', '--name-only', '--no-renames', '-z', `${baseSha}...${headLabel}`], false),
-    );
-    changed = changedLines(`${baseSha}...${headLabel}`);
-    diff = diffText(`${baseSha}...${headLabel}`);
+    // From the merge base, as a pull request shows it; `direct` compares base's tree itself.
+    const range = `${baseSha}${direct ? '..' : '...'}${headLabel}`;
+    paths = lines(git(repo, ['diff', '--name-only', '--no-renames', '-z', range], false));
+    changed = changedLines(range);
+    diff = diffText(range);
   } else {
     headLabel = 'working tree';
     const from = git(repo, ['merge-base', baseSha, 'HEAD']);

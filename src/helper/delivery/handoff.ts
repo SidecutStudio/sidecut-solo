@@ -14,10 +14,12 @@ import { existsSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { commonDir, git, spawn, WorkflowError, worktrees } from '../git/git.ts';
 import { atomicJson, now } from '../git/state.ts';
+import type { ReviewPolicy } from '../review/review.ts';
 import {
   lastReviewedBefore,
   loadReview,
   reviewProblems,
+  savedLevelProblems,
   unreviewedCommits,
 } from '../review/reviews.ts';
 import {
@@ -474,6 +476,8 @@ export type AutomergeOptions = {
   method: string;
   /** Unmet permission requirements, as `solo merge` collects them. */
   problems: string[];
+  /** The review setting, so the saved record is held to the level its diff calls for. */
+  policy?: ReviewPolicy;
   require: string[];
   base?: string;
   wait: boolean;
@@ -517,7 +521,11 @@ export async function automerge(repo: string, pr: string, options: AutomergeOpti
         ? unreviewedCommits(below.head, below.after, seen.head)
         : `no review is saved for the PR head ${seen.head}: review it and record it with \`solo review --reviewed-head ${seen.head} --level <level> ...\``,
     );
-  } else reasons.push(...reviewProblems(review));
+  } else
+    reasons.push(
+      ...reviewProblems(review),
+      ...savedLevelProblems(repo, review, options.base, options.policy),
+    );
   // Each required check has to be there, passed or still running: a failed one won't merge, and
   // one missing would leave automerge waiting on nothing or merging without it.
   const unfit = seen.required_checks

@@ -56,7 +56,7 @@ Record the model and effort that ran with `solo review --model "<host> <model> <
 
 After fixes, decide coverage with Review a changed head in [heads-and-records.md](references/heads-and-records.md), then pick the level:
 
-- **After a light or standard review of the whole change:** review the fix diff alone, even with blockers or majors. Its level is what `solo user-facing --base <reviewed-head> --head <new-head>` suggests. That is still never below what the fix diff itself calls for.
+- **After a light or standard review of the whole change:** review the fix diff alone, even with blockers or majors. `solo review` refuses a level below what the fix diff, counted from the last independent review, calls for.
 - **After a deep review, whole or scoped, with blocker or major findings:** review the full change again at deep.
 - **After a deep review with only minor findings:** review the fix diff alone, at the level `solo user-facing --base <reviewed-head> --head <new-head>` suggests. That is still deep when the fix diff touches a deep area.
 - **After a scoped review with blocker or major findings:** review the full change again at its own level, or only the new fix diff if the owner chooses it.
