@@ -84,7 +84,7 @@ dogfood/            scrubbed example records; the full history is in the private
 
 - The product contract is `docs/specification.md`, beside the code it describes; the plugin ships only what installed agents run and read (skills, references, assets, scripts, hooks). This file holds current guidance only; replace stale text rather than adding status ledgers or migration archives.
 - MCP read tools stay read-only. Pushing and deleting merged branches are also MCP tools, so a host whose shell can't reach the remote (Cowork) can use them, but each one only calls the helper, which keeps its own checks. Merging stays a helper command behind Finish.
-- CI runs on GitHub-hosted Linux, and `.solo/config.toml` names the required checks. Actions and downloaded tools stay pinned.
+- CI runs on GitHub-hosted Linux, and `.solo/config.toml` names the required checks. The Windows workflow runs the same check on GitHub-hosted Windows when started by hand; it is never a gate. Actions and downloaded tools stay pinned.
 - The cloud-only dependency bootstrap in `.claude/` stays: it is a repository integration, not an installed plugin file.
 - Claude plugins install through account-synced marketplaces or user scope, never repository plugin overrides.
 

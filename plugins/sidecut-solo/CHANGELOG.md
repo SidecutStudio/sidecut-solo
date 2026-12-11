@@ -2,6 +2,10 @@
 
 ## [0.66.33] - 2026-12-11
 
+### Added
+
+- A Windows workflow, started by hand, runs `npm run check` on GitHub-hosted Windows, free while the repo is public.
+
 ### Fixed
 
 - Solo works on native Windows with Git for Windows. The helper names its own path with forward slashes, so the command a skill or brief prints runs the same in sh, PowerShell and Git Bash.
