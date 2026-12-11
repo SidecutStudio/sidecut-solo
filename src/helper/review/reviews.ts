@@ -6,8 +6,10 @@
 // a review the helper would refuse, the record keeps their words as owner_approval.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { commonDir, gitRun, WorkflowError } from '../git/git.ts';
+import { commonDir, git, gitRun, WorkflowError } from '../git/git.ts';
 import { atomicJson, now } from '../git/state.ts';
+import type { ReviewPolicy } from './review.ts';
+import { userFacing } from './surface.ts';
 
 const REVIEWERS = ['same-agent', 'independent', 'user'];
 export const REVIEW_LEVELS = ['light', 'standard', 'deep'] as const;
@@ -87,11 +89,111 @@ const left = (item: Saved) => `left ${String(findings(item.review))} blocker or 
 const short = (sha: string) => sha.slice(0, 12);
 
 /**
+ * The level and reviewer the reviewed diff calls for, by the rules `solo user-facing` applies (the
+ * review setting included). A whole review covers the change from the merge target. A fix diff runs
+ * from the change's last review by someone other than the agent, so a chain of same-agent fix-diff
+ * passes adds up, and never calls for more than the whole change (a merge from the base adds the
+ * base's own files to it). A standard or deep review needs a reviewer other than the agent that
+ * made the change. With no merge target there is nothing to measure; when Git can't read the diff
+ * (a shallow clone) the review is refused until the history is fetched or the owner approves.
+ */
+function levelRefusals(
+  repo: string,
+  head: string,
+  review: Review,
+  target: string | undefined,
+  records: Saved[],
+  policy?: ReviewPolicy,
+): Refusal[] {
+  if (!target) return [];
+  const fix = review.scope === 'fix-diff';
+  const from = fix
+    ? (records.filter((item) => item.head !== head && item.review.reviewer !== 'same-agent').at(-1)
+        ?.head ?? target)
+    : target;
+  let needed: { level: string; reasons: string[] };
+  try {
+    const whole = userFacing(repo, target, head, policy).review;
+    const part = from === target ? whole : fixDiffLevel(repo, from, target, head, policy);
+    needed = (RANK[part.level] ?? 0) < (RANK[whole.level] ?? 0) ? part : whole;
+  } catch (error) {
+    const why = (error instanceof Error ? error.message : String(error)).split('\n')[0];
+    return [
+      {
+        reason: `Git couldn't read the diff from ${short(from)} to ${short(head)} (${why}), so the review level it calls for is unknown: fetch the missing history (\`git fetch --unshallow\`, or \`--deepen\`) and save the review again. ${APPROVE}`,
+        overrode: 'a review whose diff Git could not read',
+      },
+    ];
+  }
+  const stated = review.level ?? '';
+  const scope = fix ? 'fix diff' : 'change';
+  const why = needed.reasons.join(', ');
+  const out: Refusal[] = [];
+  // A review that states no level (one given inline to merge) is held to the reviewer rule only.
+  if (stated && (RANK[stated] ?? 0) < (RANK[needed.level] ?? 0))
+    out.push({
+      reason: `this ${scope} calls for a ${needed.level} review (${why}), so a ${stated} one doesn't cover it: review it at --level ${needed.level}. ${APPROVE}`,
+      overrode: `a ${stated} review where the ${scope} calls for ${needed.level}`,
+    });
+  const level = Math.max(RANK[stated] ?? 0, RANK[needed.level] ?? 0);
+  if (level >= (RANK.standard ?? 2) && review.reviewer === 'same-agent') {
+    const name = Object.keys(RANK).find((key) => RANK[key] === level) ?? 'standard';
+    out.push({
+      reason: `a ${name} review needs an independent reviewer, not the agent that made the change: start one on the review model and save its review with --reviewer independent. ${APPROVE}`,
+      overrode: `a same-agent review where the ${scope} calls for ${name}`,
+    });
+  }
+  return out;
+}
+
+/**
+ * The level the fix diff from `from` to `head` calls for, without the files a merge of the base
+ * branch brought in: `from` is first replayed onto the change's current merge base (an in-memory
+ * merge, written only as an unreferenced commit), so the diff to `head` is the agent's own work,
+ * conflict resolutions included. When Git can't build it (before 2.38), the plain diff from `from`
+ * stands, which only errs stricter.
+ */
+function fixDiffLevel(
+  repo: string,
+  from: string,
+  target: string,
+  head: string,
+  policy?: ReviewPolicy,
+) {
+  const base = git(repo, ['merge-base', target, head]);
+  if (isAncestor(repo, base, from)) return userFacing(repo, from, head, policy).review;
+  // Status 1 is a merge with conflicts: its tree still comes first, conflict markers and all, so
+  // the agent's resolution counts as its own work and the base's other files don't.
+  const merged = gitRun(repo, ['merge-tree', '--write-tree', from, base]);
+  const tree = merged.stdout.split('\n')[0]?.trim() ?? '';
+  if (merged.code > 1 || merged.code < 0 || !/^[0-9a-f]{40,64}$/.test(tree))
+    return userFacing(repo, from, head, policy).review;
+  let replayed: string;
+  try {
+    // A fixed identity: the commit is never referenced, and the user may have none set.
+    replayed = git(repo, [
+      ...['-c', 'user.name=Sidecut Solo', '-c', 'user.email=solo@localhost'],
+      ...['commit-tree', tree, '-p', from, '-p', base, '-m', 'solo: fix-diff base'],
+    ]);
+  } catch {
+    return userFacing(repo, from, head, policy).review;
+  }
+  return userFacing(repo, replayed, head, policy, { direct: true }).review;
+}
+
+/**
  * What stops `review` of `head`, judged against the saved records of the same change. `fatal`
  * reasons stand whatever the owner says; `refusals` lift with the owner's approval. `round` is
  * the deep round a deep review of the whole change would be.
  */
-function judge(repo: string, head: string, review: Review, cap: number, base?: string) {
+function judge(
+  repo: string,
+  head: string,
+  review: Review,
+  cap: number,
+  base?: string,
+  policy?: ReviewPolicy,
+) {
   const scope = review.scope ?? 'whole';
   const level = review.level;
   const { target, records: linked } = changeReviews(repo, head, base);
@@ -140,6 +242,7 @@ function judge(repo: string, head: string, review: Review, cap: number, base?: s
         overrode: `a ${level ?? 'unlevelled'} review of the whole change, after the fix-diff review of ${short(latest.head)} ${left(latest)}`,
       });
   }
+  refusals.push(...levelRefusals(repo, head, review, target, linked, policy));
   let round: number | undefined;
   if (level === 'deep' && scope === 'whole') {
     const done = linked.filter(
@@ -180,14 +283,20 @@ function judge(repo: string, head: string, review: Review, cap: number, base?: s
  * only by `solo review`, so the refusals stand unless that record's approval covers the same
  * decision.
  */
-export function unsavedReviewProblems(repo: string, review: Review, cap = 3, base?: string) {
+export function unsavedReviewProblems(
+  repo: string,
+  review: Review,
+  cap = 3,
+  base?: string,
+  policy?: ReviewPolicy,
+) {
   const head = review.head ?? '';
   if (!FULL_SHA.test(head) || gitRun(repo, ['cat-file', '-e', `${head}^{commit}`]).code) return [];
   const kept = loadReview(repo, head);
   const filled = kept
     ? { ...review, level: review.level ?? kept.level, scope: review.scope ?? kept.scope }
     : review;
-  const judged = judge(repo, head, filled, cap, base);
+  const judged = judge(repo, head, filled, cap, base, policy);
   const decision = judged.refusals.map((item) => item.overrode).join('; ');
   const approved = kept && approvals(kept).some((given) => decision && given.decision === decision);
   const reasons = [
@@ -214,6 +323,7 @@ export function saveReview(
   base?: string,
   asked = true,
   approved?: string,
+  policy?: ReviewPolicy,
 ) {
   const head = review.head ?? '';
   if (!FULL_SHA.test(head))
@@ -241,7 +351,7 @@ export function saveReview(
     const kept = loadReview(repo, head);
     if (kept) return { path, review: kept };
   }
-  const judged = asked ? judge(repo, head, review, cap, base) : undefined;
+  const judged = asked ? judge(repo, head, review, cap, base, policy) : undefined;
   if (judged?.fatal.length) throw new WorkflowError(`review: ${judged.fatal.join('; ')}`);
   const refusals = judged?.refusals ?? [];
   if (refusals.length && !words)
@@ -469,4 +579,25 @@ export function lastReviewedBefore(repo: string, head: string, base?: string) {
 export function unreviewedCommits(reviewed: string, after: number, head: string): string {
   const range = `${reviewed.slice(0, 12)}..${head.slice(0, 12)}`;
   return `${after} commit${after === 1 ? '' : 's'} after the reviewed head ${reviewed.slice(0, 12)} ${after === 1 ? 'has' : 'have'} no review: review ${range} (the fix diff), then record it with \`solo review --reviewed-head ${head} --level <level> --scope fix-diff ...\``;
+}
+
+/**
+ * Why `solo merge` can't rely on a saved record: the level and reviewer its diff calls for, unless
+ * the owner's recorded approval covers that decision. Records saved before this rule existed are
+ * held to it too.
+ */
+export function savedLevelProblems(
+  repo: string,
+  review: Review,
+  base?: string,
+  policy?: ReviewPolicy,
+): string[] {
+  const head = review.head ?? '';
+  if (!FULL_SHA.test(head)) return [];
+  const { target, records } = changeReviews(repo, head, base);
+  const refusals = levelRefusals(repo, head, review, target, records, policy);
+  const covered = (overrode: string) =>
+    approvals(review).some((given) => (given.decision ?? '').split('; ').includes(overrode));
+  if (refusals.every((item) => covered(item.overrode))) return [];
+  return [`the review saved for ${short(head)}: ${refusals.map((item) => item.reason).join('; ')}`];
 }
