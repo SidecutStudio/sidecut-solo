@@ -258,6 +258,51 @@ describe('automerge handoff', () => {
     expect(asked()).toBe(3);
   });
 
+  test('a damaged answer cache is set aside, and the handoff still holds the turn', () => {
+    const nested = `{"a":${'['.repeat(10_000)}${']'.repeat(10_000)}}`;
+    for (const damaged of [
+      'null',
+      '{"x":null}',
+      '[1]',
+      '{"a":{"at":1,"pr":null}}',
+      'not json',
+      nested,
+    ]) {
+      const repo = soloRepo({ pushed: true });
+      recorded(repo);
+      writeFileSync(join(repo, '.git', 'solo-branch-pr.json'), damaged);
+      fakeGh([branchView('OPEN', [], true)]);
+      expect(hook(stop(repo), scratch())?.decision).toBe('block');
+    }
+  });
+
+  // Only an answer the guard would have written is reused: an open, handed-off PR, asked about
+  // before now.
+  test('a kept answer it would never have written is asked about again', () => {
+    for (const pr of [
+      { number: 461, open: true },
+      { number: 461, open: false, handedOff: true },
+    ]) {
+      const repo = soloRepo({ pushed: true });
+      recorded(repo);
+      const key = `${git(repo, ['rev-parse', '--abbrev-ref', 'HEAD'])}@${git(repo, ['rev-parse', 'HEAD'])}`;
+      writeFileSync(
+        join(repo, '.git', 'solo-branch-pr.json'),
+        JSON.stringify({ [key]: { at: Date.now(), pr } }),
+      );
+      fakeGh([branchView('OPEN', [], true)]);
+      expect(hook(stop(repo), scratch())?.decision).toBe('block');
+      expect(existsSync(join(handoffs(repo), 'pr-461.json'))).toBe(true);
+    }
+  });
+
+  test('a branch with no handed-off PR writes no answer cache', () => {
+    const repo = soloRepo({ pushed: true });
+    fakeGh([branchView('OPEN', ['bug'], false)]);
+    expect(hook(stop(repo), scratch())).toBeNull();
+    expect(existsSync(join(repo, '.git', 'solo-branch-pr.json'))).toBe(false);
+  });
+
   test('a handoff made outside Solo is seen on the next Stop, never hidden by a kept answer', () => {
     const repo = soloRepo({ pushed: true });
     const home = scratch();
