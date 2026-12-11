@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.66.19] - 2026-12-10
+
+### Fixed
+
+- After a merge that publishes, a turn no longer ends while nothing waits on the release or tag the merge commit starts. `solo merge`, `solo automerge` and `solo wait-merge` record such a merge (publication effect `automatic`) for the turn guard, and their `next` names the new `solo wait-runs MERGE_COMMIT`. It waits for every workflow run on that commit to finish with none new for a while (a release that runs after the checks starts only once they finish), names each run that didn't pass, and clears the record. The turn guard holds the turn on that record, as it does on a handoff, until a live `wait-runs` watches it. `wait-runs --stop-waiting REASON` gives up for a run that waits on the user, and the guard drops a record a day old.
+
 ## [0.66.18] - 2026-12-10
 
 ### Fixed

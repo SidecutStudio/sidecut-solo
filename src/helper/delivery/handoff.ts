@@ -165,6 +165,8 @@ export type WaitResult = {
   pending_checks?: string[];
   /** The worktree `solo automerge` handed the reviewed head off from, when it merged at that head. */
   handed_off_from?: string;
+  /** What merging publishes, as the handoff recorded it. */
+  publication_effect?: string;
   commands?: ReturnType<typeof failedCheckSteps>['commands'];
   next: string;
 };
@@ -220,6 +222,9 @@ export async function waitMerge(
           status: moved ? 'merged-unreviewed' : 'merged',
           ...(reviewed ? { handed_off_from: String(handoff.worktree) } : {}),
           ...(view.mergeCommit?.oid ? { merge_commit: view.mergeCommit.oid } : {}),
+          ...(typeof handoff.publication_effect === 'string'
+            ? { publication_effect: handoff.publication_effect }
+            : {}),
           next: moved
             ? `It merged at ${seen.head.slice(0, 12)}, not the reviewed ${handedHead.slice(0, 12)}: review ${handedHead.slice(0, 12)}..${seen.head.slice(0, 12)} now and tell the user what merged unreviewed and what you found, before the steps after the merge.`
             : 'Carry on with the steps after the merge: confirm the merged head, then every requested release, deployment and cleanup.',
@@ -485,6 +490,8 @@ export type AutomergeOptions = {
   intervalS: number;
   /** Seconds GitHub gets to start workflow runs for the head before the PR is closed and reopened. */
   runsDueS: number;
+  /** What merging publishes, kept on the record so a later wait-merge knows a release is owed. */
+  publicationEffect?: string;
 };
 
 /**
@@ -654,6 +661,7 @@ export async function automerge(repo: string, pr: string, options: AutomergeOpti
     // Without it, handing the PR back after a failed check would use the default method.
     ...(options.label ? {} : { method: options.method }),
     worktree: git(repo, ['rev-parse', '--show-toplevel']),
+    ...(options.publicationEffect ? { publication_effect: options.publicationEffect } : {}),
     at: now(),
     blocks: 0,
   });
