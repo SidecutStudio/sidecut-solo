@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { git, inventory } from '../../src/helper/git/git.ts';
+import { git, gitRun, inventory } from '../../src/helper/git/git.ts';
 import { cli, commit, fakeGh, makeRepo, type Rule, scratch, settingsPath } from './fixture.ts';
 import { PR, provider, restPr } from './gh-replies.ts';
 
@@ -978,6 +978,27 @@ describe('the level and reviewer a diff calls for', () => {
     expect(save(repo, 'same-agent', 'light', ['--scope', 'fix-diff']).stderr).toContain(
       'needs an independent reviewer',
     );
+  }, 30_000);
+
+  test('a conflicted merge of the base counts only its resolution, with no Git identity set', () => {
+    const { repo } = makeRepo();
+    git(repo, ['checkout', '-q', '-b', 'feature']);
+    commit(repo, 'shared.ts', 'feature\n', 'shared on feature');
+    code(repo, 2);
+    expect(save(repo, 'independent', 'standard').code).toBe(0);
+    git(repo, ['checkout', '-q', 'main']);
+    commit(repo, 'shared.ts', 'main\n', 'shared on main');
+    commit(repo, 'main1.ts', '1\n', 'main 1');
+    commit(repo, 'main2.ts', '2\n', 'main 2');
+    git(repo, ['checkout', '-q', 'feature']);
+    gitRun(repo, ['merge', '-q', '--no-edit', 'main']);
+    writeFileSync(join(repo, 'shared.ts'), 'feature and main\n');
+    git(repo, ['add', 'shared.ts']);
+    git(repo, ['commit', '-q', '--no-edit']);
+    git(repo, ['config', 'user.useConfigOnly', 'true']);
+    git(repo, ['config', '--unset', 'user.name']);
+    git(repo, ['config', '--unset', 'user.email']);
+    expect(save(repo, 'same-agent', 'light', ['--scope', 'fix-diff']).code).toBe(0);
   }, 30_000);
 
   test('same-agent fix-diff passes add up until the change calls for an independent reviewer', () => {

@@ -2860,18 +2860,15 @@ function levelRefusals(repo, head, review, target, records, policy) {
 function fixDiffLevel(repo, from, target, head, policy) {
   const base = git(repo, ["merge-base", target, head]);
   if (isAncestor(repo, base, from)) return userFacing(repo, from, head, policy).review;
+  const merged = gitRun(repo, ["merge-tree", "--write-tree", from, base]);
+  const tree = merged.stdout.split("\n")[0]?.trim() ?? "";
+  if (merged.code > 1 || merged.code < 0 || !/^[0-9a-f]{40,64}$/.test(tree))
+    return userFacing(repo, from, head, policy).review;
   let replayed;
   try {
-    const tree = git(repo, ["merge-tree", "--write-tree", from, base]).split("\n")[0] ?? "";
     replayed = git(repo, [
-      "commit-tree",
-      tree,
-      "-p",
-      from,
-      "-p",
-      base,
-      "-m",
-      "solo: fix-diff base"
+      ...["-c", "user.name=Sidecut Solo", "-c", "user.email=solo@localhost"],
+      ...["commit-tree", tree, "-p", from, "-p", base, "-m", "solo: fix-diff base"]
     ]);
   } catch {
     return userFacing(repo, from, head, policy).review;

@@ -149,8 +149,9 @@ function levelRefusals(
 /**
  * The level the fix diff from `from` to `head` calls for, without the files a merge of the base
  * branch brought in: `from` is first replayed onto the change's current merge base (an in-memory
- * merge, written only as an unreferenced commit), so the diff to `head` is the agent's own work.
- * When that merge conflicts, the plain diff from `from` stands, which only errs stricter.
+ * merge, written only as an unreferenced commit), so the diff to `head` is the agent's own work,
+ * conflict resolutions included. When Git can't build it (before 2.38), the plain diff from `from`
+ * stands, which only errs stricter.
  */
 function fixDiffLevel(
   repo: string,
@@ -161,18 +162,18 @@ function fixDiffLevel(
 ) {
   const base = git(repo, ['merge-base', target, head]);
   if (isAncestor(repo, base, from)) return userFacing(repo, from, head, policy).review;
+  // Status 1 is a merge with conflicts: its tree still comes first, conflict markers and all, so
+  // the agent's resolution counts as its own work and the base's other files don't.
+  const merged = gitRun(repo, ['merge-tree', '--write-tree', from, base]);
+  const tree = merged.stdout.split('\n')[0]?.trim() ?? '';
+  if (merged.code > 1 || merged.code < 0 || !/^[0-9a-f]{40,64}$/.test(tree))
+    return userFacing(repo, from, head, policy).review;
   let replayed: string;
   try {
-    const tree = git(repo, ['merge-tree', '--write-tree', from, base]).split('\n')[0] ?? '';
+    // A fixed identity: the commit is never referenced, and the user may have none set.
     replayed = git(repo, [
-      'commit-tree',
-      tree,
-      '-p',
-      from,
-      '-p',
-      base,
-      '-m',
-      'solo: fix-diff base',
+      ...['-c', 'user.name=Sidecut Solo', '-c', 'user.email=solo@localhost'],
+      ...['commit-tree', tree, '-p', from, '-p', base, '-m', 'solo: fix-diff base'],
     ]);
   } catch {
     return userFacing(repo, from, head, policy).review;
