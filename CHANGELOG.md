@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.66.11] - 2026-12-10
+
+### Fixed
+
+- Skills name Solo's MCP read tools before the helper commands that do the same job: `get_settings` before `solo config`, `get_work_state` before `solo inventory`, `get_pr_checks` before `solo checks` and `get_user_facing_changes` before `solo user-facing`. Where the host defers them, as Claude Code does with many connectors loaded, the settings guide says to load them by name through its tool search first. The helper stays for every change and for hosts without the tools.
+
 ## [0.66.10] - 2026-12-10
 
 ### Fixed
