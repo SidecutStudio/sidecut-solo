@@ -7745,7 +7745,7 @@ async function main(argv) {
         notes: plan.notes,
         diff,
         ...written || !plan.changes.length ? {} : {
-          next: "Nothing is written yet. Show the user this diff and stop: rerun with --write only after their yes to it, in a reply that came after they saw it. A request to set up or refresh the settings isn't that yes, and neither is a hand edit of the file instead."
+          next: mode === "answer" ? "Nothing is written yet. Rerun with --write to save the user's answers; their reply to the setting's question is the yes." : "Nothing is written yet. Show the user this diff and stop: rerun with --write only after their yes to it, in a reply that came after they saw it. A request to set up or refresh the settings isn't that yes, and neither is a hand edit of the file instead."
         }
       };
       break;

@@ -287,6 +287,10 @@ describe('.solo/config.toml', () => {
     expect(shown.next).toMatch(/stop: rerun with --write only after their yes/);
     expect(shown.next).toMatch(/refresh the settings isn't that yes/);
     expect(config(repo, '--refresh', '--write').next).toBeUndefined();
+    // An answer dry run needs no second yes: the user's reply to the question was it.
+    const answered = config(repo, '--answer', 'review_effort="high"');
+    expect(answered.written).toBe(false);
+    expect(answered.next).toMatch(/their reply to the setting's question is the yes/);
     const text = readFileSync(join(repo, '.solo/config.toml'), 'utf8');
     // No version line counts as 1, and a rebuild leaves it there until the new keys are answered.
     expect(text.split('\n')[0]).toBe('# solo-template-version: 1');

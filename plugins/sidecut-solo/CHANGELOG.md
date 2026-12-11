@@ -5,7 +5,7 @@
 ### Fixed
 
 - solo-setup stops at its comparison table until the user answers it: `--write`, hand edits to settings or a pack ref, instruction edits and commits all wait for that yes. A request to set up or refresh the settings no longer counts as the yes.
-- `solo config --init`, `--migrate`, `--refresh` and `--answer` say in `next` that nothing is written yet and that `--write` waits for the user's yes to the diff shown.
+- `solo config --init`, `--migrate` and `--refresh` say in `next` that nothing is written yet and that `--write` waits for the user's yes to the diff shown; `--answer` says the user's reply to the setting's question is that yes. Hands-off runs stop and ask before a settings write.
 
 ## [0.66.6] - 2026-12-10
 
