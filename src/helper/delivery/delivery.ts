@@ -611,6 +611,81 @@ export function validatePr(pr: string): void {
   }
 }
 
+export type VersionClaim = { pr: number; branch: string; version_path: string; version: string };
+
+/**
+ * Open pull requests, other than this branch's own, whose head sets one of these files to the
+ * version this checkout claims: two PRs that both bump to it would both pass the base-branch check.
+ * Each head is fetched from `refs/pull/N/head` on `remote` to read the file. Null when GitHub or
+ * the fetch can't be read, so the caller can say the claims went unchecked.
+ */
+export function versionClaims(
+  repo: string,
+  remote: string,
+  versions: { version_path: string; local_version: string }[],
+): VersionClaim[] | null {
+  const api = prApi('1');
+  let pages: Json;
+  try {
+    pages = gh(repo, [
+      'api',
+      ...api.host,
+      `${api.repoPath}/pulls?state=open&per_page=100`,
+      '--paginate',
+      '--slurp',
+    ]);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(pages)) return null;
+  const head = git(repo, ['rev-parse', 'HEAD']);
+  const branch = gitRun(repo, ['symbolic-ref', '--quiet', '--short', 'HEAD']).stdout.trim();
+  const others = pages
+    .flatMap((page: Json) => (Array.isArray(page) ? page : [page]))
+    .filter(
+      (item: Json) =>
+        Number.isInteger(item?.number) &&
+        SHA.test(String(item?.head?.sha ?? '')) &&
+        item.head.sha !== head &&
+        !(
+          item.head.ref === branch &&
+          Boolean(item.head.repo?.full_name) &&
+          item.head.repo.full_name === item.base?.repo?.full_name
+        ),
+    );
+  if (!others.length) return [];
+  const fetched = spawn(
+    [
+      ...['git', '-C', repo, 'fetch', '--no-tags', '--quiet', remote],
+      ...others.map((item: Json) => `refs/pull/${item.number}/head`),
+    ],
+    undefined,
+    undefined,
+    60_000,
+  );
+  if (fetched.code) return null;
+  const claims: VersionClaim[] = [];
+  for (const item of others)
+    for (const { version_path, local_version } of versions) {
+      const shown = gitRun(repo, ['show', `${item.head.sha}:${version_path}`]);
+      if (shown.code) continue;
+      let version: unknown;
+      try {
+        version = JSON.parse(shown.stdout).version;
+      } catch {
+        continue;
+      }
+      if (version === local_version)
+        claims.push({
+          pr: item.number,
+          branch: String(item.head.ref ?? ''),
+          version_path,
+          version,
+        });
+    }
+  return claims;
+}
+
 /** The `gh api` arguments for a PR given as a number (this repo) or an HTTPS URL. */
 export function prApi(pr: string): { host: string[]; repoPath: string; prPath: string } {
   const url = pr.match(/^https:\/\/([^/]+)\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)$/);
