@@ -52,6 +52,7 @@ import {
 import { userFacing } from './review/surface.ts';
 import { DEFAULTS, KEYS, load, MERGE_METHODS } from './settings/config.ts';
 import { docsCheck } from './settings/docs.ts';
+import { explainSettings } from './settings/explain.ts';
 import { cachedLister, HOSTS, models, stalePins, TIERS } from './settings/models.ts';
 import { retiredNames } from './settings/names.ts';
 import { packsCommand } from './settings/packs.ts';
@@ -112,6 +113,11 @@ const COMMANDS: Record<string, Spec> = {
       },
       refresh: { kind: 'flag', about: 'rebuild .solo/config.toml on the current template' },
       write: { kind: 'flag', about: 'make the change shown instead of only showing it' },
+      explain: {
+        kind: 'flag',
+        about:
+          'list every setting with the value in use, where it came from (repo, local, personal or default), its default, what it does and any value it hides',
+      },
     },
   },
   models: {
@@ -814,6 +820,14 @@ async function main(argv: string[]): Promise<number> {
       const mode = modes[0];
       if (args.personal && mode !== 'answer')
         throw new WorkflowError('config: --personal goes with --answer');
+      if (args.explain) {
+        if (mode || args.write || args.set)
+          throw new WorkflowError(
+            'config: --explain goes alone; it shows settings and changes nothing',
+          );
+        result = { ...explainSettings(loaded), problems: loaded.problems };
+        break;
+      }
       if (!mode) {
         if (args.write || args.set)
           throw new WorkflowError(

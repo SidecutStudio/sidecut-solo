@@ -19,7 +19,7 @@ Resolve the actual Git checkout and run `solo config`. If called by another skil
 
 ## Steps
 
-1. Read repository instructions and run `solo config` and `solo retired-names`. Note settings sources, values, problems and retired Solo names. Read TOML directly if the helper cannot run. Confirm the repository, active checkout and ref, and settings paths before proposing changes.
+1. Read repository instructions and run `solo config`, `solo config --explain` and `solo retired-names`. Note settings sources, values, problems and retired Solo names. `--explain` lists every setting with the value in use, its source (repo, local, personal or default), its default, its meaning and any value it hides. Read TOML directly if the helper cannot run. Confirm the repository, active checkout and ref, and settings paths before proposing changes.
    Record the repository and ref you inspected, the settings and instruction paths you found, and the capabilities this task needs, including the GitHub or host access the work actually uses.
 2. Inspect current manifests, task runners and CI for real check commands. Prefer the command CI actually runs and preserve the project's tools.
    Run `solo docs-check` and offer it as a `docs` entry under `[checks]`, with `--one-sentence-per-line` when the project keeps one sentence per line. The helper's path is per machine, so a project that wants CI to fail on stale docs needs its own test.

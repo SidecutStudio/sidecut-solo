@@ -8,7 +8,7 @@ import { git } from '../git/git.ts';
 import { REVIEW_POLICIES } from '../review/review.ts';
 import { PIN_KEYS, TIERS } from './models.ts';
 
-const LAYERS = ['.solo/config.toml', '.solo/config.local.toml'] as const;
+export const LAYERS = ['.solo/config.toml', '.solo/config.local.toml'] as const;
 /** The settings files before .solo/ (0.49.0). Solo 0.50.0 stopped reading them. */
 const OLD_LAYERS = ['solo-workflow.toml', 'solo-workflow.local.toml'] as const;
 /** The file that holds the team's settings: packs declared there are the repo's own. */
