@@ -1,11 +1,13 @@
 // Session context: a new session hears about unanswered settings, stale pins and an unfinished
 // task in one line, and a summarized session gets back the task state saved just before it.
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { git } from '../src/helper/git/git.ts';
 import { TEMPLATE_VERSION } from '../src/helper/settings/config.ts';
+import { fakeCommand, homeEnv, pathWith } from './env.ts';
 import {
   cli,
   commit,
@@ -27,7 +29,7 @@ const FIXTURES = join(import.meta.dirname, 'fixtures', 'models');
 function hook(script: string, input: unknown, home: string, env: Record<string, string> = {}) {
   const done = spawnSync('node', [script], {
     input: typeof input === 'string' ? input : JSON.stringify(input),
-    env: { ...process.env, HOME: home, ...env },
+    env: { ...process.env, ...homeEnv(home), ...env },
     encoding: 'utf8',
   });
   expect(done.status).toBe(0);
@@ -109,7 +111,7 @@ describe('session start', () => {
     // A slow start leaves a part-millisecond budget, which a child process's timeout must not get.
     const slow = join(scratch(), 'slow.mjs');
     writeFileSync(slow, 'const end = Date.now() + 700;\nwhile (Date.now() < end);\n');
-    const env = { NODE_OPTIONS: `--import=${slow}` };
+    const env = { NODE_OPTIONS: `--import=${pathToFileURL(slow).href}` };
     expect(context(repo, scratch(), 'startup', 's1', env)).toContain('new setting');
   });
 
@@ -132,11 +134,10 @@ describe('session start', () => {
       ['codex', 'codex-debug-models.json'],
       ['agy', 'agy-models.txt'],
     ] as const) {
-      writeFileSync(join(bin, name), `#!/bin/sh\ncat ${JSON.stringify(join(FIXTURES, file))}\n`);
-      chmodSync(join(bin, name), 0o755);
+      fakeCommand(bin, name, `#!/bin/sh\ncat ${JSON.stringify(join(FIXTURES, file))}\n`);
     }
     const repo = currentRepo('agy_review_model = "flash"\n');
-    const line = context(repo, scratch(), 'resume', 's1', { PATH: `${bin}:${process.env.PATH}` });
+    const line = context(repo, scratch(), 'resume', 's1', { PATH: pathWith(bin) });
     expect(line).toContain('`agy_review_model`');
     expect(line).toContain('`get_settings` (or `solo config`) gives the fix');
   });
@@ -346,6 +347,45 @@ describe('across a summary', () => {
     expect(state.helper).toBe(LAUNCHER);
     expect(state.checkouts.map((entry: { checkout: string }) => entry.checkout)).toEqual([repo]);
     expect(existsSync(join(other, '.git', 'solo-saved-task'))).toBe(false);
+  });
+
+  test.runIf(process.platform === 'win32')(
+    'a launcher run from a Windows drive path counts, with either slash',
+    () => {
+      const forward = LAUNCHER.replaceAll('\\', '/');
+      for (const launcher of [forward, LAUNCHER]) {
+        const repo = currentRepo();
+        const path = transcript(scratch(), [`sh "${launcher}" checks 3 --repo ${repo}`]);
+        expect(hook(SAVE, preCompact(scratch(), path), scratch())).toBe('');
+        const state = JSON.parse(
+          readFileSync(join(repo, '.git', 'solo-saved-task', 's1.json'), 'utf8'),
+        );
+        expect(state.helper).toBe(launcher);
+      }
+    },
+  );
+
+  test('a bin/solo counts only beside Solo’s bundled helper', () => {
+    const plugin = scratch();
+    mkdirSync(join(plugin, 'bin'));
+    mkdirSync(join(plugin, 'scripts'));
+    writeFileSync(join(plugin, 'bin', 'solo'), '');
+    writeFileSync(join(plugin, 'scripts', 'solo.mjs'), '');
+    const ours = join(plugin, 'bin', 'solo');
+    const stray = join(scratch(), 'bin', 'solo');
+    mkdirSync(join(stray, '..'));
+    writeFileSync(stray, '');
+    const repo = currentRepo();
+    const path = transcript(scratch(), [
+      `sh "${ours}" checks 3 --repo ${repo}`,
+      // Another program called solo, run as a launcher would be, isn't Solo's helper.
+      `${stray} status`,
+    ]);
+    expect(hook(SAVE, preCompact(scratch(), path), scratch())).toBe('');
+    const state = JSON.parse(
+      readFileSync(join(repo, '.git', 'solo-saved-task', 's1.json'), 'utf8'),
+    );
+    expect(state.helper).toBe(ours);
   });
 
   test('a skill named only in relayed text is not the session’s', () => {

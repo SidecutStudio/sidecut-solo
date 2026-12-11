@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { run } from '../../src/helper/git/execution.ts';
 import { commonDir, git, inventory } from '../../src/helper/git/git.ts';
@@ -42,7 +43,7 @@ describe('task records', () => {
     store.start('Survive stop', []);
     const lib = join(import.meta.dirname, '..', '..', 'src/helper/git/state.ts');
     const script = `
-      import { Store, atomicJson } from ${JSON.stringify(lib)};
+      import { Store, atomicJson } from ${JSON.stringify(pathToFileURL(lib).href)};
       const s = new Store(process.argv[2], 'interrupted');
       s.writer(() => {
         const d = s.load();

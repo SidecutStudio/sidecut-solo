@@ -6,10 +6,11 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { commonDir, git } from '../src/helper/git/git.ts';
 import { answer, workOf } from '../src/server/page.ts';
+import { stubHome } from './env.ts';
 import { commit, makeRepo, scratch } from './helpers/fixture.ts';
 
 // A fixture without settings must not inherit the developer's personal preferences.
-beforeEach(() => vi.stubEnv('HOME', scratch()));
+beforeEach(() => stubHome(scratch()));
 afterEach(() => vi.unstubAllEnvs());
 
 /** A checkout with one of each thing Desk shows, and its pushed remote. */

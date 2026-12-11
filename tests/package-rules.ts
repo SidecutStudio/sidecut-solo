@@ -1,6 +1,6 @@
 // What makes plugins/sidecut-solo a valid package. Used by the package tests and scripts/package.ts.
 import { lstat, readdir, readFile } from 'node:fs/promises';
-import { dirname, join, relative } from 'node:path';
+import { join, posix, relative, sep } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 
 export const PLUGIN = join(import.meta.dirname, '..', 'plugins', 'sidecut-solo');
@@ -14,7 +14,8 @@ export async function packageFiles(root: string): Promise<string[]> {
       if (IGNORED.has(entry.name)) continue;
       const path = join(dir, entry.name);
       if (entry.isDirectory()) await walk(path);
-      else out.push(relative(root, path));
+      // Forward slashes on every platform: the rules below name package paths that way.
+      else out.push(relative(root, path).split(sep).join('/'));
     }
   }
   await walk(root);
@@ -175,7 +176,7 @@ export async function packageErrors(root: string): Promise<string[]> {
       errors.push(`${file}: names ${ROOT_VARIABLE}, which Claude Code fills in only in SKILL.md`);
     for (const [, target] of text.matchAll(/\]\(([^)#\s]+)(?:#[^)]*)?\)/g)) {
       if (!target || /^[a-z]+:/.test(target) || target.startsWith('/')) continue;
-      const resolved = relative(root, join(root, dirname(file), target));
+      const resolved = posix.normalize(posix.join(posix.dirname(file), target));
       if (resolved.startsWith('..')) errors.push(`${file}: link leaves the plugin: ${target}`);
       else if (!files.includes(resolved) && !files.some((f) => f.startsWith(`${resolved}/`))) {
         errors.push(`${file}: broken link ${target}`);

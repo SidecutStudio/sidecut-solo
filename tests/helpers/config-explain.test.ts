@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { KEYS } from '../../src/helper/settings/config.ts';
 import { meanings } from '../../src/helper/settings/explain.ts';
 import { templatePath } from '../../src/helper/settings/settings-file.ts';
+import { stubHome } from '../env.ts';
 import { cli, makeRepo, scratch } from './fixture.ts';
 
 function write(root: string, files: Record<string, string>) {
@@ -34,7 +35,7 @@ describe('solo config --explain', () => {
   let home: string;
   beforeEach(() => {
     home = scratch();
-    vi.stubEnv('HOME', home);
+    stubHome(home);
   });
   afterEach(() => vi.unstubAllEnvs());
 

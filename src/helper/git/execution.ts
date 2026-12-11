@@ -1,5 +1,5 @@
 // Bounded commands with intent recorded before execution and no blind replay.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { inventory, WorkflowError } from './git.ts';
 import { type Action, now, type Store } from './state.ts';
@@ -12,15 +12,29 @@ function tail(chunks: Buffer[]): string {
 
 type Outcome = { code: number | null; stdout: string; stderr: string; timedOut: boolean };
 
+const WINDOWS = process.platform === 'win32';
+
+/** Stops a command and every process it started. */
+function stopTree(pid: number): void {
+  try {
+    // Windows has no process groups; taskkill /T follows the tree of processes the command started.
+    if (WINDOWS) spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore' });
+    else process.kill(-pid, 'SIGKILL');
+  } catch {}
+}
+
 /**
- * Runs argv in its own process group so a timeout stops every descendant before effects are
- * snapshotted. Pipes inherited by descendants keep the command pending until they close.
+ * Runs argv in its own process group (on Windows, its own process tree) so a timeout stops every
+ * descendant before effects are snapshotted. Pipes inherited by descendants keep the command
+ * pending until they close.
  */
 function execute(argv: string[], cwd: string, timeoutMs: number): Promise<Outcome> {
   return new Promise((done, fail) => {
     const child = spawn(argv[0] as string, argv.slice(1), {
       cwd,
-      detached: true,
+      // Detached on Windows would open a console window instead of making a group.
+      detached: !WINDOWS,
+      windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     const out: Buffer[] = [];
@@ -41,9 +55,7 @@ function execute(argv: string[], cwd: string, timeoutMs: number): Promise<Outcom
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = true;
-      try {
-        process.kill(-(child.pid as number), 'SIGKILL');
-      } catch {}
+      stopTree(child.pid as number);
       // A descendant that left the process group may still hold the pipes; stop waiting on them.
       child.stdout.destroy();
       child.stderr.destroy();

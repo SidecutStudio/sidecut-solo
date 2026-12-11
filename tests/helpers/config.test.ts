@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { load } from '../../src/helper/settings/config.ts';
+import { stubHome } from '../env.ts';
 import { cli, makeRepo, scratch } from './fixture.ts';
 
 function write(repo: string, files: Record<string, string>) {
@@ -12,7 +13,7 @@ function write(repo: string, files: Record<string, string>) {
 }
 
 describe('settings', () => {
-  beforeEach(() => vi.stubEnv('HOME', scratch()));
+  beforeEach(() => stubHome(scratch()));
   afterEach(() => vi.unstubAllEnvs());
 
   test('a fresh repository offers setup and has neutral defaults', () => {

@@ -37,7 +37,7 @@ import {
   worktrees,
   worktreeWarnings,
 } from './git/git.ts';
-import { pluginRoot } from './git/paths.ts';
+import { launcher, pluginRoot } from './git/paths.ts';
 import { defaultTask, type GateAnswers, liveGate, Store, type Task } from './git/state.ts';
 import { textReport } from './review/present.ts';
 import { qaCommand } from './review/qa.ts';
@@ -705,7 +705,7 @@ function reviewFrom(
 
 /** The paragraph a parent pastes into a sub-agent's brief for delivery in this repo. */
 function brief(repo: string, settings: ReturnType<typeof load>['config']): string {
-  const solo = `sh ${JSON.stringify(join(pluginRoot, 'scripts', 'solo'))}`;
+  const solo = `sh ${JSON.stringify(launcher)}`;
   const checks = settings.required_checks?.length
     ? settings.required_checks.join(', ')
     : "the base branch's protection rules";
@@ -1277,7 +1277,7 @@ if (import.meta.main) {
     console.error(`Blocked: ${message}`);
     if (name === 'merge')
       console.error(
-        `Merges follow solo-ship, which lists every requirement: read ${join(pluginRoot, 'skills', 'solo-ship', 'SKILL.md')}`,
+        `Merges follow solo-ship, which lists every requirement: read ${join(pluginRoot, 'skills', 'solo-ship', 'SKILL.md').replaceAll('\\', '/')}`,
       );
     process.exit(2);
   }

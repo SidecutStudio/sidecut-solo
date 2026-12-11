@@ -154,9 +154,11 @@ test.each(['references/hands-off.md', 'skills/solo-ship/SKILL.md'])(
 
 test('every file naming the user-input guide is in the pointer list', async () => {
   const { readdir } = await import('node:fs/promises');
-  const files = (await readdir(PLUGIN, { recursive: true })).filter(
-    (f) => f.endsWith('.md') && !f.endsWith('user-input.md') && !f.endsWith('CHANGELOG.md'),
-  );
+  const files = (await readdir(PLUGIN, { recursive: true }))
+    .map((f) => f.replaceAll('\\', '/'))
+    .filter(
+      (f) => f.endsWith('.md') && !f.endsWith('user-input.md') && !f.endsWith('CHANGELOG.md'),
+    );
   const naming: string[] = [];
   for (const f of files)
     if ((await readFile(join(PLUGIN, f), 'utf8')).includes('user-input.md')) naming.push(f);

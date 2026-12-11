@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import { git } from '../src/helper/git/git.ts';
 import { Store } from '../src/helper/git/state.ts';
+import { homeEnv } from './env.ts';
 import {
   cli,
   commit,
@@ -42,7 +43,7 @@ function soloRepo({ pushed = false } = {}) {
 function hook(input: Record<string, unknown>, home: string, event = 'Stop', hooks = HOOKS) {
   const done = spawnSync('node', [join(hooks, SCRIPT[event] as string)], {
     input: JSON.stringify(input),
-    env: { ...process.env, HOME: home },
+    env: { ...process.env, ...homeEnv(home) },
     encoding: 'utf8',
   });
   expect(done.status).toBe(0);
@@ -1466,6 +1467,32 @@ describe('named skills', () => {
     expect(raised?.decision).toBe('block');
     expect(raised?.reason).toContain('sidecut-solo:solo-ship');
     expect(raised?.reason).not.toContain('solo-review-code');
+  });
+
+  test('Codex on Windows reading SKILL.md through PowerShell, with backslashes, counts as loaded', () => {
+    const home = scratch();
+    const repo = scratch();
+    hook(
+      { ...prompt(repo, 'Then /sidecut-solo:solo-ship.', 'w1'), turn_id: 't' },
+      home,
+      'UserPromptSubmit',
+    );
+    hook(
+      {
+        hook_event_name: 'PostToolUse',
+        session_id: 'w1',
+        turn_id: 't',
+        cwd: repo,
+        tool_name: 'Bash',
+        tool_input: {
+          command:
+            'Get-Content -Raw C:\\Users\\a\\.codex\\plugins\\cache\\sidecut\\sidecut-solo\\0.66.33\\skills\\solo-ship\\SKILL.md',
+        },
+      },
+      home,
+      'PostToolUse',
+    );
+    expect(hook({ ...stop(repo, 'w1'), turn_id: 't' }, home)).toBeNull();
   });
 
   test('a huge run of one character is read quickly', () => {

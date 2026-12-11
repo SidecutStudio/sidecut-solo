@@ -55,7 +55,7 @@ describe('a merge that publishes', () => {
     expect(JSON.parse(waitRuns(repo).stdout).status).toBe('runs-passed');
     expect(calls()[0]).toContain('--repo');
     expect(calls()[0]).toContain('o/r');
-  }, 30_000);
+  });
 
   test("wait-runs refuses a record whose repo isn't a plain GitHub owner/name", () => {
     const { repo } = makeRepo();
@@ -71,7 +71,7 @@ describe('a merge that publishes', () => {
       expect(refused.stderr).toContain("isn't a GitHub owner/name");
       expect(calls()).toEqual([]);
     }
-  }, 30_000);
+  });
 
   // A run waiting on an approval only the user can give would otherwise hold every later turn.
   test('--stop-waiting clears the record with a reason, and a timeout keeps it', () => {
@@ -96,7 +96,7 @@ describe('a merge that publishes', () => {
     );
     expect(stopped.status).toBe('stopped');
     expect(existsSync(record(repo))).toBe(false);
-  }, 30_000);
+  });
 
   test('a timeout too short to settle is refused', () => {
     const { repo } = makeRepo();
@@ -134,7 +134,7 @@ describe('a merge that publishes', () => {
     expect(result.status).toBe('runs-passed');
     expect(result.runs.map((item: { name: string }) => item.name)).toEqual(['Check', 'Release']);
     expect(existsSync(record(repo))).toBe(false);
-  }, 30_000);
+  });
 
   test('wait-runs names a run that failed, and says when the commit started none', () => {
     const { repo } = makeRepo();
@@ -145,5 +145,5 @@ describe('a merge that publishes', () => {
     const other = makeRepo().repo;
     fakeGh(runList([]));
     expect(JSON.parse(waitRuns(other).stdout).status).toBe('no-runs');
-  }, 30_000);
+  });
 });

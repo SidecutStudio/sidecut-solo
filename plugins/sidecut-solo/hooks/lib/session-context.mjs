@@ -26,7 +26,7 @@ import {
   statSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { normal, readJson, sessionFile, userOnly, userOnlyAsk, writeJson } from './turn-guard.mjs';
 
@@ -81,7 +81,10 @@ export function checkout(dir) {
       '--show-toplevel',
       '--git-common-dir',
       '--git-dir',
-    ]).split('\n');
+    ])
+      .split('\n')
+      // Git prints C:/ paths on Windows; task records and Node use the platform's own form.
+      .map((path) => resolve(path));
     // A repo with no commits yet has no head, and is still a checkout.
     let head;
     let branch;
@@ -218,7 +221,7 @@ function ends(path, head = 1 << 20, tail = 4 << 20) {
 
 function expand(path) {
   const home = homedir();
-  return path.replace(/^(?:~|\$\{HOME\}|\$HOME)(?=\/|$)/, home);
+  return path.replace(/^(?:~|\$\{HOME\}|\$HOME)(?=[\\/]|$)/, home);
 }
 
 const COMMAND_KEYS = new Set(['command', 'cmd', 'CommandLine']);
@@ -255,9 +258,21 @@ function commands(text) {
   return found;
 }
 
-// The launcher where a command runs it: first word, after `sh`, `node` or `exec`, quoted or bare.
+// The launcher where a command runs it: first word, after `sh`, `node` or `exec`, quoted or bare,
+// from `/`, `~`, $HOME or a Windows drive, with either slash.
 const LAUNCHER_AT =
-  /^(?:\w+=\S*\s+)*(?:(?:sh|bash|exec|node)\s+)?(?:"((?:~|\$\{?HOME\}?|\/)[^"\n]*\/scripts\/solo)"|'((?:~|\$\{?HOME\}?|\/)[^'\n]*\/scripts\/solo)'|((?:~|\$\{?HOME\}?|\/)[^\s"';&|()]*\/scripts\/solo))(?=\s|$)/;
+  /^(?:\w+=\S*\s+)*(?:(?:sh|bash|exec|node)\s+)?(?:"((?:~|\$\{?HOME\}?|\/|[A-Za-z]:[\\/])[^"\n]*[\\/](?:bin|scripts)[\\/]solo)"|'((?:~|\$\{?HOME\}?|\/|[A-Za-z]:[\\/])[^'\n]*[\\/](?:bin|scripts)[\\/]solo)'|((?:~|\$\{?HOME\}?|\/|[A-Za-z]:[\\/])[^\s"';&|()]*[\\/](?:bin|scripts)[\\/]solo))(?=\s|$)/;
+/**
+ * A Solo launcher, not another `solo` a session ran: `bin/solo` counts only beside Solo's bundled
+ * helper, since hosts install plugins under folder names of their own.
+ */
+function soloLauncher(path) {
+  if (!existsSync(path)) return false;
+  return (
+    /[\\/]scripts[\\/]solo$/.test(path) ||
+    existsSync(join(dirname(path), '..', 'scripts', 'solo.mjs'))
+  );
+}
 const REPO_ARG = /--repo(?:=|\s+)(?:"([^"\n]+)"|'([^'\n]+)'|([^\s"';&|()]+))/g;
 
 /**
@@ -277,7 +292,7 @@ export function fromTranscript(path) {
       const at = LAUNCHER_AT.exec(words);
       if (at) {
         const launcher = expand(at[1] ?? at[2] ?? at[3]);
-        if (existsSync(launcher)) helper = launcher;
+        if (soloLauncher(launcher)) helper = launcher;
       } else if (!/^solo\s/.test(words)) continue;
       for (const match of words.matchAll(REPO_ARG)) {
         const repo = expand(match[1] ?? match[2] ?? match[3]);

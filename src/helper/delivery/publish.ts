@@ -10,7 +10,7 @@
 // guard drops a record a day old or with no readable time.
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { commonDir, git, spawn, WorkflowError } from '../git/git.ts';
+import { commonDir, gitPath, spawn, WorkflowError } from '../git/git.ts';
 import { atomicJson, now } from '../git/state.ts';
 import { githubRepo } from './delivery.ts';
 
@@ -81,7 +81,7 @@ export function notePublishing<T extends object>(
     ref: pr,
     merge_commit: commit,
     ...(github ? { github } : {}),
-    worktree: git(repo, ['rev-parse', '--show-toplevel']),
+    worktree: gitPath(repo, ['rev-parse', '--show-toplevel']),
     at: now(),
     blocks: 0,
   });

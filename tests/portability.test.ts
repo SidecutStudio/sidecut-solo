@@ -8,6 +8,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, expect, test } from 'vitest';
+import { homeEnv } from './env.ts';
 
 const root = join(import.meta.dirname, '..');
 const plugin = 'plugins/sidecut-solo';
@@ -176,7 +177,7 @@ test("the helper's commands name nothing private in a stranger's repo", () => {
     execFileSync(command, args, {
       cwd: repo,
       encoding: 'utf8',
-      env: { ...process.env, HOME: repo },
+      env: { ...process.env, ...homeEnv(repo) },
     });
   run(['git', 'init', '-q', '-b', 'main']);
   writeFileSync(join(repo, 'README.md'), '# Notes\n\nKeeps short notes beside your code.\n');

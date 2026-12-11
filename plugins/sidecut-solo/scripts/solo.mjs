@@ -967,7 +967,7 @@ import {
   rmSync
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { isAbsolute, join, normalize, resolve } from "node:path";
+import { isAbsolute, join, posix, resolve } from "node:path";
 var WorkflowError = class extends Error {
 };
 function spawn(argv, cwd2, input, timeoutMs = 3e4) {
@@ -999,6 +999,9 @@ function git(repo, args, strip = true) {
   const result = gitRun(repo, args);
   if (result.code) throw new WorkflowError(`git ${args.join(" ")}: ${result.stderr.trim()}`);
   return strip ? result.stdout.trim() : result.stdout;
+}
+function gitPath(repo, args) {
+  return resolve(git(repo, args));
 }
 function countStatus(raw) {
   const fields = raw.split("\0");
@@ -1073,7 +1076,7 @@ function cUnquote(value) {
   return new TextDecoder().decode(new Uint8Array(out));
 }
 function commonDir(repo) {
-  return git(repo, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+  return gitPath(repo, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
 }
 function worktreeBlocks(root) {
   const [major, minor] = gitVersion();
@@ -1122,7 +1125,10 @@ function realpath(path) {
 function worktrees(root) {
   const rows = [];
   for (const lines of worktreeBlocks(root)) {
-    const entry = { path: lines[0].slice("worktree ".length), branch: null };
+    const entry = {
+      path: resolve(lines[0].slice("worktree ".length)),
+      branch: null
+    };
     for (const line of lines.slice(1)) {
       const space = line.indexOf(" ");
       const key = space < 0 ? line : line.slice(0, space);
@@ -1331,7 +1337,7 @@ function freshRemoteState(repo, remote = "origin", versionPaths = []) {
     };
     if (versionPaths.length) {
       const versions = versionPaths.map((versionPath) => {
-        const relativePath = normalize(versionPath);
+        const relativePath = posix.normalize(versionPath.replaceAll("\\", "/"));
         if (!versionPath || isAbsolute(versionPath) || relativePath.split("/").includes("..")) {
           throw new WorkflowError("version path must stay relative to the repository");
         }
@@ -2092,7 +2098,7 @@ function resolveAuthorization(mergePolicy, input) {
 
 // src/helper/delivery/delivery.ts
 import { existsSync as existsSync6, lstatSync as lstatSync4, realpathSync as realpathSync4, writeFileSync } from "node:fs";
-import { basename, join as join7, resolve as resolve4 } from "node:path";
+import { basename as basename2, join as join7, resolve as resolve4 } from "node:path";
 
 // src/helper/git/state.ts
 import { createHash as createHash2, randomBytes } from "node:crypto";
@@ -2110,7 +2116,7 @@ import {
   rmSync as rmSync2,
   writeSync
 } from "node:fs";
-import { dirname as dirname2, join as join4, resolve as resolve3 } from "node:path";
+import { basename, dirname as dirname2, join as join4, resolve as resolve3 } from "node:path";
 
 // src/helper/git/paths.ts
 import { existsSync as existsSync3 } from "node:fs";
@@ -2127,6 +2133,7 @@ function find() {
   }
 }
 var pluginRoot = find();
+var launcher = join3(pluginRoot, "scripts", "solo").replaceAll("\\", "/");
 
 // src/helper/git/state.ts
 var RECORD_DIRS = ["solo-workflow"];
@@ -2164,7 +2171,7 @@ function liveGate(data, at = Date.now()) {
   return kept && Date.parse(kept.until) > at ? kept : void 0;
 }
 function ownerMarker(worktree) {
-  const admin = git(worktree, ["rev-parse", "--path-format=absolute", "--git-dir"]);
+  const admin = gitPath(worktree, ["rev-parse", "--path-format=absolute", "--git-dir"]);
   const found = OWNER_MARKERS.map((name) => join4(admin, name)).find((path) => existsSync4(path));
   return found ? { path: found, token: readFileSync3(found, "ascii") } : { path: join4(admin, OWNER_MARKERS[0]), token: null };
 }
@@ -2243,7 +2250,7 @@ var Store = class {
   }
   /** The task ID, as given to --task. */
   get name() {
-    return this.directory.split("/").pop();
+    return basename(this.directory);
   }
   acquire() {
     if (this.others.some((path) => existsSync4(path))) {
@@ -2377,7 +2384,7 @@ var Store = class {
         `No task record for '${name}'. ${needs} task state even for a short task. If the task already exists, use its original --task ID and resume; otherwise run:
 ` + [
           "sh",
-          join4(pluginRoot, "scripts", "solo"),
+          launcher,
           "--repo",
           this.repo,
           "--task",
@@ -3731,12 +3738,12 @@ function versionClaims(repo, remote, base, versions) {
 }
 function prApi(pr) {
   const url = pr.match(/^https:\/\/([^/]+)\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)$/);
-  const repoPath = url ? `repos/${url[2]}/${url[3]}` : "repos/{owner}/{repo}";
+  const repoPath2 = url ? `repos/${url[2]}/${url[3]}` : "repos/{owner}/{repo}";
   const hostname = url?.[1];
   return {
     host: hostname && hostname !== "github.com" ? ["--hostname", hostname] : [],
-    repoPath,
-    prPath: `${repoPath}/pulls/${url ? url[4] : pr}`
+    repoPath: repoPath2,
+    prPath: `${repoPath2}/pulls/${url ? url[4] : pr}`
   };
 }
 function viewPr(repo, pr) {
@@ -4066,7 +4073,7 @@ function merge(store, pr, authorized, review, method = "squash", require2 = [], 
       const shown = actual.status.slice(0, 3).join(", ");
       const more = actual.status.length > 3 ? ` and ${actual.status.length - 3} more` : "";
       reasons.push(
-        `Delivery worktree must be clean (${shown}${more}); preserve user work separately, or ${worktreeRoute(basename(store.directory), actual.head)}`
+        `Delivery worktree must be clean (${shown}${more}); preserve user work separately, or ${worktreeRoute(basename2(store.directory), actual.head)}`
       );
     }
     if (problems.length) {
@@ -4125,7 +4132,7 @@ function merge(store, pr, authorized, review, method = "squash", require2 = [], 
     }
     if (evidence.head !== actual.head)
       reasons.push(
-        headElsewhere(store.repo, pr, actual.head, evidence.head, basename(store.directory))
+        headElsewhere(store.repo, pr, actual.head, evidence.head, basename2(store.directory))
       );
     const unreviewed = review.head ? commitsAfter(store.repo, review.head, evidence.head) : void 0;
     const judged = gate(evidence.head, evidence, authorized, review).reasons;
@@ -4138,10 +4145,10 @@ function merge(store, pr, authorized, review, method = "squash", require2 = [], 
     const noRuns = missingRunsNext(store.repo, pr, evidence);
     if (noRuns) reasons.push(noRuns);
     if (base && prBase && prBase !== base) {
-      const below = openPrs(store.repo, pr)?.find((item) => item.sameRepo && item.head === prBase);
-      if (below)
+      const below2 = openPrs(store.repo, pr)?.find((item) => item.sameRepo && item.head === prBase);
+      if (below2)
         reasons.push(
-          `PR ${pr} is stacked on PR ${below.number} (${prBase}): merge PR ${below.number} first, then retarget this one to ${base} and review its new head`
+          `PR ${pr} is stacked on PR ${below2.number} (${prBase}): merge PR ${below2.number} first, then retarget this one to ${base} and review its new head`
         );
     }
     if (reasons.length) throw new WorkflowError(`Merge blocked: ${reasons.join("; ")}`);
@@ -4960,9 +4967,9 @@ async function automerge(repo, pr, options) {
   if (view.state !== "OPEN") reasons.push(`PR ${pr} is ${String(view.state).toLowerCase()}`);
   const review = loadReview(repo, seen.head);
   if (!review) {
-    const below = lastReviewedBefore(repo, seen.head, options.base);
+    const below2 = lastReviewedBefore(repo, seen.head, options.base);
     reasons.push(
-      below ? unreviewedCommits(below.head, below.after, seen.head) : `no review is saved for the PR head ${seen.head}: review it and record it with \`solo review --reviewed-head ${seen.head} --level <level> ...\``
+      below2 ? unreviewedCommits(below2.head, below2.after, seen.head) : `no review is saved for the PR head ${seen.head}: review it and record it with \`solo review --reviewed-head ${seen.head} --level <level> ...\``
     );
   } else
     reasons.push(
@@ -5005,10 +5012,10 @@ async function automerge(repo, pr, options) {
       );
   }
   if (options.base && prBase && prBase !== options.base) {
-    const below = openPrs(repo, pr)?.find((item) => item.sameRepo && item.head === prBase);
-    if (below)
+    const below2 = openPrs(repo, pr)?.find((item) => item.sameRepo && item.head === prBase);
+    if (below2)
       reasons.push(
-        `PR ${pr} is stacked on PR ${below.number} (${prBase}): merge PR ${below.number} first, then retarget this one to ${options.base} and review its new head`
+        `PR ${pr} is stacked on PR ${below2.number} (${prBase}): merge PR ${below2.number} first, then retarget this one to ${options.base} and review its new head`
       );
   }
   if (reasons.length) throw new WorkflowError(`Automerge blocked: ${reasons.join("; ")}`);
@@ -5070,7 +5077,7 @@ async function automerge(repo, pr, options) {
     via,
     // Without it, handing the PR back after a failed check would use the default method.
     ...options.label ? {} : { method: options.method },
-    worktree: git(repo, ["rev-parse", "--show-toplevel"]),
+    worktree: gitPath(repo, ["rev-parse", "--show-toplevel"]),
     ...options.publicationEffect ? { publication_effect: options.publicationEffect } : {},
     at: now(),
     blocks: 0
@@ -5133,7 +5140,7 @@ function handOff(repo, pr, to, worktree) {
     const wanted = real(resolve5(worktree));
     const found = wanted ? worktrees(repo).find((tree) => !tree.missing && !tree.bare && real(tree.path) === wanted) : void 0;
     if (!found) throw new WorkflowError(`handoff: ${worktree} isn't a worktree of this repository`);
-    moved = git(found.path, ["rev-parse", "--show-toplevel"]);
+    moved = gitPath(found.path, ["rev-parse", "--show-toplevel"]);
     if (!existsSync7(join8(moved, ".solo", "config.toml")))
       throw new WorkflowError(
         `handoff: ${moved} has no .solo/config.toml checked out, so its turn guard would never hold PR ${number}: check out a branch with Solo's settings there first`
@@ -5185,7 +5192,7 @@ function notePublishing(repo, outcome, effect) {
     ref: pr,
     merge_commit: commit,
     ...github ? { github } : {},
-    worktree: git(repo, ["rev-parse", "--show-toplevel"]),
+    worktree: gitPath(repo, ["rev-parse", "--show-toplevel"]),
     at: now(),
     blocks: 0
   });
@@ -5313,17 +5320,27 @@ async function waitRuns(repo, commit, timeoutS, intervalS, settleS, stop) {
 }
 
 // src/helper/git/execution.ts
-import { spawn as spawn2 } from "node:child_process";
+import { spawn as spawn2, spawnSync as spawnSync2 } from "node:child_process";
 import { createHash as createHash3 } from "node:crypto";
 var KEEP = 2e4;
 function tail(chunks) {
   return Buffer.concat(chunks).subarray(-8e4).toString("utf8").slice(-KEEP);
 }
+var WINDOWS = process.platform === "win32";
+function stopTree(pid) {
+  try {
+    if (WINDOWS) spawnSync2("taskkill", ["/pid", String(pid), "/T", "/F"], { stdio: "ignore" });
+    else process.kill(-pid, "SIGKILL");
+  } catch {
+  }
+}
 function execute(argv, cwd2, timeoutMs) {
   return new Promise((done, fail) => {
     const child = spawn2(argv[0], argv.slice(1), {
       cwd: cwd2,
-      detached: true,
+      // Detached on Windows would open a console window instead of making a group.
+      detached: !WINDOWS,
+      windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"]
     });
     const out = [];
@@ -5343,10 +5360,7 @@ function execute(argv, cwd2, timeoutMs) {
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = true;
-      try {
-        process.kill(-child.pid, "SIGKILL");
-      } catch {
-      }
+      stopTree(child.pid);
       child.stdout.destroy();
       child.stderr.destroy();
       child.unref();
@@ -5648,11 +5662,11 @@ function qaCommand(command2, paths) {
 
 // src/helper/settings/docs.ts
 import { existsSync as existsSync10, readdirSync as readdirSync6, readFileSync as readFileSync10, statSync as statSync2 } from "node:fs";
-import { dirname as dirname3, join as join12, normalize as normalize2, relative as relative2 } from "node:path";
+import { join as join12, posix as posix2 } from "node:path";
 
 // src/helper/settings/names.ts
 import { existsSync as existsSync9, readdirSync as readdirSync5, readFileSync as readFileSync9, statSync } from "node:fs";
-import { basename as basename2, join as join11 } from "node:path";
+import { basename as basename3, join as join11 } from "node:path";
 var SOLO_SKILLS = [
   "solo",
   "solo-decide",
@@ -5802,7 +5816,7 @@ function candidates(root) {
     if (path.endsWith("/scripts/solo.mjs") || path.includes("/server/data/helper/")) return false;
     if (/^\.(agents|claude|codex)\//.test(path)) return true;
     if (path.endsWith(".md")) return true;
-    return /solo/i.test(basename2(path));
+    return /solo/i.test(basename3(path));
   });
 }
 var TRANSITION = /\b(?:before|until|since)\s+(?:Solo\s+)?0\.(?:49|50)\.0\b/i;
@@ -5905,6 +5919,11 @@ function retiredNames(repo) {
 var SKIP = /(^|\/)(node_modules|vendor|third_party|dist|build|\.agents\/skills|\.claude\/skills)\//;
 var DOC = /^(?:(?:.*\/)?(?:AGENTS|CLAUDE|README)\.md|[^/]+\.md|docs\/.*\.md)$/;
 var NOT_DOCS = /^(?:CHANGELOG|LICENSE|NOTICE)[^/]*$/i;
+var { dirname: dirname3, normalize } = posix2;
+function repoPath(path) {
+  const clean = normalize(path).replace(/\/$/, "");
+  return clean === "." ? "" : clean;
+}
 var ABBREVIATIONS = /\b(?:e\.g|i\.e|etc|vs|cf|approx|no|Mr|Ms|Dr|St)\.$/i;
 function listFiles(root) {
   try {
@@ -5925,7 +5944,7 @@ function listFiles(root) {
       }
     };
     walk("");
-    return found;
+    return found.sort();
   }
 }
 function ignored(root, paths) {
@@ -6052,12 +6071,12 @@ function docsCheck(repo, options = {}) {
       deleted.add(file.slice(0, at));
   const settings = load(root).config;
   const protectedPaths = settings.protected_paths ?? [];
-  const plansDir = normalize2(settings.plans_dir || "docs/plans").replace(/\/$/, "");
+  const plansDir = normalize(settings.plans_dir || "docs/plans").replace(/\/$/, "");
   const docs = files.filter(
     (file) => DOC.test(file) && !NOT_DOCS.test(file) && !SKIP.test(`/${file}`) && !protectedPaths.includes(file)
   );
   const exists = (path) => {
-    const clean = normalize2(path).replace(/\/$/, "");
+    const clean = normalize(path).replace(/\/$/, "");
     return known.has(clean) || dirs.has(clean) || clean === "." || clean === plansDir;
   };
   const matchesGlob = (glob) => {
@@ -6093,7 +6112,7 @@ function docsCheck(repo, options = {}) {
         const token = span.replace(/^\.\//, "").replace(/(?::\d+(?:-\d+)?|#.*)$/, "").replace(/[.,;:]$/, "");
         if (!token || /[<>$|=()@~\\]|:\/\/|^\//.test(token)) continue;
         if (token.split("/").some((part) => /^[A-Z][A-Z0-9_]+$/.test(part))) continue;
-        const fromDoc = relative2(".", join12(here, token));
+        const fromDoc = repoPath(posix2.join(here, token));
         const first = token.split("/")[0];
         const relativeToDoc = token.startsWith("../") || here !== "." && exists(fromDoc);
         const wasHere = !top.has(first) && deleted.has(token.replace(/\/$/, "")) && !/\b(?:deleted|removed|retired|renamed|moved|gone|dropped|formerly|used to)\b/i.test(raw);
@@ -6127,7 +6146,7 @@ function docsCheck(repo, options = {}) {
         } catch {
           linked = rawPath;
         }
-        const resolved = linked ? relative2(".", linked.startsWith("/") ? `.${linked}` : join12(here, linked)) : file;
+        const resolved = linked ? repoPath(linked.startsWith("/") ? `.${linked}` : posix2.join(here, linked)) : file;
         if (resolved.startsWith("..")) continue;
         if (linked && !exists(resolved) && !existsSync10(join12(root, resolved))) {
           problems.push({
@@ -6202,7 +6221,7 @@ import { homedir as homedir3 } from "node:os";
 import { join as join14 } from "node:path";
 
 // src/helper/settings/settings-file.ts
-import { spawnSync as spawnSync2 } from "node:child_process";
+import { spawnSync as spawnSync3 } from "node:child_process";
 import {
   existsSync as existsSync11,
   lstatSync as lstatSync5,
@@ -6597,7 +6616,7 @@ function diffOf(root, changes) {
         existsSync11(resolve6(root, old)) ? readFileSync11(resolve6(root, old), "utf8") : ""
       );
       writeFileSync2(after, change.text);
-      const run3 = spawnSync2("git", ["diff", "--no-index", "--no-color", "--", before, after], {
+      const run3 = spawnSync3("git", ["diff", "--no-index", "--no-color", "--", before, after], {
         encoding: "utf8"
       });
       const body = run3.stdout.split("\n").filter((line) => !/^(diff --git|index |--- |\+\+\+ )/.test(line)).join("\n");
@@ -6906,7 +6925,7 @@ import {
   writeFileSync as writeFileSync3
 } from "node:fs";
 import { homedir as homedir4, tmpdir as tmpdir3 } from "node:os";
-import { basename as basename3, dirname as dirname5, join as join15, resolve as resolve7, sep as sep2 } from "node:path";
+import { basename as basename4, dirname as dirname5, join as join15, resolve as resolve7, sep as sep2 } from "node:path";
 var DEFAULT_PACKS = "docs/context-packs";
 var FULL_SHA2 = /^[0-9a-f]{40}$/;
 var MAX_RULE_BYTES = 2e5;
@@ -6972,7 +6991,7 @@ function readmeRows(folder) {
     const link = /\]\(([^)#]+\.md)\)/.exec(line)?.[1];
     if (!link || cells.length < 4) continue;
     const cell = cells[column ?? cells.length - 2];
-    if (cell) rows.set(basename3(link), cell);
+    if (cell) rows.set(basename4(link), cell);
   }
   return rows;
 }
@@ -6984,7 +7003,10 @@ function packsIn(folder) {
     (name) => ruleFiles(join15(folder, name)).length || existsSync12(join15(folder, name, "README.md"))
   ).sort();
   if (subs.length) return subs.map((id) => ({ id, folder: join15(folder, id) }));
-  return ruleFiles(folder).length ? [{ id: basename3(folder), folder }] : [];
+  return ruleFiles(folder).length ? [{ id: basename4(folder), folder }] : [];
+}
+function below(folder, base) {
+  return folder.slice(base.length + 1).replaceAll("\\", "/");
 }
 function readRules(id, folder, label, warnings) {
   const rows = readmeRows(folder);
@@ -7348,7 +7370,7 @@ function resolvePacks(repo, options = {}) {
     const at = (path) => `${options.base}:${path}`;
     for (const pack of found.packs) {
       if (!pack.folder.startsWith(scratch)) continue;
-      pack.folder = at(pack.folder.slice(scratch.length + 1));
+      pack.folder = at(below(pack.folder, scratch));
       for (const rule of pack.rules) rule.path = at(rule.path);
     }
     return found;
@@ -7369,7 +7391,7 @@ function resolveIn(root, real2, options) {
   const skip = (entry, reason, next, warning = reason) => {
     warnings.push(`${entry.declared_in}: ${warning}; its packs are skipped this run`);
     skipped.push({
-      id: entry.pack === void 0 ? basename3(entry.source.replace(/(\.git)?\/*$/, "")) : asList(entry.pack).join(", "),
+      id: entry.pack === void 0 ? basename4(entry.source.replace(/(\.git)?\/*$/, "")) : asList(entry.pack).join(", "),
       declared_in: entry.declared_in,
       source: entry.source,
       reason,
@@ -7400,8 +7422,7 @@ function resolveIn(root, real2, options) {
       source: DEFAULT_PACKS,
       declared_in: `${DEFAULT_PACKS}/ (no [[packs]] declared)`
     };
-    if (isDir(folder) && inside(folder, root))
-      add(packsIn(folder), entry, (f) => f.slice(root.length + 1));
+    if (isDir(folder) && inside(folder, root)) add(packsIn(folder), entry, (f) => below(f, root));
     else if (isDir(folder) || lstatSync6(folder, { throwIfNoEntry: false })?.isSymbolicLink())
       skip(
         entry,
@@ -7432,7 +7453,7 @@ function resolveIn(root, real2, options) {
       add(
         packsIn(folder),
         entry,
-        (f) => `${entry.source}@${entry.ref}${f.slice(got.folder.length)}`,
+        (f) => `${entry.source}@${entry.ref}${f.slice(got.folder.length).replaceAll("\\", "/")}`,
         got.commit
       );
     } else {
@@ -7448,7 +7469,7 @@ function resolveIn(root, real2, options) {
         skip(entry, `no folder at ${entry.source}`, "Create the folder or fix the entry's source.");
         continue;
       }
-      const label = (f) => entry.source.startsWith("~/") ? `~/${f.slice(homedir4().length + 1)}` : f.slice(root.length + 1);
+      const label = (f) => entry.source.startsWith("~/") ? `~/${below(f, homedir4())}` : below(f, root);
       add(packsIn(folder), entry, label);
     }
   }
@@ -8104,13 +8125,13 @@ function reviewFrom(args, repo, base, cap, policy) {
   const head = inventory(repo).head;
   const saved = loadReview(repo, head);
   if (saved) return checkedSaved(saved);
-  const below = lastReviewedBefore(repo, head, base);
+  const below2 = lastReviewedBefore(repo, head, base);
   throw new WorkflowError(
-    below ? `merge: ${unreviewedCommits(below.head, below.after, head)}` : "merge: needs a review: `solo review --reviewed-head <sha> --reviewer <kind> --level <level> --review-notes <text> --blocking-findings <n>` first, or the same four on merge, or --review <file>"
+    below2 ? `merge: ${unreviewedCommits(below2.head, below2.after, head)}` : "merge: needs a review: `solo review --reviewed-head <sha> --reviewer <kind> --level <level> --review-notes <text> --blocking-findings <n>` first, or the same four on merge, or --review <file>"
   );
 }
 function brief(repo, settings) {
-  const solo = `sh ${JSON.stringify(join16(pluginRoot, "scripts", "solo"))}`;
+  const solo = `sh ${JSON.stringify(launcher)}`;
   const checks = settings.required_checks?.length ? settings.required_checks.join(", ") : "the base branch's protection rules";
   const policy = settings.merge ?? DEFAULTS.merge;
   return [
@@ -8608,7 +8629,7 @@ if (import.meta.main) {
     console.error(`Blocked: ${message}`);
     if (name === "merge")
       console.error(
-        `Merges follow solo-ship, which lists every requirement: read ${join16(pluginRoot, "skills", "solo-ship", "SKILL.md")}`
+        `Merges follow solo-ship, which lists every requirement: read ${join16(pluginRoot, "skills", "solo-ship", "SKILL.md").replaceAll("\\", "/")}`
       );
     process.exit(2);
   }

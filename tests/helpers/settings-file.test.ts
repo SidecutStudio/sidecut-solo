@@ -5,6 +5,7 @@ import { parse } from 'smol-toml';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { KEYS, load, TEMPLATE_VERSION } from '../../src/helper/settings/config.ts';
 import { renameInComment, templatePath } from '../../src/helper/settings/settings-file.ts';
+import { stubHome } from '../env.ts';
 import { cli, makeRepo, scratch } from './fixture.ts';
 
 const FLEET = join(import.meta.dirname, '..', 'fixtures', 'settings');
@@ -29,7 +30,7 @@ const commented = (text: string) =>
     .map((line) => line.trim());
 
 describe('.solo/config.toml', () => {
-  beforeEach(() => vi.stubEnv('HOME', scratch()));
+  beforeEach(() => stubHome(scratch()));
   afterEach(() => vi.unstubAllEnvs());
 
   test('a fresh write has every key commented with its default, and ignores the local file', () => {

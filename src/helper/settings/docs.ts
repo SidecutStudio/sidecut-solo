@@ -3,7 +3,7 @@
 // current and, when asked, each prose line holds one sentence. Read-only. Claims a script can't
 // judge (status, completeness, copied facts) are left to solo-update-context's reality check.
 import { type Dirent, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join, normalize, relative } from 'node:path';
+import { join, posix } from 'node:path';
 import { git, gitRun } from '../git/git.ts';
 import { load, repoRoot } from './config.ts';
 import { retiredNames } from './names.ts';
@@ -22,6 +22,14 @@ const SKIP =
 const DOC = /^(?:(?:.*\/)?(?:AGENTS|CLAUDE|README)\.md|[^/]+\.md|docs\/.*\.md)$/;
 const NOT_DOCS = /^(?:CHANGELOG|LICENSE|NOTICE)[^/]*$/i;
 // Abbreviations that end in a full stop without ending a sentence.
+// Repository paths use forward slashes on every platform, as Git lists them.
+const { dirname, normalize } = posix;
+/** A path inside the repository, from the root, without ./ or a trailing slash; '' for the root. */
+function repoPath(path: string): string {
+  const clean = normalize(path).replace(/\/$/, '');
+  return clean === '.' ? '' : clean;
+}
+
 const ABBREVIATIONS = /\b(?:e\.g|i\.e|etc|vs|cf|approx|no|Mr|Ms|Dr|St)\.$/i;
 
 function listFiles(root: string): string[] {
@@ -46,7 +54,8 @@ function listFiles(root: string): string[] {
       }
     };
     walk('');
-    return found;
+    // In Git's order, whatever order the file system lists them in.
+    return found.sort();
   }
 }
 
@@ -263,7 +272,7 @@ export function docsCheck(repo: string, options: { oneSentencePerLine?: boolean 
           .replace(/[.,;:]$/, '');
         if (!token || /[<>$|=()@~\\]|:\/\/|^\//.test(token)) continue;
         if (token.split('/').some((part) => /^[A-Z][A-Z0-9_]+$/.test(part))) continue;
-        const fromDoc = relative('.', join(here, token));
+        const fromDoc = repoPath(posix.join(here, token));
         const first = token.split('/')[0] as string;
         const relativeToDoc = token.startsWith('../') || (here !== '.' && exists(fromDoc));
         const wasHere =
@@ -305,7 +314,7 @@ export function docsCheck(repo: string, options: { oneSentencePerLine?: boolean 
           linked = rawPath;
         }
         const resolved = linked
-          ? relative('.', linked.startsWith('/') ? `.${linked}` : join(here, linked))
+          ? repoPath(linked.startsWith('/') ? `.${linked}` : posix.join(here, linked))
           : file;
         if (resolved.startsWith('..')) continue;
         if (linked && !exists(resolved) && !existsSync(join(root, resolved))) {
