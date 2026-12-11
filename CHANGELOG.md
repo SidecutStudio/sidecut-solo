@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- solo-test-plugin's paired runs now say to give the with-plugin arm the host's skill tool, leave connector tools out of both arms unless the task needs them, and compare the arms' tool lists before running.
+- solo-test-plugin's paired runs now spell out "the same tools": both arms can load skills the host's way, neither has connector tools unless the task needs them (then the same ones), and the two tool lists are compared before running.
 
 ## [0.66.21] - 2026-12-10
 

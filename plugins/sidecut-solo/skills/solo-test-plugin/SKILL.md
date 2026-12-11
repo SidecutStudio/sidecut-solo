@@ -32,8 +32,8 @@ A quick check of one skill goes straight to [Try it in a fresh session](#try-it-
 4. Record each check's status, observation and evidence. Note helpful steps, unused guidance, user interventions, friction and all limitations.
 5. Use the installed templates under `assets/qa`. Save one scenario and run record per tested plugin in the source repository's existing dogfood location.
 6. Use `kind: "session"` for retrospective observations. Validate with the helper's `solo qa-check`; schema validity does not establish success or attribution.
-7. For plugin-presence comparisons, freeze the same subject, prompt, host, model, tools and starting files. Run fresh with-plugin and without-plugin sessions.
-8. Confirm the plugin is absent from the without-plugin session. Give the with-plugin arm the host's skill tool so its skills can load, leave connector tools out of both arms unless the task needs them, and compare the two arms' tool lists before running: one pair that kept every connector cost about ten times as much. Record `kind: "dogfood"`, matching pair identifiers and the actual comparison arms.
+7. For plugin-presence comparisons, freeze the same subject, prompt, host, model, tools and starting files. Run fresh with-plugin and without-plugin sessions. The same tools means both arms can load skills the host's way (in Claude Code, the Skill tool) and neither has connector tools unless the task needs them, then the same ones; compare the two tool lists before running.
+8. Confirm the plugin is absent from the without-plugin session. Record `kind: "dogfood"`, matching pair identifiers and the actual comparison arms.
 9. Run `solo qa-compare` only for that supported with-plugin and without-plugin contract. Report sample counts and observed differences, not universal causal claims.
 10. For version comparisons, run each populated plugin version separately with matching scenario, host, model and starting tree. Label both versions accurately.
 11. Record version runs as `kind: "regression"` without a comparison block. Validate each through `qa-check` and compare their checks in an external paired report.
@@ -56,6 +56,7 @@ Use throwaway fixtures for repeated runs. Do not replay production writes, payme
 
 - Reads `claude-proactive` in a usage log as an automatic pick, when the desktop app logs typed slash commands that way (0.11.0).
 - Writes `run.json` from memory and checks it with a different validator instead of `solo qa-check` (0.31.1).
+- Runs a pair whose arms had different tools: one arm couldn't load skills, or kept every connector and cost about ten times as much (0.66.24).
 
 ## Rationalizations
 
