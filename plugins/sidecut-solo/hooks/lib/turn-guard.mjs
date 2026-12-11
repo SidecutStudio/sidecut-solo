@@ -188,7 +188,17 @@ function branchPr(dir, cacheFile, tracked) {
     key = `${git(dir, ['rev-parse', '--abbrev-ref', 'HEAD'])}@${git(dir, ['rev-parse', 'HEAD'])}`;
   } catch {}
   const now = Date.now();
-  const kept = key && cacheFile ? readJson(cacheFile, {}) : {};
+  // The cache is a file anyone can edit: keep only entries of the shape written below, so a damaged
+  // one can't stop the check.
+  const read = key && cacheFile ? readJson(cacheFile, {}) : {};
+  const kept = Object.fromEntries(
+    Object.entries(read && typeof read === 'object' && !Array.isArray(read) ? read : {}).filter(
+      ([, entry]) =>
+        Number.isFinite(entry?.at) &&
+        Number.isInteger(entry.pr?.number) &&
+        typeof entry.pr.open === 'boolean',
+    ),
+  );
   const hit = kept[key];
   if (hit?.pr && now >= hit.at && now - hit.at < BRANCH_PR_TTL_MS && tracked(hit.pr.number))
     return hit.pr;
@@ -213,9 +223,11 @@ function branchPr(dir, cacheFile, tracked) {
     );
     if (pr?.open && pr.handedOff) fresh[key] = { at: now, pr };
     else delete fresh[key];
-    try {
-      writeJson(cacheFile, fresh);
-    } catch {}
+    // Written only when it changes, so a branch with no handed-off PR leaves no file behind.
+    if (JSON.stringify(fresh) !== JSON.stringify(read ?? {}))
+      try {
+        writeJson(cacheFile, fresh);
+      } catch {}
   }
   return pr;
 }

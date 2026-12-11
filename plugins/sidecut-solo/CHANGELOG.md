@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.66.32] - 2026-12-11
+
+### Fixed
+
+- A damaged `solo-branch-pr.json` no longer switches the turn guard off: entries that aren't the shape it writes are set aside, and the handoff check runs as usual.
+- The turn guard writes that file only when its contents change, so a branch with no handed-off PR leaves none behind.
+
 ## [0.66.31] - 2026-12-11
 
 ### Fixed

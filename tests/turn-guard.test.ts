@@ -258,6 +258,23 @@ describe('automerge handoff', () => {
     expect(asked()).toBe(3);
   });
 
+  test('a damaged answer cache is set aside, and the handoff still holds the turn', () => {
+    for (const damaged of ['null', '{"x":null}', '[1]', '{"a":{"at":1,"pr":null}}', 'not json']) {
+      const repo = soloRepo({ pushed: true });
+      recorded(repo);
+      writeFileSync(join(repo, '.git', 'solo-branch-pr.json'), damaged);
+      fakeGh([branchView('OPEN', [], true)]);
+      expect(hook(stop(repo), scratch())?.decision).toBe('block');
+    }
+  });
+
+  test('a branch with no handed-off PR writes no answer cache', () => {
+    const repo = soloRepo({ pushed: true });
+    fakeGh([branchView('OPEN', ['bug'], false)]);
+    expect(hook(stop(repo), scratch())).toBeNull();
+    expect(existsSync(join(repo, '.git', 'solo-branch-pr.json'))).toBe(false);
+  });
+
   test('a handoff made outside Solo is seen on the next Stop, never hidden by a kept answer', () => {
     const repo = soloRepo({ pushed: true });
     const home = scratch();
