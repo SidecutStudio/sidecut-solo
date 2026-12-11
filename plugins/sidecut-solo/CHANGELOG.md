@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- `solo packs --diff` no longer lets a ref that starts with a dash reach Git as an option. A value such as `--output=FILE`, on either side of `..`, made `git diff` write that file. Every `git diff` it runs now puts `--end-of-options` before the refs. The `list_pack_rules` tool already refused such refs.
+- `solo packs --diff` no longer lets a ref that starts with a dash reach Git as an option. A value such as `--output=FILE`, on either side of `..`, made `git diff` write that file. It now refuses such a ref before any Git call, and every `git diff` it runs puts `--end-of-options` before the refs. The `list_pack_rules` tool already refused such refs.
 
 ## [0.66.19] - 2026-12-10
 

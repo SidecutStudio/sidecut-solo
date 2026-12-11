@@ -314,7 +314,8 @@ describe('packs', () => {
       `HEAD..--output=${join(tmp, 'written-1')}`,
     ].entries()) {
       const run = cli(['--repo', repo, 'packs', '--offline', `--diff=${value}`]);
-      expect(run.code).not.toBe(0);
+      expect(run.code).toBe(2);
+      expect(run.stderr).toContain("a ref can't start with a dash");
       expect(existsSync(join(tmp, `written-${index}`))).toBe(false);
     }
   });
