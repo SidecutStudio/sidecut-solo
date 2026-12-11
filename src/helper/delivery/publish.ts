@@ -7,7 +7,7 @@
 // checks starts only once they finish), names their results and clears the record. While it runs
 // it marks itself as the record's waiter, so the turn may end. `--stop-waiting REASON` clears it
 // without a result, for a run that can't finish (an approval only the user can give), and the turn
-// guard drops a record a day old.
+// guard drops a record a day old or with no readable time.
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { commonDir, git, spawn, WorkflowError } from '../git/git.ts';
@@ -161,6 +161,11 @@ export async function waitRuns(
     );
   // Without the PR's repo on record, gh picks the checkout's own, as it did for the merge.
   const github = paths.map((path) => read(path).github).find((name) => typeof name === 'string');
+  // The record is a file anyone can edit: use its repo only as a plain GitHub owner/name.
+  if (github !== undefined && githubRepo(`https://github.com/${github}`) !== github)
+    throw new WorkflowError(
+      `wait-runs: the publish record names ${JSON.stringify(github).slice(0, 80)} as its repository, which isn't a GitHub owner/name; delete the record or run \`solo wait-runs ${commit} --stop-waiting "<why>"\``,
+    );
   const started = Date.now();
   const deadline = started + timeoutS * 1000;
   const until = new Date(deadline + GRACE_MS).toISOString();

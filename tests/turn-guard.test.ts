@@ -1433,7 +1433,7 @@ describe('a merge that publishes', () => {
   test('holds the turn until something waits on the runs its merge commit started', () => {
     const repo = soloRepo();
     const home = scratch();
-    publishing(repo);
+    publishing(repo, { at: new Date().toISOString() });
     const refused = hook(stop(repo), home);
     expect(refused?.decision).toBe('block');
     expect(refused?.reason).toContain(`solo wait-runs ${commit}`);
@@ -1446,6 +1446,19 @@ describe('a merge that publishes', () => {
     publishing(repo, { at: new Date(Date.now() - 25 * 3600 * 1000).toISOString() });
     expect(hook(stop(repo), home)).toBeNull();
     expect(existsSync(join(handoffs(repo), 'publish-461.json'))).toBe(false);
+  });
+
+  test('an old record already refused twice, or one with no readable time, is dropped too', () => {
+    for (const extra of [
+      { at: new Date(Date.now() - 25 * 3600 * 1000).toISOString(), blocks: 2 },
+      { at: 'not a time' },
+      {},
+    ]) {
+      const repo = soloRepo();
+      publishing(repo, extra);
+      expect(hook(stop(repo), scratch())).toBeNull();
+      expect(existsSync(join(handoffs(repo), 'publish-461.json'))).toBe(false);
+    }
   });
 
   test('a live wait-runs lets the turn end', () => {
