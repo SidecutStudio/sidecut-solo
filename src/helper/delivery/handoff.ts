@@ -22,6 +22,7 @@ import {
 } from '../review/reviews.ts';
 import {
   collectChecks,
+  draftReason,
   noRunsText,
   openPrs,
   prApi,
@@ -407,11 +408,18 @@ async function createdChecks(repo: string, pr: string, options: AutomergeOptions
     try {
       const got = readChecks(repo, pr, options.require);
       failures = 0;
-      const view = got.seen.pr as { state?: string; mergeStateStatus?: string; createdAt?: string };
+      const view = got.seen.pr as {
+        state?: string;
+        mergeStateStatus?: string;
+        createdAt?: string;
+        isDraft?: boolean;
+      };
       const head = got.seen.head;
+      // A draft is refused whatever its checks do, and its workflows may skip drafts.
       const blocked =
         options.problems.length > 0 ||
         view.state !== 'OPEN' ||
+        view.isDraft === true ||
         view.mergeStateStatus === 'DIRTY' ||
         !loadReview(repo, head) ||
         got.seen.required_checks.some((check) =>
@@ -545,7 +553,9 @@ export async function automerge(repo: string, pr: string, options: AutomergeOpti
     state === 'CLEAN' &&
     seen.required_checks.length > 0 &&
     seen.required_checks.every((check) => check.bucket === 'pass');
-  if (!ready && !options.label && ['CLEAN', 'UNSTABLE', 'HAS_HOOKS'].includes(state))
+  // GitHub reports a draft's merge state as draft; name the step that readies it.
+  if ((seen.pr as { isDraft?: boolean }).isDraft) reasons.push(draftReason(prNumber(pr)));
+  else if (!ready && !options.label && ['CLEAN', 'UNSTABLE', 'HAS_HOOKS'].includes(state))
     reasons.push(
       `GitHub would merge this PR at once (${state.toLowerCase()}), since nothing makes it wait for the required checks: merge it with solo merge once they pass`,
     );
