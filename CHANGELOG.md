@@ -4,7 +4,7 @@
 
 ### Added
 
-- A Git hooks guard: in a repo with Solo settings, Claude Code, Codex and Antigravity refuse a shell command that would skip Git hooks (`--no-verify`, `git commit -n`, `LEFTHOOK=0` or `HUSKY=0` before git, or setting or unsetting `core.hooksPath`), so a failing hook gets fixed rather than skipped. Reading `core.hooksPath` still works.
+- A Git hooks guard: in a repo with Solo settings, Claude Code, Codex and Antigravity refuse a shell command that would skip Git hooks (`--no-verify` or a prefix git accepts, `git commit -n`, a hook manager's off switch or skip list such as `LEFTHOOK=0`, `HUSKY=0` or `SKIP=`, `lefthook uninstall` or `husky uninstall`, or setting or unsetting `core.hooksPath`), so a failing hook gets fixed rather than skipped. Reading `core.hooksPath`, or searching for it, still works. Like the merge guard it checks words, so a message that only mentions one of these goes in a file.
 
 ## [0.66.26] - 2026-12-11
 

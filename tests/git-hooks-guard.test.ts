@@ -60,6 +60,13 @@ describe('git hooks guard', () => {
       'git -c core.hooksPath=/dev/null commit -m wip',
       'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=x git commit -m wip',
       'git \\\ncommit -n -m wip',
+      'git commit --no-veri -m wip',
+      'git push --no-verif',
+      'git -C sub commit -n -m wip',
+      'SKIP=lint git commit -m wip',
+      'export HUSKY=0; git commit -m wip',
+      'npx lefthook uninstall',
+      'git config --unset-all core.hooksPath',
     ])
       expect(denied(guard(command, solo)), command).toBe('deny');
   });
@@ -72,6 +79,12 @@ describe('git hooks guard', () => {
       'git log -n 5',
       'git config core.hooksPath',
       'git config --get core.hooksPath',
+      'git -C ../app config --show-origin core.hooksPath',
+      'rg -n core.hooksPath src',
+      'grep -rn "core.hooksPath" docs',
+      'git merge --no-verify-signatures main',
+      'git log --grep commit -n 5',
+      'git commit-tree -n HEAD^{tree}',
       'npm run check',
     ])
       expect(guard(command, solo), command).toBe('');
