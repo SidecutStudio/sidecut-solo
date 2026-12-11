@@ -313,7 +313,10 @@ const COMMANDS: Record<string, Spec> = {
       method: { kind: 'string', choices: MERGE_METHODS },
       'no-wait': { kind: 'flag', about: 'hand off and return; run wait-merge next' },
       timeout: { kind: 'string', about: 'seconds to wait before giving up (default 540)' },
-      interval: { kind: 'string', about: 'seconds between reads (default 30)' },
+      interval: {
+        kind: 'string',
+        about: 'seconds between reads (default 60; doubles while GitHub limits requests)',
+      },
       'runs-due': {
         kind: 'string',
         about:
@@ -328,7 +331,10 @@ const COMMANDS: Record<string, Spec> = {
     help: 'Wait for a PR handed to automerge to merge, close or fail a required check, then say what to do next',
     options: {
       timeout: { kind: 'string', about: 'seconds to wait before giving up (default 540)' },
-      interval: { kind: 'string', about: 'seconds between reads (default 30)' },
+      interval: {
+        kind: 'string',
+        about: 'seconds between reads (default 60; doubles while GitHub limits requests)',
+      },
       ...REQUIRE,
     },
     positionals: ['pr'],
@@ -1077,7 +1083,7 @@ async function main(argv: string[]): Promise<number> {
             base: settings.base_branch,
             wait: !args['no-wait'],
             timeoutS: Number(args.timeout ?? 540),
-            intervalS: Number(args.interval ?? 30),
+            intervalS: Number(args.interval ?? 60),
             runsDueS: Number(args['runs-due'] ?? 180),
           }),
         ),
@@ -1104,7 +1110,7 @@ async function main(argv: string[]): Promise<number> {
         positional(0),
         required,
         Number(args.timeout ?? 540),
-        Number(args.interval ?? 30),
+        Number(args.interval ?? 60),
       );
       // The handoff kept what merging publishes; for an older record, the flags, task or settings say.
       result = notePublishing(

@@ -152,15 +152,117 @@ const BUCKETS: Record<string, string> = {
 /** Lets tests act between the safety checks and the ref transaction. */
 export const testHooks: { beforeRefTransaction?: () => void } = {};
 
+/**
+ * GitHub refused a request because the account is over a rate limit: the hourly one, or the
+ * secondary one that guards bursts and concurrency. `headerWaitS` is how long GitHub's own
+ * `retry-after` or `x-ratelimit-reset` header said to wait, when the headers were readable. Waits
+ * follow GitHub's guidance: https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api
+ * and https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api
+ */
+export class RateLimitError extends WorkflowError {
+  readonly headerWaitS?: number;
+  constructor(detail: string, headerWaitS?: number) {
+    const first = detail.split('\n')[0]?.trim().slice(0, 200) || 'rate limit';
+    super(
+      `GitHub is limiting requests (${first}); ${headerWaitS ? `GitHub asks for ${headerWaitS} seconds` : 'wait a few minutes'}, then run this again.`,
+    );
+    this.headerWaitS = headerWaitS;
+  }
+}
+
+const RATE_LIMITED = /rate limit|abuse detection|HTTP 429/i;
+
+/** Seconds from the first rate-limit wait to the cap the repeats climb to: 60, 120, 240. */
+const RATE_LIMIT_FIRST_S = 60;
+const RATE_LIMIT_CAP_S = 240;
+
+/**
+ * How long to wait after the `repeats`th rate-limited answer in a row (1 for the first). GitHub's
+ * own header wins the first time; with none, the wait starts at a minute and doubles each repeat up
+ * to four, and a repeat never waits less than the header said.
+ */
+export function rateLimitWaitS(error: RateLimitError, repeats: number): number {
+  const escalated = Math.min(
+    RATE_LIMIT_FIRST_S * 2 ** (Math.max(repeats, 1) - 1),
+    RATE_LIMIT_CAP_S,
+  );
+  return repeats <= 1
+    ? (error.headerWaitS ?? escalated)
+    : Math.max(error.headerWaitS ?? 0, escalated);
+}
+
+/** The response headers `gh api --include` printed before the body, lower-cased, and the body. */
+export function splitHeaders(stdout: string): { headers: Map<string, string>; body: string } {
+  const headers = new Map<string, string>();
+  if (!/^HTTP\/\S+ \d{3}/.test(stdout)) return { headers, body: stdout };
+  const gap = /\r?\n\r?\n/.exec(stdout);
+  const head = gap ? stdout.slice(0, gap.index) : stdout;
+  for (const line of head.split(/\r?\n/).slice(1)) {
+    const colon = line.indexOf(':');
+    if (colon > 0)
+      headers.set(line.slice(0, colon).trim().toLowerCase(), line.slice(colon + 1).trim());
+  }
+  return { headers, body: gap ? stdout.slice(gap.index + gap[0].length) : '' };
+}
+
+/** What GitHub's headers say to wait, in whole seconds: `retry-after`, else the reset time of an empty quota. */
+export function headerWaitS(headers: Map<string, string>, nowMs = Date.now()): number | undefined {
+  const retry = headers.get('retry-after');
+  if (retry !== undefined) {
+    const seconds = Number(retry);
+    if (retry.trim() && Number.isFinite(seconds)) return Math.max(1, Math.ceil(seconds));
+    const at = Date.parse(retry);
+    if (!Number.isNaN(at)) return Math.max(1, Math.ceil((at - nowMs) / 1000));
+  }
+  if (headers.get('x-ratelimit-remaining') === '0') {
+    const reset = Number(headers.get('x-ratelimit-reset'));
+    if (Number.isFinite(reset) && reset > 0)
+      return Math.max(1, Math.ceil(reset - nowMs / 1000) + 1);
+  }
+  return undefined;
+}
+
+/**
+ * Whether a call's response headers are worth reading: a plain `gh api` read. Paginated, sliced
+ * or filtered output would mix the headers into the JSON, and a write isn't a read.
+ */
+function readsHeaders(args: string[]): boolean {
+  const skip = [
+    '--paginate',
+    '--slurp',
+    '--jq',
+    '-q',
+    '--template',
+    '-t',
+    '--include',
+    '-i',
+    '--input',
+    '--method',
+    '-X',
+  ];
+  return args[0] === 'api' && !args.some((arg) => skip.includes(arg));
+}
+
 function gh(repo: string, args: string[], okCodes: number[] = [0], timeoutMs = 60_000): Json {
+  const withHeaders = readsHeaders(args);
   let result: ReturnType<typeof spawn>;
   try {
-    result = spawn(['gh', ...args], repo, undefined, timeoutMs);
+    result = spawn(
+      ['gh', ...(withHeaders ? [...args, '--include'] : args)],
+      repo,
+      undefined,
+      timeoutMs,
+    );
   } catch (error) {
     throw new WorkflowError(`GitHub check data unavailable: ${(error as Error).message}`);
   }
-  if (!okCodes.includes(result.code) || !result.stdout.trim()) {
+  const { headers, body } = withHeaders
+    ? splitHeaders(result.stdout)
+    : { headers: new Map<string, string>(), body: result.stdout };
+  if (!okCodes.includes(result.code) || !body.trim()) {
     const detail = result.stderr.trim() || `exit ${result.code}`;
+    if (RATE_LIMITED.test(`${detail}\n${body}`))
+      throw new RateLimitError(detail, headerWaitS(headers));
     if (/unknown flag|unknown json field/i.test(detail)) {
       throw new WorkflowError(
         `Installed GitHub CLI lacks a required command option or JSON field: ${detail}`,
@@ -168,7 +270,7 @@ function gh(repo: string, args: string[], okCodes: number[] = [0], timeoutMs = 6
     }
     throw new WorkflowError(`GitHub query failed: ${detail}`);
   }
-  return JSON.parse(result.stdout);
+  return JSON.parse(body);
 }
 
 /**
@@ -728,6 +830,8 @@ function viewPr(repo: string, pr: string): Json {
     mergeStateStatus: String(raw?.mergeable_state ?? 'unknown').toUpperCase(),
     isDraft: raw?.draft === true,
     mergeCommit: raw?.merged_at && raw.merge_commit_sha ? { oid: raw.merge_commit_sha } : null,
+    labels: ((raw?.labels ?? []) as Json[]).map((label) => String(label?.name ?? '')),
+    autoMergeRequest: raw?.auto_merge ?? null,
   };
 }
 
@@ -938,16 +1042,26 @@ export function noRunsText(pr: string, head: string, missing: string[]): string 
 }
 
 /**
+ * What one wait keeps between its reads, so each poll asks GitHub for less: the required check
+ * names branch protection and rulesets gave for a base branch, which don't change in a wait.
+ * `single` reads the PR once instead of before and after the checks: a wait only reports what it
+ * saw, and a push mid-read shows as a new head on the next poll.
+ */
+export type PollReads = { protectedFor?: { base: string; names: string[] }; single?: boolean };
+
+/**
  * Required checks come from `require`, or else from branch protection and rulesets (free private
  * GitHub repos have neither). Missing names fail the gate. Everything goes through the REST
  * API: GraphQL, which `gh pr` uses, is refused in some hosts, such as Claude Code on the web.
  * With `reviewedHead`, a PR whose head is no longer that commit fails instead of reporting checks.
+ * A wait passes `reads` to keep what it can between polls.
  */
 export function collectChecks(
   repo: string,
   pr: string,
   require: string[] = [],
   reviewedHead?: string,
+  reads: PollReads = {},
 ) {
   validatePr(pr);
   if (reviewedHead !== undefined && !/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(reviewedHead)) {
@@ -959,7 +1073,13 @@ export function collectChecks(
       `PR head moved: it is ${before.headRefOid}, not the reviewed head ${reviewedHead}. Review the new head before relying on its checks.`,
     );
   }
-  const names = require.length ? require : protectedChecks(repo, pr, before.baseRefName);
+  let names = require;
+  if (!names.length) {
+    const base = String(before.baseRefName);
+    if (reads.protectedFor?.base !== base)
+      reads.protectedFor = { base, names: protectedChecks(repo, pr, base) };
+    names = reads.protectedFor.names;
+  }
   const checks = commitChecks(repo, pr, before, names).filter((check) =>
     names.includes(check.name),
   );
@@ -967,7 +1087,7 @@ export function collectChecks(
   for (const name of names) {
     if (!seen.has(name)) checks.push({ name, state: 'MISSING', bucket: 'missing', link: '' });
   }
-  const after = viewPr(repo, pr);
+  const after = reads.single ? before : viewPr(repo, pr);
   if (before.headRefOid !== after.headRefOid)
     throw new WorkflowError('PR head changed during check collection');
   if (before.title !== after.title || before.baseRefName !== after.baseRefName)

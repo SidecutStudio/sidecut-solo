@@ -1,11 +1,22 @@
 # Changelog
 
-## [0.66.29] - 2026-12-11
+## [0.66.30] - 2026-12-11
 
 ### Fixed
 
 - The turn guard drops a publish record a day old, or one with no readable time, before anything else, so a record it had already refused twice no longer lingers.
 - `solo wait-runs` refuses a publish record whose repository isn't a plain GitHub `owner/name`, instead of passing it to gh.
+
+## [0.66.29] - 2026-12-11
+
+### Changed
+
+- A merge wait now makes about half the GitHub requests per read: it reads the PR once, keeps the required check names it found for the whole wait, and takes the auto-merge and label state from the same REST read instead of a separate `gh pr view`. Its default gap between reads is 60 seconds, up from 30.
+- The Stop hook asks GitHub about a PR it already holds a handoff record for once a minute per branch and head, not once a turn. Any other answer is asked again at once.
+
+### Fixed
+
+- `solo wait-merge` and `solo automerge` no longer exit on GitHub's "API rate limit exceeded" or secondary rate limit. They say "GitHub is limiting requests; waiting Ns" on one line, wait as long as GitHub's `retry-after` or `x-ratelimit-reset` header says (else 60 seconds, then 120 and 240 on repeats), poll half as often from then on and keep waiting until their timeout. A wait the limit outlasts ends as a `timeout` that says to run it again.
 
 ## [0.66.28] - 2026-12-11
 

@@ -163,31 +163,61 @@ export function watched(record, at = Date.now()) {
 }
 
 /**
+ * How long GitHub's word that a branch's PR is handed off is reused. Stop runs at the end of every
+ * turn and each answer costs GitHub requests, so a PR already tracked by a record is asked about once
+ * a minute, not once a turn: https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api
+ * Only that answer is kept: "no PR", "not handed off" and failures are asked again at once, so a
+ * handoff made outside Solo is seen on the next Stop.
+ */
+const BRANCH_PR_TTL_MS = 60_000;
+
+/**
  * GitHub's view of this branch's PR: { number, open, handedOff, label }, or undefined when the
  * branch was never pushed, has no PR or gh can't say. Only a pushed branch can have one, so local
- * work costs no network call.
+ * work costs no network call. A handed-off answer is kept in `cacheFile` for a minute per branch and
+ * head, and only used while `tracked(number)` says a record already holds that PR.
  */
-function branchPr(dir) {
+function branchPr(dir, cacheFile, tracked) {
   try {
     git(dir, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']);
   } catch {
     return undefined;
   }
+  let key;
+  try {
+    key = `${git(dir, ['rev-parse', '--abbrev-ref', 'HEAD'])}@${git(dir, ['rev-parse', 'HEAD'])}`;
+  } catch {}
+  const now = Date.now();
+  const kept = key && cacheFile ? readJson(cacheFile, {}) : {};
+  const hit = kept[key];
+  if (hit?.pr && now >= hit.at && now - hit.at < BRANCH_PR_TTL_MS && tracked(hit.pr.number))
+    return hit.pr;
+  let pr;
   try {
     const view = JSON.parse(
       run('gh', ['pr', 'view', '--json', 'number,state,labels,autoMergeRequest'], dir, 2500),
     );
-    if (!Number.isInteger(view.number)) return undefined;
-    const label = (view.labels ?? []).map((l) => l.name ?? '').find((n) => MERGE_LABEL.test(n));
-    return {
-      number: view.number,
-      open: view.state === 'OPEN',
-      handedOff: Boolean(view.autoMergeRequest) || Boolean(label),
-      label,
-    };
-  } catch {
-    return undefined;
+    if (Number.isInteger(view.number)) {
+      const label = (view.labels ?? []).map((l) => l.name ?? '').find((n) => MERGE_LABEL.test(n));
+      pr = {
+        number: view.number,
+        open: view.state === 'OPEN',
+        handedOff: Boolean(view.autoMergeRequest) || Boolean(label),
+        label,
+      };
+    }
+  } catch {}
+  if (key && cacheFile) {
+    const fresh = Object.fromEntries(
+      Object.entries(kept).filter(([, entry]) => now - entry.at < BRANCH_PR_TTL_MS),
+    );
+    if (pr?.open && pr.handedOff) fresh[key] = { at: now, pr };
+    else delete fresh[key];
+    try {
+      writeJson(cacheFile, fresh);
+    } catch {}
   }
+  return pr;
 }
 
 /** This worktree's handoff records, as [path, record]; older records name their session. */
@@ -211,7 +241,9 @@ function handoffReason(input) {
   const where = place(input.cwd);
   if (!where) return '';
   const records = ownHandoffs(input, where);
-  const github = branchPr(input.cwd);
+  const github = branchPr(input.cwd, join(dirname(where.dir), 'solo-branch-pr.json'), (number) =>
+    existsSync(join(where.dir, `pr-${number}.json`)),
+  );
   if (github) {
     const path = join(where.dir, `pr-${github.number}.json`);
     const record = readJson(path, undefined);

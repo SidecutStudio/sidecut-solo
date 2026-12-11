@@ -162,7 +162,11 @@ export async function waitRuns(
   // Without the PR's repo on record, gh picks the checkout's own, as it did for the merge.
   const github = paths.map((path) => read(path).github).find((name) => typeof name === 'string');
   // The record is a file anyone can edit: use its repo only as a plain GitHub owner/name.
-  if (github !== undefined && githubRepo(`https://github.com/${github}`) !== github)
+  if (
+    github !== undefined &&
+    (githubRepo(`https://github.com/${github}`) !== github ||
+      github.split('/').some((part) => part.startsWith('-') || /^\.+$/.test(part)))
+  )
     throw new WorkflowError(
       `wait-runs: the publish record names ${JSON.stringify(github).slice(0, 80)} as its repository, which isn't a GitHub owner/name; delete the record or run \`solo wait-runs ${commit} --stop-waiting "<why>"\``,
     );

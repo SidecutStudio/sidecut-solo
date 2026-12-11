@@ -60,7 +60,7 @@ describe('a merge that publishes', () => {
   test("wait-runs refuses a record whose repo isn't a plain GitHub owner/name", () => {
     const { repo } = makeRepo();
     mkdirSync(join(repo, '.git', 'solo-handoffs'), { recursive: true });
-    for (const github of ['--hostname=evil.example', 'o/r/extra', 'o']) {
+    for (const github of ['--hostname=evil.example', 'o/r/extra', 'o', '-R/x', '../..', 'o/..']) {
       writeFileSync(
         record(repo),
         JSON.stringify({ ref: '12', merge_commit: commit, worktree: repo, github }),
