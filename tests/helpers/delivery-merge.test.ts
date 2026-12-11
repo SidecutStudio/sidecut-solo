@@ -110,7 +110,7 @@ describe('merge', () => {
     fakeGh([{ args: ['api', PR], replies: [below, below] }, ...provider(stacked.head).slice(1)]);
     expect(() =>
       merge(stacked.store, '1', true, cleanReview(stacked.head), 'squash', [], [], 'main'),
-    ).toThrow('into feature-below, not main');
+    ).toThrow('merged into feature-below (not main)');
     expect(stacked.store.load().end_state).not.toBe('merged');
     // Merged at a head no saved review covers: nothing is recorded as reviewed.
     const other = task('merge-already-unreviewed');

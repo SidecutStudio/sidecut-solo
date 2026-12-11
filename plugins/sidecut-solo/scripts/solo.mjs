@@ -3716,9 +3716,10 @@ function merge(store, pr, authorized, review, method = "squash", require2 = [], 
       const at = String(evidence.pr.headRefOid ?? evidence.head);
       const oid = evidence.pr.mergeCommit?.oid;
       const merged = `PR ${pr} is already merged${oid ? ` as ${oid.slice(0, 12)}` : ""} at ${at.slice(0, 12)}`;
-      if (base && prBase && prBase !== base)
+      const onBase = !oid || !gitRun(store.repo, ["merge-base", "--is-ancestor", oid, `refs/remotes/origin/${base}`]).code;
+      if (base && prBase && prBase !== base && !onBase)
         throw new WorkflowError(
-          `Merge blocked: ${merged} into ${prBase}, not ${base}: it reaches ${base} only when ${prBase} merges. Deliver the PR for ${prBase}, and tell the user this one isn't on ${base} yet.`
+          `Merge blocked: PR ${pr} merged into ${prBase} (not ${base}) at ${at.slice(0, 12)}, and ${base} doesn't hold it yet: it gets there when ${prBase} merges into ${base}. Tell the user, then once it is on ${base} run \`solo --repo ${shellQuote(store.repo)} --task ${shellQuote(store.name)} reconcile --found "PR ${pr} reached ${base} through ${prBase}"\`.`
         );
       if (at === actual.head && review.head === at && !reviewProblems(review).length) {
         const by = "GitHub, before this merge ran";

@@ -5,6 +5,7 @@
 ### Fixed
 
 - `solo merge` on a stacked PR that GitHub already merged into the branch below it now refuses and says the change isn't on the base branch yet, instead of recording it as delivered.
+- A merge seen by `solo wait-merge` or `solo automerge` finishes a task record only when `solo automerge` handed off that reviewed head, and without `--task` only in the worktree that handed it off; a record awaiting reconciliation keeps that state.
 
 ## [0.66.5] - 2026-12-10
 
