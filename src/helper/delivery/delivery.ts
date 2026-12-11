@@ -614,23 +614,26 @@ export function validatePr(pr: string): void {
 export type VersionClaim = { pr: number; branch: string; version_path: string; version: string };
 
 /**
- * Open pull requests, other than this branch's own, whose head sets one of these files to the
- * version this checkout claims: two PRs that both bump to it would both pass the base-branch check.
- * Each head is fetched from `refs/pull/N/head` on `remote` to read the file. Null when GitHub or
- * the fetch can't be read, so the caller can say the claims went unchecked.
+ * Open pull requests into `base`, other than this branch's own, whose head sets one of these files
+ * to the version this checkout claims: two PRs that both bump to it would both pass the base-branch check.
+ * Each head is fetched from `refs/pull/N/head` on `remote` to read the file. Its own PR is the same
+ * head commit, or this branch in the same repository, so push before checking. Null when `remote`
+ * isn't a GitHub repo, or GitHub, the fetch or a head can't be read: the claims went unchecked.
  */
 export function versionClaims(
   repo: string,
   remote: string,
+  base: string,
   versions: { version_path: string; local_version: string }[],
 ): VersionClaim[] | null {
-  const api = prApi('1');
+  // The PRs of the repo `remote` points at, so their numbers match the refs fetched from it.
+  const github = remoteGithubRepo(repo, remote);
+  if (!github) return null;
   let pages: Json;
   try {
     pages = gh(repo, [
       'api',
-      ...api.host,
-      `${api.repoPath}/pulls?state=open&per_page=100`,
+      `repos/${github}/pulls?state=open&base=${encodeURIComponent(base)}&per_page=100`,
       '--paginate',
       '--slurp',
     ]);
@@ -654,18 +657,24 @@ export function versionClaims(
         ),
     );
   if (!others.length) return [];
-  const fetched = spawn(
-    [
-      ...['git', '-C', repo, 'fetch', '--no-tags', '--quiet', remote],
-      ...others.map((item: Json) => `refs/pull/${item.number}/head`),
-    ],
-    undefined,
-    undefined,
-    60_000,
-  );
-  if (fetched.code) return null;
+  try {
+    const fetched = spawn(
+      [
+        ...['git', '-C', repo, 'fetch', '--no-tags', '--quiet', remote],
+        ...others.map((item: Json) => `refs/pull/${item.number}/head`),
+      ],
+      undefined,
+      undefined,
+      60_000,
+    );
+    if (fetched.code) return null;
+  } catch {
+    return null;
+  }
   const claims: VersionClaim[] = [];
-  for (const item of others)
+  for (const item of others) {
+    // A head that moved between the listing and the fetch isn't here: its claim is unknown.
+    if (gitRun(repo, ['cat-file', '-e', `${item.head.sha}^{commit}`]).code) return null;
     for (const { version_path, local_version } of versions) {
       const shown = gitRun(repo, ['show', `${item.head.sha}:${version_path}`]);
       if (shown.code) continue;
@@ -683,6 +692,7 @@ export function versionClaims(
           version,
         });
     }
+  }
   return claims;
 }
 

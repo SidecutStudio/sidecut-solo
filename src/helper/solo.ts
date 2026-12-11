@@ -927,7 +927,7 @@ async function main(argv: string[]): Promise<number> {
         | { version_path: string; local_version: string }[]
         | undefined;
       if (versions?.length) {
-        const claims = versionClaims(repo, remote, versions);
+        const claims = versionClaims(repo, remote, String(state.default_branch), versions);
         if (claims === null) {
           state.open_prs = 'unchecked';
           console.error(

@@ -3598,14 +3598,14 @@ function validatePr(pr) {
     throw new WorkflowError("PR must be a positive number or an HTTPS pull-request URL");
   }
 }
-function versionClaims(repo, remote, versions) {
-  const api = prApi("1");
+function versionClaims(repo, remote, base, versions) {
+  const github = remoteGithubRepo(repo, remote);
+  if (!github) return null;
   let pages;
   try {
     pages = gh(repo, [
       "api",
-      ...api.host,
-      `${api.repoPath}/pulls?state=open&per_page=100`,
+      `repos/${github}/pulls?state=open&base=${encodeURIComponent(base)}&per_page=100`,
       "--paginate",
       "--slurp"
     ]);
@@ -3619,18 +3619,23 @@ function versionClaims(repo, remote, versions) {
     (item) => Number.isInteger(item?.number) && SHA.test(String(item?.head?.sha ?? "")) && item.head.sha !== head && !(item.head.ref === branch && Boolean(item.head.repo?.full_name) && item.head.repo.full_name === item.base?.repo?.full_name)
   );
   if (!others.length) return [];
-  const fetched = spawn(
-    [
-      ...["git", "-C", repo, "fetch", "--no-tags", "--quiet", remote],
-      ...others.map((item) => `refs/pull/${item.number}/head`)
-    ],
-    void 0,
-    void 0,
-    6e4
-  );
-  if (fetched.code) return null;
+  try {
+    const fetched = spawn(
+      [
+        ...["git", "-C", repo, "fetch", "--no-tags", "--quiet", remote],
+        ...others.map((item) => `refs/pull/${item.number}/head`)
+      ],
+      void 0,
+      void 0,
+      6e4
+    );
+    if (fetched.code) return null;
+  } catch {
+    return null;
+  }
   const claims = [];
-  for (const item of others)
+  for (const item of others) {
+    if (gitRun(repo, ["cat-file", "-e", `${item.head.sha}^{commit}`]).code) return null;
     for (const { version_path, local_version } of versions) {
       const shown = gitRun(repo, ["show", `${item.head.sha}:${version_path}`]);
       if (shown.code) continue;
@@ -3648,6 +3653,7 @@ function versionClaims(repo, remote, versions) {
           version
         });
     }
+  }
   return claims;
 }
 function prApi(pr) {
@@ -8001,7 +8007,7 @@ async function main(argv) {
       );
       const versions = state.versions;
       if (versions?.length) {
-        const claims = versionClaims(repo, remote, versions);
+        const claims = versionClaims(repo, remote, String(state.default_branch), versions);
         if (claims === null) {
           state.open_prs = "unchecked";
           console.error(
