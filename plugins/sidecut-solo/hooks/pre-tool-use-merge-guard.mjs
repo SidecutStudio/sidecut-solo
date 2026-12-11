@@ -39,9 +39,6 @@ export function githubName(value) {
   return name?.every((part) => /^[\w.-]+$/.test(part)) ? name.join('/').toLowerCase() : null;
 }
 
-/** Quoted text, such as a body or title, never turns auto-merge off. */
-const unquoted = (part) => part.replace(/(["'])(?:\\.|(?!\1)[\s\S])*\1/g, '""');
-
 /**
  * The words a shell would pass, or null when the text does more than pass words: a comment,
  * substitution, redirection, subshell or escape makes what gh receives something a word check can't
@@ -51,7 +48,9 @@ export function words(part) {
   const out = [];
   let word = null;
   let quote = '';
-  for (const char of part.trim()) {
+  // The shell splits words only on spaces and tabs; any other control or Unicode space outside
+  // quotes would be split differently here, so it can't be read.
+  for (const char of part.replace(/^[ \t]+|[ \t]+$/g, '')) {
     if (quote) {
       if (char === quote) quote = '';
       else if (quote === '"' && /[$`\\]/.test(char)) return null;
@@ -59,10 +58,10 @@ export function words(part) {
     } else if (char === '"' || char === "'") {
       quote = char;
       word ??= '';
-    } else if (/\s/.test(char)) {
+    } else if (char === ' ' || char === '\t') {
       if (word !== null) out.push(word);
       word = null;
-    } else if (/[#$`<>(){}\\*?[\]~!]/.test(char)) return null;
+    } else if (/[#$`<>(){}\\*?[\]~!]|[^\x21-\x7e]/.test(char)) return null;
     else word = (word ?? '') + char;
   }
   if (quote) return null;
@@ -141,6 +140,21 @@ function parse(argv, values, longValues, bools, longBools) {
   return { flags, args };
 }
 
+/** A `gh pr merge` command's flags and arguments, or null when it isn't one gh would read plainly. */
+function prMerge(argv) {
+  if (!argv || !/^(?:.*\/)?gh$/.test(argv[0] ?? '') || argv[1] !== 'pr' || argv[2] !== 'merge')
+    return null;
+  return parse(argv.slice(3), PR_VALUES, PR_LONG_VALUES, PR_BOOLS, PR_LONG_BOOLS);
+}
+
+/** Whether a merge only turns auto-merge off: gh reads `--disable-auto` as set, the last time. */
+function turnsOffAuto(part) {
+  const flag = prMerge(words(part))
+    ?.flags.filter(([name]) => name === 'disable-auto')
+    .at(-1);
+  return flag?.[1] === 'true';
+}
+
 /** `owner/name` from a PR URL on any host, or null. */
 function pullName(value) {
   const match = /^https?:\/\/[^/]+\/([^/]+\/[^/]+)\/pull\/\d+\/?$/i.exec(value);
@@ -156,7 +170,7 @@ function targets(part) {
   const argv = words(part);
   if (!argv || !/^(?:.*\/)?gh$/.test(argv[0] ?? '')) return null;
   if (argv[1] === 'pr' && argv[2] === 'merge') {
-    const read = parse(argv.slice(3), PR_VALUES, PR_LONG_VALUES, PR_BOOLS, PR_LONG_BOOLS);
+    const read = prMerge(argv);
     const repos = read?.flags.filter(([name]) => name === 'repo').map(([, value]) => value);
     if (!read || !repos?.length || read.args.length > 1) return null;
     // gh keeps the last -R.
@@ -188,7 +202,7 @@ export function refusal(command, own = null) {
   const parts = command
     .replace(/\\\r?\n/g, ' ')
     .split(/[\n;&|]+/)
-    .filter((part) => MERGE.test(part) && !/--disable-auto\b/.test(unquoted(part)));
+    .filter((part) => MERGE.test(part) && !turnsOffAuto(part));
   if (!parts.length) return '';
   // Each merge must be one gh reads plainly, and every repository it acts on another one.
   if (own?.length && parts.every((part) => targets(part)?.every((name) => !own.includes(name))))
@@ -210,7 +224,10 @@ function ownRepos(dir) {
       .split('\n')
       .filter(Boolean)
       .flatMap((remote) => gitOut(dir, ['remote', 'get-url', '--all', remote]).split('\n'));
-    const names = urls.map(githubName).filter(Boolean);
+    const names = urls
+      .filter((url) => /^[a-z][a-z+.-]*:\/\/|^[^@/\s]+@[^:/\s]+:/i.test(url))
+      .map(githubName)
+      .filter(Boolean);
     return names.length ? names : null;
   } catch {
     return null;

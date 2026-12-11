@@ -174,6 +174,12 @@ describe('merge guard hook', () => {
       'gh api --hostname ghe.example -X PUT repos/other/tool/pulls/7/merge',
       'gh -R other/tool pr merge 7',
       'gh pr merge 7 -R other/x --unknown',
+      // The shell splits words only on spaces and tabs.
+      'gh pr merge 7 -t x\r-R\rother/x',
+      'gh pr merge 7 -t x\u00a0-R\u00a0other/x',
+      // Turning auto-merge off is read the way gh reads it.
+      'gh pr merge 7 --squash --disable-auto=false',
+      'gh pr merge 7 --squash -t --disable-auto',
       "gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'",
     ])
       expect(decision(guard(command, shop).out)).toBe('deny');
