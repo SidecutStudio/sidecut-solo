@@ -127,7 +127,8 @@ describe('merge guard hook', () => {
       'gh pr merge 7 -R github.com/other/tool',
       'gh pr merge https://github.com/other/tool/pull/7 --squash -R other/tool',
       'gh pr merge 7 -dR other/tool',
-      'gh -R other/tool pr merge 7',
+      'gh pr merge 7 -R "other/tool" --squash --delete-branch',
+      'gh api --method PUT /repos/other/tool/pulls/7/merge -f merge_method=squash',
       'gh api -X PUT repos/other/tool/pulls/7/merge',
     ])
       expect(guard(command, shop)).toEqual({ code: 0, out: '' });
@@ -158,6 +159,21 @@ describe('merge guard hook', () => {
       // A merge only inside quotes is a command in a command, whatever follows it.
       'bash -c "gh pr merge 7" -R other/x',
       'gh pr \\\nmerge 7',
+      // Only what gh would receive counts: not a comment, here-string or substitution.
+      'gh pr merge 7 # -R other/x',
+      'gh pr merge 7 <<< -Rother/x',
+      'echo $(gh pr merge 7) -R other/x',
+      // A value flag takes the next word, whatever it starts with.
+      'gh pr merge 7 --subject -Rother/x',
+      'gh pr merge 7 -t -Rother/x',
+      // A PR URL on any host, in any case, is the PR.
+      'gh pr merge https://GitHub.com/acme/shop/pull/7 -R other/x',
+      'gh pr merge http://github.com:443/acme/shop/pull/7 -R other/x',
+      // A REST merge only by repository name, on the default host.
+      'gh api -X PUT repositories/123/pulls/7/merge -p -Rother/x',
+      'gh api --hostname ghe.example -X PUT repos/other/tool/pulls/7/merge',
+      'gh -R other/tool pr merge 7',
+      'gh pr merge 7 -R other/x --unknown',
       "gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'",
     ])
       expect(decision(guard(command, shop).out)).toBe('deny');

@@ -10,10 +10,11 @@
 // workflow acts on is left to the turn guard, which reads it from GitHub. Claude Code and Codex send
 // the command as tool_input; Antigravity as toolCall.args.
 //
-// A merge that names another repository (`-R`/`--repo`, a PR URL, a REST path) isn't this repo's to
-// guard, so it passes when every merge in the command names one that none of this checkout's remotes
-// point at. A merge that names no repository, or a checkout whose GitHub remotes can't be read, is
-// refused as before.
+// A merge in another repository isn't this repo's to guard. It passes only when gh would read it
+// plainly (no comment, substitution or redirection, only flags gh documents) as a `gh pr merge` with
+// its own `-R`/`--repo` or a `gh api` merge of `repos/O/N/pulls/N/merge`, and every repository it acts
+// on (the last `-R`, a PR URL given as the PR, the path) is one none of this checkout's remotes point
+// at. Anything else, or a checkout whose GitHub remotes can't be read, is refused as before.
 import { execFileSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -38,26 +39,142 @@ export function githubName(value) {
   return name?.every((part) => /^[\w.-]+$/.test(part)) ? name.join('/').toLowerCase() : null;
 }
 
-/** Quoted text, such as a body or title, never sets a flag or turns auto-merge off. */
+/** Quoted text, such as a body or title, never turns auto-merge off. */
 const unquoted = (part) => part.replace(/(["'])(?:\\.|(?!\1)[\s\S])*\1/g, '""');
 
 /**
- * Every repository one merge could act on, or null when that can't be told. A `pr merge` must carry
- * its own `-R`/`--repo` (in a group of short flags too, as gh reads `-dR o/n`), and a REST merge
- * names its repository in its path. Every PR URL and REST merge path anywhere in it counts as well,
- * quoted or not, since gh takes the repository from a PR URL over `-R`. A merge phrase seen only in
- * quotes is a command inside another (`bash -c "…"`), and a GraphQL merge names a pull request by
- * id: neither can be told apart from this repository's.
+ * The words a shell would pass, or null when the text does more than pass words: a comment,
+ * substitution, redirection, subshell or escape makes what gh receives something a word check can't
+ * read.
+ */
+export function words(part) {
+  const out = [];
+  let word = null;
+  let quote = '';
+  for (const char of part.trim()) {
+    if (quote) {
+      if (char === quote) quote = '';
+      else if (quote === '"' && /[$`\\]/.test(char)) return null;
+      else word += char;
+    } else if (char === '"' || char === "'") {
+      quote = char;
+      word ??= '';
+    } else if (/\s/.test(char)) {
+      if (word !== null) out.push(word);
+      word = null;
+    } else if (/[#$`<>(){}\\*?[\]~!]/.test(char)) return null;
+    else word = (word ?? '') + char;
+  }
+  if (quote) return null;
+  if (word !== null) out.push(word);
+  return out;
+}
+
+// gh's own flags for the two commands, from `gh pr merge --help` and `gh api --help`: a value flag
+// takes the next word whatever it starts with, as gh's flag parser does.
+const PR_VALUES = { A: 'author-email', b: 'body', F: 'body-file', t: 'subject', R: 'repo' };
+const PR_LONG_VALUES = new Set([...Object.values(PR_VALUES), 'match-head-commit']);
+const PR_BOOLS = { d: 'delete-branch', m: 'merge', r: 'rebase', s: 'squash' };
+const PR_LONG_BOOLS = new Set([
+  ...Object.values(PR_BOOLS),
+  'admin',
+  'auto',
+  'disable-auto',
+  'help',
+]);
+const API_VALUES = {
+  F: 'field',
+  H: 'header',
+  q: 'jq',
+  X: 'method',
+  p: 'preview',
+  f: 'raw-field',
+  t: 'template',
+};
+const API_LONG_VALUES = new Set([...Object.values(API_VALUES), 'cache', 'hostname', 'input']);
+const API_BOOLS = { i: 'include' };
+const API_LONG_BOOLS = new Set([
+  ...Object.values(API_BOOLS),
+  'allow-escape-sequences',
+  'paginate',
+  'silent',
+  'slurp',
+  'verbose',
+  'help',
+]);
+
+/** Reads gh flags and arguments the way gh does: `{ flags, args }`, or null on anything unknown. */
+function parse(argv, values, longValues, bools, longBools) {
+  const flags = [];
+  const args = [];
+  for (let i = 0; i < argv.length; i++) {
+    const word = argv[i];
+    if (word === '--') {
+      args.push(...argv.slice(i + 1));
+      break;
+    }
+    if (word.startsWith('--')) {
+      const [name, value] = word.slice(2).split(/=(.*)/s);
+      if (longValues.has(name)) {
+        if (value !== undefined) flags.push([name, value]);
+        else if (i + 1 < argv.length) flags.push([name, argv[++i]]);
+        else return null;
+      } else if (longBools.has(name)) {
+        if (value !== undefined && !/^(true|false)$/.test(value)) return null;
+        flags.push([name, value ?? 'true']);
+      } else return null;
+    } else if (word.startsWith('-') && word.length > 1) {
+      for (let j = 1; j < word.length; j++) {
+        const letter = word[j];
+        if (values[letter]) {
+          const rest = word.slice(j + 1).replace(/^=/, '');
+          if (rest) flags.push([values[letter], rest]);
+          else if (i + 1 < argv.length) flags.push([values[letter], argv[++i]]);
+          else return null;
+          break;
+        }
+        if (!bools[letter]) return null;
+        flags.push([bools[letter], 'true']);
+      }
+    } else args.push(word);
+  }
+  return { flags, args };
+}
+
+/** `owner/name` from a PR URL on any host, or null. */
+function pullName(value) {
+  const match = /^https?:\/\/[^/]+\/([^/]+\/[^/]+)\/pull\/\d+\/?$/i.exec(value);
+  return match ? githubName(match[1]) : null;
+}
+
+/**
+ * Every repository one merge acts on, or null when that can't be told. Only a plain `gh pr merge`
+ * with its own `-R`/`--repo`, or a plain `gh api` PUT to `repos/O/N/pulls/N/merge`, can be told; a
+ * PR URL given as the PR counts too, since gh takes the repository from it over `-R`.
  */
 function targets(part) {
-  const text = unquoted(part);
-  if (!MERGE.test(text) || /mergePullRequest|enablePullRequestAutoMerge/.test(part)) return null;
-  const flags = [...text.matchAll(/(?:^|\s)(?:-[a-zA-Z]*R(?:=|\s*)|--repo[= ])(\S+)/g)];
-  const paths = [...part.matchAll(/repos\/([^/\s"']+\/[^/\s"']+)\/pulls\/\d+\/merge\b/g)];
-  if (!flags.length && !paths.length) return null;
-  const urls = [...part.matchAll(/github\.com\/([^/\s"']+\/[^/\s"']+)\/pull\/\d+/g)];
-  const named = [...flags, ...paths, ...urls].map((match) => githubName(match[1]));
-  return named.every(Boolean) ? named : null;
+  const argv = words(part);
+  if (!argv || !/^(?:.*\/)?gh$/.test(argv[0] ?? '')) return null;
+  if (argv[1] === 'pr' && argv[2] === 'merge') {
+    const read = parse(argv.slice(3), PR_VALUES, PR_LONG_VALUES, PR_BOOLS, PR_LONG_BOOLS);
+    const repos = read?.flags.filter(([name]) => name === 'repo').map(([, value]) => value);
+    if (!read || !repos?.length || read.args.length > 1) return null;
+    // gh keeps the last -R.
+    const named = [githubName(repos.at(-1))];
+    const selector = read.args[0] ?? '';
+    if (/\/pull\//i.test(selector)) named.push(pullName(selector));
+    else if (selector.includes('/')) return null;
+    return named.every(Boolean) ? named : null;
+  }
+  if (argv[1] === 'api') {
+    const read = parse(argv.slice(2), API_VALUES, API_LONG_VALUES, API_BOOLS, API_LONG_BOOLS);
+    if (read?.args.length !== 1 || read.flags.some(([name]) => name === 'hostname')) return null;
+    const path = read.args[0].replace(/^https:\/\/api\.github\.com\//i, '').replace(/^\//, '');
+    const match = /^repos\/([^/]+\/[^/]+)\/pulls\/\d+\/merge$/.exec(path);
+    const name = match && githubName(match[1]);
+    return name ? [name] : null;
+  }
+  return null;
 }
 
 /**
@@ -73,8 +190,7 @@ export function refusal(command, own = null) {
     .split(/[\n;&|]+/)
     .filter((part) => MERGE.test(part) && !/--disable-auto\b/.test(unquoted(part)));
   if (!parts.length) return '';
-  // Every repository each merge names must be another one: a second `-R` or a stray URL that names
-  // this repo keeps the refusal.
+  // Each merge must be one gh reads plainly, and every repository it acts on another one.
   if (own?.length && parts.every((part) => targets(part)?.every((name) => !own.includes(name))))
     return '';
   return 'Sidecut Solo refuses a gh merge in this repo: merge with `solo merge <pr>`, or hand the PR to automerge with `solo automerge <pr>` (`--label <name>` where a label does the merge). Both check the saved review of the PR head, its required checks and your permission first; solo-ship lists every step. If the command only mentions a merge in text, such as a commit message or PR body, put that text in a file and pass the file instead.';
