@@ -133,7 +133,7 @@ Solo is an installed plugin, not a hosted coding agent. The helper performs the 
 
 ### Windows
 
-Solo runs on native Windows in Claude Code (desktop app or CLI) and Codex; WSL isn't needed. The hooks and MCP server run on Node.js as on macOS and Linux, and skills start the helper with `sh`, which comes with Git for Windows. Claude Code runs its shell commands through Git Bash, so installing Git for Windows is enough. Codex runs them in PowerShell, so also add Git's `bin` folder (usually `C:\Program Files\Git\bin`) to your `PATH`.
+Solo supports native Windows in Claude Code (desktop app or CLI) and Codex, without WSL, and its test suite runs there. The hooks and MCP server run on Node.js as on macOS and Linux, and skills start the helper with `sh`, which comes with Git for Windows. Claude Code runs its shell commands through Git Bash, so installing Git for Windows is enough. Codex runs them in PowerShell, so also add Git's `bin` folder (usually `C:\Program Files\Git\bin`) to your `PATH`.
 
 ## Develop
 

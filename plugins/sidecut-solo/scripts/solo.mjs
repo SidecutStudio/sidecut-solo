@@ -5327,10 +5327,14 @@ function tail(chunks) {
   return Buffer.concat(chunks).subarray(-8e4).toString("utf8").slice(-KEEP);
 }
 var WINDOWS = process.platform === "win32";
-function stopTree(pid) {
+function stopTree(child) {
   try {
-    if (WINDOWS) spawnSync2("taskkill", ["/pid", String(pid), "/T", "/F"], { stdio: "ignore" });
-    else process.kill(-pid, "SIGKILL");
+    if (!WINDOWS) process.kill(-child.pid, "SIGKILL");
+    else if (child.exitCode === null && child.signalCode === null)
+      spawnSync2("taskkill", ["/pid", String(child.pid), "/T", "/F"], {
+        stdio: "ignore",
+        timeout: 1e4
+      });
   } catch {
   }
 }
@@ -5360,7 +5364,7 @@ function execute(argv, cwd2, timeoutMs) {
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = true;
-      stopTree(child.pid);
+      stopTree(child);
       child.stdout.destroy();
       child.stderr.destroy();
       child.unref();

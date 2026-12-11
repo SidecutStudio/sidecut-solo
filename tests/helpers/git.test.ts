@@ -835,9 +835,11 @@ describe('remote-state', () => {
 
   test('the version path must stay inside the repo', () => {
     const repo = withRemote();
-    expect(
-      cli(['--repo', repo, 'remote-state', '--version-path', '../plugin.json']).stderr,
-    ).toContain('relative');
+    // Windows reads a backslash as a folder separator, so '..\\' leaves the repo there too.
+    for (const path of ['../plugin.json', '..\\plugin.json', 'a\\..\\..\\plugin.json'])
+      expect(cli(['--repo', repo, 'remote-state', '--version-path', path]).stderr).toContain(
+        'relative',
+      );
   });
 });
 

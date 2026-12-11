@@ -1,5 +1,5 @@
 // Bounded commands with intent recorded before execution and no blind replay.
-import { spawn, spawnSync } from 'node:child_process';
+import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { inventory, WorkflowError } from './git.ts';
 import { type Action, now, type Store } from './state.ts';
@@ -15,11 +15,16 @@ type Outcome = { code: number | null; stdout: string; stderr: string; timedOut: 
 const WINDOWS = process.platform === 'win32';
 
 /** Stops a command and every process it started. */
-function stopTree(pid: number): void {
+function stopTree(child: ChildProcess): void {
   try {
+    if (!WINDOWS) process.kill(-(child.pid as number), 'SIGKILL');
     // Windows has no process groups; taskkill /T follows the tree of processes the command started.
-    if (WINDOWS) spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore' });
-    else process.kill(-pid, 'SIGKILL');
+    // Only while the command runs: Windows reuses an ended process's id for an unrelated one.
+    else if (child.exitCode === null && child.signalCode === null)
+      spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
+        stdio: 'ignore',
+        timeout: 10_000,
+      });
   } catch {}
 }
 
@@ -55,7 +60,7 @@ function execute(argv: string[], cwd: string, timeoutMs: number): Promise<Outcom
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = true;
-      stopTree(child.pid as number);
+      stopTree(child);
       // A descendant that left the process group may still hold the pipes; stop waiting on them.
       child.stdout.destroy();
       child.stderr.destroy();

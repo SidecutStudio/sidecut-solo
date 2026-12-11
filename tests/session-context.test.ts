@@ -376,16 +376,19 @@ describe('across a summary', () => {
     mkdirSync(join(stray, '..'));
     writeFileSync(stray, '');
     const repo = currentRepo();
+    const unrelated = currentRepo();
     const path = transcript(scratch(), [
       `sh "${ours}" checks 3 --repo ${repo}`,
-      // Another program called solo, run as a launcher would be, isn't Solo's helper.
-      `${stray} status`,
+      // Another program called solo, run as a launcher would be, isn't Solo's helper, and the
+      // --repo it names last isn't the checkout Solo worked in.
+      `${stray} status --repo ${unrelated}`,
     ]);
     expect(hook(SAVE, preCompact(scratch(), path), scratch())).toBe('');
     const state = JSON.parse(
       readFileSync(join(repo, '.git', 'solo-saved-task', 's1.json'), 'utf8'),
     );
     expect(state.helper).toBe(ours);
+    expect(existsSync(join(unrelated, '.git', 'solo-saved-task'))).toBe(false);
   });
 
   test('a skill named only in relayed text is not the session’s', () => {

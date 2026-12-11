@@ -176,7 +176,7 @@ export async function packageErrors(root: string): Promise<string[]> {
       errors.push(`${file}: names ${ROOT_VARIABLE}, which Claude Code fills in only in SKILL.md`);
     for (const [, target] of text.matchAll(/\]\(([^)#\s]+)(?:#[^)]*)?\)/g)) {
       if (!target || /^[a-z]+:/.test(target) || target.startsWith('/')) continue;
-      const resolved = posix.normalize(posix.join(posix.dirname(file), target));
+      const resolved = posix.normalize(posix.join(posix.dirname(file), target)).replace(/\/$/, '');
       if (resolved.startsWith('..')) errors.push(`${file}: link leaves the plugin: ${target}`);
       else if (!files.includes(resolved) && !files.some((f) => f.startsWith(`${resolved}/`))) {
         errors.push(`${file}: broken link ${target}`);
