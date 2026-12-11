@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
 
 // src/helper/solo.ts
-import { existsSync as existsSync13, readFileSync as readFileSync13, realpathSync as realpathSync7 } from "node:fs";
+import { existsSync as existsSync12, readFileSync as readFileSync13, realpathSync as realpathSync7 } from "node:fs";
 import { join as join15, resolve as resolve8 } from "node:path";
 import { cwd } from "node:process";
 
@@ -1968,6 +1968,10 @@ function newSettings(read2, preferences) {
   return out;
 }
 var PERSONAL_FILE = "~/.config/solo/preferences.toml";
+var ACCEPTED = /* @__PURE__ */ new WeakMap();
+function acceptedValues(loaded) {
+  return ACCEPTED.get(loaded) ?? [];
+}
 function load(repo) {
   const gitRepo = gitRoot(repo);
   const root = gitRepo ?? resolve2(repo);
@@ -1986,6 +1990,7 @@ function load(repo) {
   }
   const read2 = /* @__PURE__ */ new Map();
   const sources = /* @__PURE__ */ Object.create(null);
+  const accepted = [];
   for (const name of [preferences, ...LAYERS]) {
     const personal = name === preferences;
     const path = personal ? name : join2(root, name);
@@ -2015,6 +2020,7 @@ function load(repo) {
         continue;
       }
       sources[key] = personal ? PERSONAL_FILE : name;
+      accepted.push({ key, file: personal ? PERSONAL_FILE : name, value });
       merged[key] = kindOf(value) === "table" && kindOf(prior) === "table" ? { ...prior, ...value } : value;
     }
   }
@@ -2029,6 +2035,7 @@ function load(repo) {
     problems: found
   };
   if (Object.keys(sources).length) result.sources = { ...sources };
+  ACCEPTED.set(result, accepted);
   const added = newSettings(read2, preferences);
   if (added.length) result.new_settings = added;
   if (userPreferences) result.user_preferences = userPreferences;
@@ -5776,7 +5783,7 @@ function docsCheck(repo, options = {}) {
 }
 
 // src/helper/settings/explain.ts
-import { existsSync as existsSync11, readFileSync as readFileSync11 } from "node:fs";
+import { readFileSync as readFileSync11 } from "node:fs";
 import { homedir as homedir3 } from "node:os";
 import { join as join13 } from "node:path";
 
@@ -6435,32 +6442,16 @@ function meanings(text = readFileSync11(templatePath(), "utf8")) {
   }
   return found;
 }
-function layerValues(root) {
-  const byKey = /* @__PURE__ */ new Map();
-  for (const [source, file] of LAYER_SOURCES) {
-    const path = source === "personal" ? join13(homedir3(), ".config", "solo", "preferences.toml") : join13(root, file);
-    if (!existsSync11(path)) continue;
-    let data;
-    try {
-      data = parse(readFileSync11(path, "utf8"));
-    } catch {
-      continue;
-    }
-    for (const [key, value] of Object.entries(data)) {
-      if (!(key in KEYS)) continue;
-      byKey.set(key, [...byKey.get(key) ?? [], { source, file, value }]);
-    }
-  }
-  return byKey;
-}
 function explainSettings(loaded) {
   const meaning = meanings();
-  const layers = layerValues(loaded.root);
+  const layers = acceptedValues(loaded);
+  const personalPath = join13(homedir3(), ".config", "solo", "preferences.toml");
   const sourceOf = (file) => LAYER_SOURCES.find(([, name]) => name === file)?.[0] ?? "unset";
   const settings = Object.keys(KEYS).map((key) => {
     const fallback = DEFAULTS[key];
     const packs = key === "packs" ? loaded.config.packs ?? [] : [];
-    const file = loaded.sources?.[key] ?? packs.at(-1)?.declared_in?.split(" ")[0];
+    const declared = packs.at(-1)?.declared_in?.replace(/ packs\[\d+\]$/, "");
+    const file = loaded.sources?.[key] ?? (declared === personalPath ? PERSONAL_FILE : declared);
     const set = key in loaded.config;
     const row = {
       key,
@@ -6471,9 +6462,13 @@ function explainSettings(loaded) {
       meaning: meaning[key] ?? ""
     };
     if (!set && fallback !== void 0) row.value = fallback;
-    const all = layers.get(key) ?? [];
+    const all = layers.filter((layer) => layer.key === key);
     const winner = all.findIndex((layer) => layer.file === file);
-    const hidden = winner > 0 ? all.slice(0, winner) : [];
+    const hidden = (winner > 0 ? all.slice(0, winner) : []).map((layer) => ({
+      source: sourceOf(layer.file),
+      file: layer.file,
+      value: layer.value
+    }));
     if (file && KEYS[key] !== "table" && KEYS[key] !== "packs" && hidden.length)
       row.overrides = hidden;
     return row;
@@ -6485,7 +6480,7 @@ function explainSettings(loaded) {
 import { execFileSync } from "node:child_process";
 import { createHash as createHash4 } from "node:crypto";
 import {
-  existsSync as existsSync12,
+  existsSync as existsSync11,
   lstatSync as lstatSync6,
   mkdirSync as mkdirSync3,
   mkdtempSync as mkdtempSync3,
@@ -6572,7 +6567,7 @@ function ruleFiles(folder) {
 }
 function packsIn(folder) {
   const subs = readdirSync6(folder).filter((name) => !name.startsWith(".") && isDir(join14(folder, name))).filter(
-    (name) => ruleFiles(join14(folder, name)).length || existsSync12(join14(folder, name, "README.md"))
+    (name) => ruleFiles(join14(folder, name)).length || existsSync11(join14(folder, name, "README.md"))
   ).sort();
   if (subs.length) return subs.map((id) => ({ id, folder: join14(folder, id) }));
   return ruleFiles(folder).length ? [{ id: basename2(folder), folder }] : [];
@@ -6783,7 +6778,7 @@ ${ref}`;
     } catch {
     }
   };
-  if (known && existsSync12(tree(known))) {
+  if (known && existsSync11(tree(known))) {
     if (!FULL_SHA2.test(ref)) upstream();
     return { folder: tree(known), commit: known, warnings };
   }
@@ -6820,7 +6815,7 @@ function fill(dir, bare, refsFile, url, source, ref, tree) {
   try {
     mkdirSync3(dir, { recursive: true });
     reach(url, (from, config) => {
-      if (!existsSync12(bare))
+      if (!existsSync11(bare))
         run2([...config, "clone", "--quiet", "--bare", "--no-hardlinks", "--", from, bare]);
       else
         run2([
@@ -6849,7 +6844,7 @@ function fill(dir, bare, refsFile, url, source, ref, tree) {
   } catch {
     return { error: `ref '${ref}' is neither a tag nor a full commit sha in ${source}` };
   }
-  if (!existsSync12(tree(commit))) {
+  if (!existsSync11(tree(commit))) {
     const scratch = `${tree(commit)}.partial`;
     const index = join14(dir, "index.partial");
     try {
@@ -6864,7 +6859,7 @@ function fill(dir, bare, refsFile, url, source, ref, tree) {
       renameSync2(scratch, tree(commit));
     } catch (error) {
       rmSync5(scratch, { recursive: true, force: true });
-      if (!existsSync12(tree(commit)))
+      if (!existsSync11(tree(commit)))
         return {
           skip: `can't check out ${ref} (${why(error)})`,
           next: "Run solo packs again."
@@ -8015,7 +8010,7 @@ async function main(argv) {
       let task = explicitTask ?? defaultTask(repo);
       if (!explicitTask && command2 === "cleanup" && positional(0)) {
         const given2 = resolve8(positional(0));
-        const path = existsSync13(given2) ? realpathSync7(given2) : given2;
+        const path = existsSync12(given2) ? realpathSync7(given2) : given2;
         task = new Store(repo, task, command2).ownerElsewhere(path)?.name ?? task;
       }
       const store = new Store(repo, task, command2);

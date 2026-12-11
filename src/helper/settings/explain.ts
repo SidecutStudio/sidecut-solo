@@ -1,9 +1,8 @@
 // Every setting with the value Solo uses, where that value came from, its default and what it does.
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { parse } from 'smol-toml';
-import { DEFAULTS, KEYS, LAYERS, type Loaded, PERSONAL_FILE } from './config.ts';
+import { acceptedValues, DEFAULTS, KEYS, LAYERS, type Loaded, PERSONAL_FILE } from './config.ts';
 import { templatePath } from './settings-file.ts';
 
 /** Where a setting's value comes from, lowest layer first. */
@@ -45,31 +44,6 @@ export function meanings(text = readFileSync(templatePath(), 'utf8')): Record<st
   return found;
 }
 
-/** The raw value each settings file sets for each key, in layer order; unreadable files are skipped. */
-function layerValues(
-  root: string,
-): Map<string, { source: Source; file: string; value: unknown }[]> {
-  const byKey = new Map<string, { source: Source; file: string; value: unknown }[]>();
-  for (const [source, file] of LAYER_SOURCES) {
-    const path =
-      source === 'personal'
-        ? join(homedir(), '.config', 'solo', 'preferences.toml')
-        : join(root, file);
-    if (!existsSync(path)) continue;
-    let data: Record<string, unknown>;
-    try {
-      data = parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
-    } catch {
-      continue;
-    }
-    for (const [key, value] of Object.entries(data)) {
-      if (!(key in KEYS)) continue;
-      byKey.set(key, [...(byKey.get(key) ?? []), { source, file, value }]);
-    }
-  }
-  return byKey;
-}
-
 /**
  * Every setting Solo reads: the value in use, whether it came from the repo, a local or personal
  * file or the default, the default, its meaning, and any lower-layer value it hides. Problems and
@@ -77,7 +51,8 @@ function layerValues(
  */
 export function explainSettings(loaded: Loaded) {
   const meaning = meanings();
-  const layers = layerValues(loaded.root);
+  const layers = acceptedValues(loaded);
+  const personalPath = join(homedir(), '.config', 'solo', 'preferences.toml');
   const sourceOf = (file: string): Source =>
     LAYER_SOURCES.find(([, name]) => name === file)?.[0] ?? 'unset';
   const settings: Explained[] = Object.keys(KEYS).map((key) => {
@@ -87,7 +62,8 @@ export function explainSettings(loaded: Loaded) {
         ? ((loaded.config as { packs?: { declared_in?: string }[] }).packs ?? [])
         : [];
     // A pack entry says where it was declared; the last one names the highest layer that adds packs.
-    const file = loaded.sources?.[key] ?? packs.at(-1)?.declared_in?.split(' ')[0];
+    const declared = packs.at(-1)?.declared_in?.replace(/ packs\[\d+\]$/, '');
+    const file = loaded.sources?.[key] ?? (declared === personalPath ? PERSONAL_FILE : declared);
     const set = key in loaded.config;
     const row: Explained = {
       key,
@@ -99,9 +75,13 @@ export function explainSettings(loaded: Loaded) {
     };
     if (!set && fallback !== undefined) row.value = fallback;
     // Tables merge and packs add up, so only a single value can hide another, from a lower layer.
-    const all = layers.get(key) ?? [];
+    const all = layers.filter((layer) => layer.key === key);
     const winner = all.findIndex((layer) => layer.file === file);
-    const hidden = winner > 0 ? all.slice(0, winner) : [];
+    const hidden = (winner > 0 ? all.slice(0, winner) : []).map((layer) => ({
+      source: sourceOf(layer.file),
+      file: layer.file,
+      value: layer.value,
+    }));
     if (file && KEYS[key] !== 'table' && KEYS[key] !== 'packs' && hidden.length)
       row.overrides = hidden;
     return row;

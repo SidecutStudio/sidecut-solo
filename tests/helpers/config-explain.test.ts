@@ -88,6 +88,29 @@ describe('solo config --explain', () => {
     expect(row?.overrides).toBeUndefined();
   });
 
+  test('a lower value Solo rejected is not listed as hidden', () => {
+    const { repo } = makeRepo();
+    write(repo, { '.solo/config.toml': 'merge = "ask"\ndetail = "full"\n' });
+    // A personal file can't set merge, and "bogus" isn't a detail level: neither was ever in use.
+    write(home, { '.config/solo/preferences.toml': 'merge = "never"\ndetail = "bogus"\n' });
+    const rows = explain(repo);
+    expect(rows.merge).toMatchObject({ value: 'ask', source: 'repo' });
+    expect(rows.merge?.overrides).toBeUndefined();
+    expect(rows.detail).toMatchObject({ value: 'full', source: 'repo' });
+    expect(rows.detail?.overrides).toBeUndefined();
+  });
+
+  test('a pack declared in the personal file names that file', () => {
+    const { repo } = makeRepo();
+    write(home, {
+      '.config/solo/preferences.toml': '[[packs]]\nsource = "~/rules"\n',
+    });
+    expect(explain(repo).packs).toMatchObject({
+      source: 'personal',
+      file: '~/.config/solo/preferences.toml',
+    });
+  });
+
   test('every key has a meaning in the settings template', () => {
     const found = meanings(readFileSync(templatePath(), 'utf8'));
     for (const key of Object.keys(KEYS)) expect(found[key], key).toBeTruthy();
