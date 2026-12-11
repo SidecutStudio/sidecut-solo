@@ -10,7 +10,7 @@ Each need has a Solo tool and the helper command it runs. Call the tool; where t
 | Which branches are already in a target | `list_merged_branches` | `solo merged --into REF` |
 | Which changed files people see, and the review level | `get_user_facing_changes` | `solo user-facing` |
 | Doc paths, links and names that no longer match | `get_docs_problems` | `solo docs-check` |
-| Pack rules a set of files or a diff touches | `list_pack_rules` | `solo packs` |
+| Pack rules a set of files or a diff touches | `list_pack_rules` | `solo packs --offline` |
 | Mentions of retired Solo names | `list_retired_names` | `solo retired-names` |
 | Push the branch | `push_branch` | `solo push` |
 | Fetch the remote | `fetch_remote` | `solo fetch` |

@@ -1,6 +1,6 @@
 # Use the current project's settings
 
-In a Git project, resolve the target checkout and read its instructions. Call `get_settings` and reuse it until the checkout or settings change. [tools.md](tools.md) pairs each Solo tool with the helper command to run where the host has none. With no project, apply the user's instructions and any defaults in `~/.config/solo/preferences.toml`; standalone tasks need no setup.
+In a Git project, resolve the target checkout and read its instructions. Call `get_settings` (load it by name through the host's tool search if deferred) and reuse it until the checkout or settings change. When a Solo tool a skill names isn't available, run its helper command from [tools.md](tools.md) instead. With no project, apply the user's instructions and any defaults in `~/.config/solo/preferences.toml`; standalone tasks need no setup.
 
 - **`setup_needed`:** run `solo-setup`'s first-run flow before project work, offering it at the start of review and planning too (offering is read-only). Load the skill, or read its `SKILL.md` when the host can't. Save settings only with consent. A handoff never repeats the offer.
 - **`move_needed`:** the repo has the pre-0.49.0 `solo-workflow.toml` and no `.solo/config.toml`, so none of its values apply. Offer `solo-setup`, which moves it with `solo config --migrate`. Until then the enforcing commands refuse.
