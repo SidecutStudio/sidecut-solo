@@ -115,7 +115,7 @@ test('each read tool says when to use it and which helper command it stands in f
   for (const [name, command] of Object.entries(helper)) {
     const description = tools.find((tool) => tool.name === name)?.description ?? '';
     expect(description.startsWith('Use this')).toBe(true);
-    expect(description).toContain(`same JSON as the helper's \`solo ${command}\``);
+    expect(description).toContain(`same data as the helper's \`solo ${command}\``);
   }
 });
 
