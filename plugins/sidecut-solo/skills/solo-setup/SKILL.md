@@ -22,7 +22,7 @@ Resolve the actual Git checkout and run `solo config`. If called by another skil
 1. Read repository instructions and run `solo config`, `solo config --explain` and `solo retired-names`. Note settings sources, values, problems and retired Solo names. `--explain` lists every setting with the value in use, its source (repo, local, personal or default), its default, its meaning and any value it hides. Read TOML directly if the helper cannot run. Confirm the repository, active checkout and ref, and settings paths before proposing changes.
    Record the repository and ref you inspected, the settings and instruction paths you found, and the capabilities this task needs, including the GitHub or host access the work actually uses.
 2. Inspect current manifests, task runners and CI for real check commands. Prefer the command CI actually runs and preserve the project's tools.
-   Run `solo docs-check` and offer it as a `docs` entry under `[checks]`, with `--one-sentence-per-line` when the project keeps one sentence per line. The helper's path is per machine, so a project that wants CI to fail on stale docs needs its own test.
+   Run `solo docs-check`, with `--one-sentence-per-line` when the project keeps one sentence per line, and report what it finds. Its command holds this machine's helper path, so never put it in `.solo/config.toml`; offer it as a `docs` check only in the ignored `.solo/config.local.toml`. A project that wants CI to fail on stale docs needs its own test.
 3. Determine the default branch from the remote. Match required checks against branch protection and recent PR names, including matrix suffixes.
 4. Exclude optional, manual, deployment-only and non-PR jobs. If protection is unavailable, use explicit repository policy and observed PR checks.
 5. Leave uncertain facts unset and explain why. A workflow job identifier alone does not prove a required check name.
@@ -52,6 +52,7 @@ For a setup audit, report observed state, evidence and proposed fixes at step 7 
 ## Red flags
 
 - Writes a list of skills into the project's AGENTS.md instead of the short Solo pointer (0.17.1).
+- Puts a command with this machine's absolute helper path, such as `docs-check`, into the committed `.solo/config.toml` (0.66.10).
 - Runs `solo config --refresh --write`, or edits a pack ref, in the same turn as the dry run, before the user has seen the table (0.66.7).
 
 ## Rationalizations
