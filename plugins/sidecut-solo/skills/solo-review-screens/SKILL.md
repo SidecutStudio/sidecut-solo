@@ -11,7 +11,7 @@ allowed-tools:
 
 # Review screens
 
-Start project work with `solo config` as `references/settings.md` from the loaded plugin root says.
+Start project work with `get_settings` as `references/settings.md` from the loaded plugin root says.
 
 Review what people actually see and explain the most useful improvements. Report findings without editing the product.
 

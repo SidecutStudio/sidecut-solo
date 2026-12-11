@@ -9,7 +9,7 @@ allowed-tools:
 
 # Prevent mistake
 
-Start project work with `solo config` as `references/settings.md` from the loaded plugin root says.
+Start project work with `get_settings` as `references/settings.md` from the loaded plugin root says.
 
 Fix one repeated problem at its cause and demonstrate the result. Prefer a check or setting that makes the correct action easy.
 

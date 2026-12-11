@@ -10,7 +10,7 @@ allowed-tools:
 
 # Test product
 
-Start project work with `solo config` as `references/settings.md` from the loaded plugin root says.
+Start project work with `get_settings` as `references/settings.md` from the loaded plugin root says.
 
 Use the interface a customer or operator actually touches. Check a specific promise or explore a real journey from a plausible starting state.
 

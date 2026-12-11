@@ -13,7 +13,7 @@ allowed-tools:
 
 # List work
 
-Start project work with `solo config` as `references/settings.md` from the loaded plugin root says.
+Start project work with `get_settings` as `references/settings.md` from the loaded plugin root says.
 
 Inspect the project's current work without changing it. Explain ownership, unfinished outcomes and cleanup risks in plain words.
 
