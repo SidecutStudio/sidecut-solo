@@ -273,6 +273,15 @@ function handoffReason(input) {
           .slice(0, 16)
       : undefined;
   for (const [path, record] of records) {
+    // A publish record a day old, or with no readable time, is past waiting on: drop it before
+    // anything else, so one already refused twice doesn't linger.
+    if (record.merge_commit && !watched(record)) {
+      const at = Date.parse(record.at ?? '');
+      if (!Number.isFinite(at) || Date.now() - at > PUBLISH_MAX_AGE_MS) {
+        rmSync(path, { force: true });
+        continue;
+      }
+    }
     const blocks = asked && record.asked !== asked ? 0 : (record.blocks ?? 0);
     if (!existsSync(path) || watched(record) || blocks >= MAX_BLOCKS) continue;
     // Read again just before writing, so a waiter claimed meanwhile isn't wiped.
@@ -285,10 +294,6 @@ function handoffReason(input) {
         ? "Run it in the background (run_in_background) with `--timeout 3600`; you're woken when it exits."
         : "Run it in the foreground with a `--timeout` (seconds) under the host's command time limit, and again after a timeout.";
     if (record.merge_commit) {
-      if (Date.now() - Date.parse(record.at ?? '') > PUBLISH_MAX_AGE_MS) {
-        rmSync(path, { force: true });
-        continue;
-      }
       reasons.push(
         `PR #${pr} merged, and merging publishes: nothing has confirmed the runs its merge commit ${String(record.merge_commit).slice(0, 12)} started (a release, a tag). Run \`solo wait-runs ${record.merge_commit}\` now, then confirm each requested release, tag and deployment. ${host} If a run waits on the user, or the user told you to stop here, say so and run \`solo wait-runs ${record.merge_commit} --stop-waiting "<why>"\`.`,
       );

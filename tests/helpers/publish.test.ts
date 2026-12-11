@@ -57,6 +57,22 @@ describe('a merge that publishes', () => {
     expect(calls()[0]).toContain('o/r');
   }, 30_000);
 
+  test("wait-runs refuses a record whose repo isn't a plain GitHub owner/name", () => {
+    const { repo } = makeRepo();
+    mkdirSync(join(repo, '.git', 'solo-handoffs'), { recursive: true });
+    for (const github of ['--hostname=evil.example', 'o/r/extra', 'o', '-R/x', '../..', 'o/..']) {
+      writeFileSync(
+        record(repo),
+        JSON.stringify({ ref: '12', merge_commit: commit, worktree: repo, github }),
+      );
+      const calls = fakeGh(runList([run('Release', 'completed', 'success')]));
+      const refused = waitRuns(repo);
+      expect(refused.code).toBe(2);
+      expect(refused.stderr).toContain("isn't a GitHub owner/name");
+      expect(calls()).toEqual([]);
+    }
+  }, 30_000);
+
   // A run waiting on an approval only the user can give would otherwise hold every later turn.
   test('--stop-waiting clears the record with a reason, and a timeout keeps it', () => {
     const { repo } = makeRepo();

@@ -5243,6 +5243,10 @@ async function waitRuns(repo, commit, timeoutS, intervalS, settleS, stop) {
       `wait-runs: --timeout must be longer than --settle plus --interval (${settleS + intervalS} seconds), or the runs can never settle inside it`
     );
   const github = paths.map((path) => read2(path).github).find((name) => typeof name === "string");
+  if (github !== void 0 && (githubRepo(`https://github.com/${github}`) !== github || github.split("/").some((part) => part.startsWith("-") || /^\.+$/.test(part))))
+    throw new WorkflowError(
+      `wait-runs: the publish record names ${JSON.stringify(github).slice(0, 80)} as its repository, which isn't a GitHub owner/name; delete the record or run \`solo wait-runs ${commit} --stop-waiting "<why>"\``
+    );
   const started = Date.now();
   const deadline = started + timeoutS * 1e3;
   const until = new Date(deadline + GRACE_MS2).toISOString();

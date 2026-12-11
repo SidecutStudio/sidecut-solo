@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.66.30] - 2026-12-11
+
+### Fixed
+
+- The turn guard drops a publish record a day old, or one with no readable time, before anything else, so a record it had already refused twice no longer lingers.
+- `solo wait-runs` refuses a publish record whose repository isn't a plain GitHub `owner/name`, instead of passing it to gh.
+
 ## [0.66.29] - 2026-12-11
 
 ### Changed
