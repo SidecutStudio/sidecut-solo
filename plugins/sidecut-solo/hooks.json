@@ -36,6 +36,20 @@
       }
     ]
   },
+  "git-hooks-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./hooks/pre-tool-use-git-hooks-guard.mjs",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
   "turn-guard": {
     "Stop": [
       {

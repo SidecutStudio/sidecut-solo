@@ -293,6 +293,12 @@ describe('merge guard hook', () => {
         command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/pre-tool-use-merge-guard.mjs"',
         timeout: 5,
       },
+      {
+        type: 'command',
+        // biome-ignore lint/suspicious/noTemplateCurlyInString: the host fills this in, not JavaScript.
+        command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/pre-tool-use-git-hooks-guard.mjs"',
+        timeout: 5,
+      },
     ]);
     // Antigravity reads hooks.json at the plugin root and runs hooks from that folder.
     const antigravity = JSON.parse(await readFile(join(PLUGIN, 'hooks.json'), 'utf8'));

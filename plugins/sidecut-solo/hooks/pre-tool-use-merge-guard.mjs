@@ -15,9 +15,7 @@
 // its own `-R`/`--repo` or a `gh api` merge of `repos/O/N/pulls/N/merge`, and every repository it acts
 // on (the last `-R`, a PR URL given as the PR, the path) is one none of this checkout's remotes point
 // at. Anything else, or a checkout whose GitHub remotes can't be read, is refused as before.
-import { execFileSync } from 'node:child_process';
-import { existsSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { deny, gitOut, readCommand, soloRepo } from './lib/shell-command.mjs';
 
 const MERGE =
   /\bpr\s+(?:-R\s+\S+\s+|--repo[= ]\S+\s+)?merge\b|mergePullRequest|enablePullRequestAutoMerge|\/pulls\/\d+\/merge\b/;
@@ -211,13 +209,6 @@ export function refusal(command, own = null) {
   return 'Sidecut Solo refuses a gh merge in this repo: merge with `solo merge <pr>`, or hand the PR to automerge with `solo automerge <pr>` (`--label <name>` where a label does the merge). Both check the saved review of the PR head, its required checks and your permission first; solo-ship lists every step. If the command only mentions a merge in text, such as a commit message or PR body, put that text in a file and pass the file instead.';
 }
 
-const gitOut = (dir, args) =>
-  execFileSync('git', ['-C', dir, ...args], {
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'ignore'],
-    timeout: 1000,
-  }).trim();
-
 /** The GitHub repos this checkout's remotes point at, or null when they can't be read. */
 function ownRepos(dir) {
   try {
@@ -235,59 +226,13 @@ function ownRepos(dir) {
   }
 }
 
-function soloRepo(dir) {
-  try {
-    const top = gitOut(dir, ['rev-parse', '--show-toplevel']);
-    // An unmoved solo-workflow.toml (before 0.49.0) still marks a Solo repo, so the guard holds.
-    return ['.solo/config.toml', 'solo-workflow.toml'].some((file) => existsSync(join(top, file)));
-  } catch {
-    return false;
-  }
-}
-
-const isDir = (path) => {
-  try {
-    return typeof path === 'string' && statSync(path).isDirectory();
-  } catch {
-    return false;
-  }
-};
-
 if (import.meta.main ?? process.argv[1]?.endsWith('pre-tool-use-merge-guard.mjs')) {
-  let data;
-  try {
-    let input = '';
-    for await (const chunk of process.stdin) input += chunk;
-    data = JSON.parse(input);
-  } catch {
-    process.exit(0);
-  }
-  const antigravity = Boolean(data?.toolCall);
-  const raw = antigravity
-    ? data.toolCall.args?.CommandLine
-    : (data?.tool_input?.command ?? data?.tool_input?.cmd);
-  const command = [raw ?? ''].flat().join(' ');
-  const cwd = [antigravity ? data.toolCall.args?.Cwd : data?.cwd, ...(data?.workspacePaths ?? [])]
-    .concat(process.cwd())
-    .find(isDir);
+  const input = await readCommand();
   // Remotes are read only for a command that names a merge in a Solo repo.
   const reason =
-    typeof command === 'string' && refusal(command) && soloRepo(cwd)
-      ? refusal(command, ownRepos(cwd))
+    input && refusal(input.command) && soloRepo(input.cwd)
+      ? refusal(input.command, ownRepos(input.cwd))
       : '';
-  if (reason)
-    process.stdout.write(
-      `${JSON.stringify(
-        antigravity
-          ? { decision: 'deny', reason }
-          : {
-              hookSpecificOutput: {
-                hookEventName: 'PreToolUse',
-                permissionDecision: 'deny',
-                permissionDecisionReason: reason,
-              },
-            },
-      )}\n`,
-    );
+  if (reason) deny(reason, input.antigravity);
   process.exit(0);
 }
