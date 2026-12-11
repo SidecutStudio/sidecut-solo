@@ -71,6 +71,19 @@ describe('merge guard hook', () => {
     'gh api -X PUT repos/o/r/pulls/42/merge -f merge_method=squash',
     "gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'",
     "gh api graphql -f query='mutation { enablePullRequestAutoMerge(input: {}) { clientMutationId } }'",
+    // The shell joins what quoting and backslashes split, and skips an alias for `\gh`.
+    '\\gh pr merge 5',
+    "g''h pr merge 5",
+    "gh pr mer''ge 5",
+    'gh pr "merge" 5',
+    'gh "pr" merge 5',
+    "gh pr $'merge' 5",
+    'gh api -X PUT repos/o/r/pulls/{5..5}/merge',
+    "gh api -X PUT repos/o/r/pulls/5/'merge'",
+    // Any flags may come between `pr` and `merge`.
+    'gh pr -ROwner/Repo merge 5',
+    'gh pr -R=Owner/Repo merge 5',
+    'gh pr -R a/b -R Owner/Repo merge 5',
   ];
   for (const command of merges) {
     test(`refuses and points at the helper: ${command}`, () => {
@@ -92,12 +105,25 @@ describe('merge guard hook', () => {
     'solo automerge 42 --label automerge',
     'gh pr merge 42 --disable-auto',
     'gh pr edit 42 --add-label automerge',
+    'gh pr create --title "merge the docs" --body-file body.md',
+    "gh pr list --search 'merge'",
   ];
   for (const command of allowed) {
     test(`stays silent for: ${command}`, () => {
       expect(guard(command, solo)).toEqual({ code: 0, out: '' });
     });
   }
+
+  // Codex may send the command as an argument list: an argument's spaces stay inside it.
+  test('reads an argument list word by word', () => {
+    const raw = (command: string[]) =>
+      JSON.stringify({ hook_event_name: 'PreToolUse', cwd: solo, tool_input: { command } });
+    for (const command of [
+      ['gh', 'pr', 'merge', '5', '--body', 'x -R other/x'],
+      ['bash', '-lc', 'gh pr merge 5'],
+    ])
+      expect(decision(guard('', solo, dir, raw(command)).out)).toBe('deny');
+  });
 
   test('turning auto-merge off excuses only its own command, not one chained after it', () => {
     for (const command of [
@@ -173,6 +199,11 @@ describe('merge guard hook', () => {
       'gh api -X PUT repositories/123/pulls/7/merge -p -Rother/x',
       'gh api --hostname ghe.example -X PUT repos/other/tool/pulls/7/merge',
       'gh -R other/tool pr merge 7',
+      // Quoting or flags before `merge` never make a merge of this repository pass.
+      '\\gh pr merge 7 -R acme/shop',
+      'gh pr -RAcme/Shop merge 7',
+      'gh pr -R other/x -R acme/shop merge 7',
+      "gh pr mer''ge 7",
       'gh pr merge 7 -R other/x --unknown',
       // Only a merge that is the whole command, run as plain gh, with no backslash or carriage return.
       'gh pr merge 5 -R other/x --body=a\\\n-t --repo=acme/shop',

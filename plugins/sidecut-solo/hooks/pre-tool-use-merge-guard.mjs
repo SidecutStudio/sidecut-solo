@@ -16,10 +16,12 @@
 // its own `-R`/`--repo` or a `gh api` merge of `repos/O/N/pulls/N/merge`, and every repository it acts
 // on (the last `-R`, a PR URL given as the PR, the path) is one none of this checkout's remotes point
 // at. Anything else, or a checkout whose GitHub remotes can't be read, is refused as before.
-import { deny, gitOut, readCommand, soloRepo } from './lib/shell-command.mjs';
+import { deny, gitOut, readCommand, soloRepo, unquoted } from './lib/shell-command.mjs';
 
+// Read on the command with its quoting removed. `pr`, any flags (each with an optional value), then
+// `merge`; the merge mutations; the REST merge path, whatever stands for the number.
 const MERGE =
-  /\bpr\s+(?:-R\s+\S+\s+|--repo[= ]\S+\s+)?merge\b|mergePullRequest|enablePullRequestAutoMerge|\/pulls\/\d+\/merge\b/;
+  /\bpr(?:\s+-\S+(?:\s+[^-\s]\S*)?)*\s+merge\b|mergePullRequest|enablePullRequestAutoMerge|\/pulls\/[^/\s]+\/merge\b/;
 const GH = /(?:^|[\s;&|(`'"/])gh\b/;
 
 /** `owner/name`, lower case, from a GitHub repo argument or URL, or null. */
@@ -196,7 +198,7 @@ function targets(part) {
  * null when they can't be read, which refuses every merge. Exported for tests.
  */
 export function refusal(command, own = null) {
-  if (!GH.test(command)) return '';
+  if (!GH.test(unquoted(command))) return '';
   // A merge passes only when it is the whole command: nothing else in it can redefine gh, change
   // PATH or its arguments, and no backslash or carriage return can join or split lines differently
   // from the shell.
@@ -206,7 +208,7 @@ export function refusal(command, own = null) {
   const parts = command
     .replace(/\\\r?\n/g, ' ')
     .split(/[\n;&|]+/)
-    .filter((part) => MERGE.test(part));
+    .filter((part) => MERGE.test(unquoted(part)));
   if (!parts.length) return '';
   // Turning auto-merge off hands nothing over; it is how a session stops a merge.
   if (alone && turnsOffAuto(parts[0])) return '';

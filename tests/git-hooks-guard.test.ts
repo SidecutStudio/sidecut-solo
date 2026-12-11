@@ -48,6 +48,9 @@ describe('git hooks guard', () => {
   test('refuses every way of skipping hooks', () => {
     for (const command of [
       'git commit --no-verify -m "wip"',
+      // Quoting split across a word still reaches git whole.
+      "git commit --no-'verify' -m wip",
+      'git commit "--no-verify" -m wip',
       'git commit -nm wip',
       'git commit -am wip -n',
       'git push --no-verify origin HEAD',
