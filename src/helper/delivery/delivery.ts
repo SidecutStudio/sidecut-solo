@@ -1121,7 +1121,7 @@ export function merge(
       const merged = `PR ${pr} is already merged${oid ? ` as ${oid.slice(0, 12)}` : ''} at ${at.slice(0, 12)}`;
       // Stacked: merged into the branch below, so on the base only once that branch reached it.
       const onBase =
-        !oid ||
+        oid !== undefined &&
         !gitRun(store.repo, ['merge-base', '--is-ancestor', oid, `refs/remotes/origin/${base}`])
           .code;
       if (base && prBase && prBase !== base && !onBase)
