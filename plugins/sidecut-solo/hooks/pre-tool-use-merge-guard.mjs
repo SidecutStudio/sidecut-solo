@@ -18,10 +18,18 @@
 // at. Anything else, or a checkout whose GitHub remotes can't be read, is refused as before.
 import { deny, gitOut, readCommand, soloRepo, unquoted } from './lib/shell-command.mjs';
 
-// Read on the command with its quoting removed. `pr`, any flags (each with an optional value), then
-// `merge`; the merge mutations; the REST merge path, whatever stands for the number.
+// Read on the command with its quoting removed. `pr`, up to 16 flags (each with an optional value;
+// the bound keeps a long command fast), then `merge`; the merge mutations; the REST merge path,
+// whatever stands for the number.
 const MERGE =
-  /\bpr(?:\s+-\S+(?:\s+[^-\s]\S*)?)*\s+merge\b|mergePullRequest|enablePullRequestAutoMerge|\/pulls\/[^/\s]+\/merge\b/;
+  /\bpr(?:\s+-\S+(?:\s+[^-\s]\S*)?){0,16}\s+merge\b|mergePullRequest|enablePullRequestAutoMerge|\/pulls\/[^/\s]+\/merge\b/;
+
+/**
+ * `text` unquoted, with each quoted span kept one word (`-b 'a b'` stays a flag and its value).
+ * Read beside plain `unquoted`, which finds a command inside quotes (`bash -lc 'gh pr merge 1'`).
+ */
+const words1 = (text) =>
+  unquoted(String(text).replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, (span) => span.replace(/\s/g, '_')));
 const GH = /(?:^|[\s;&|(`'"/])gh\b/;
 
 /** `owner/name`, lower case, from a GitHub repo argument or URL, or null. */
@@ -208,7 +216,7 @@ export function refusal(command, own = null) {
   const parts = command
     .replace(/\\\r?\n/g, ' ')
     .split(/[\n;&|]+/)
-    .filter((part) => MERGE.test(unquoted(part)));
+    .filter((part) => MERGE.test(unquoted(part)) || MERGE.test(words1(part)));
   if (!parts.length) return '';
   // Turning auto-merge off hands nothing over; it is how a session stops a merge.
   if (alone && turnsOffAuto(parts[0])) return '';

@@ -84,6 +84,8 @@ describe('merge guard hook', () => {
     'gh pr -ROwner/Repo merge 5',
     'gh pr -R=Owner/Repo merge 5',
     'gh pr -R a/b -R Owner/Repo merge 5',
+    "gh pr -b 'a b' merge 5",
+    'gh pr --subject "two words" merge 5',
   ];
   for (const command of merges) {
     test(`refuses and points at the helper: ${command}`, () => {
@@ -123,6 +125,14 @@ describe('merge guard hook', () => {
       ['bash', '-lc', 'gh pr merge 5'],
     ])
       expect(decision(guard('', solo, dir, raw(command)).out)).toBe('deny');
+  });
+
+  // A hook that times out lets the command run, so a long command must still be read quickly.
+  test('reads a long command quickly', async () => {
+    const { refusal } = await import(HOOK);
+    const started = Date.now();
+    expect(refusal(`echo ${'pr -a '.repeat(40_000)}; gh pr merge 5`, ['o/r'])).not.toBe('');
+    expect(Date.now() - started).toBeLessThan(1000);
   });
 
   test('turning auto-merge off excuses only its own command, not one chained after it', () => {
