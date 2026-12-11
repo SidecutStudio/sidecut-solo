@@ -107,6 +107,117 @@ describe('merge guard hook', () => {
       expect(decision(guard(command, solo).out)).toBe('deny');
   });
 
+  // A merge in another repository isn't this one's to guard; one in this repo, by any spelling, is.
+  test('lets a merge that names another repository through, and only that', async () => {
+    const shop = join(dir, 'shop');
+    await mkdir(join(shop, '.solo'), { recursive: true });
+    execFileSync('git', ['-C', shop, 'init', '-q']);
+    execFileSync('git', [
+      '-C',
+      shop,
+      'remote',
+      'add',
+      'origin',
+      'https://github.com/Acme/Shop.git',
+    ]);
+    execFileSync('git', ['-C', shop, 'remote', 'add', 'fork', 'https://github.com/me/shop-fork']);
+    await writeFile(join(shop, '.solo', 'config.toml'), 'merge = "when-green"\n');
+    for (const command of [
+      'gh pr merge 7 --squash --repo acme/elsewhere',
+      'gh pr merge 7 -R github.com/other/tool',
+      'gh pr merge https://github.com/other/tool/pull/7 --squash -R other/tool',
+      'gh pr merge 7 -dR other/tool',
+      'gh pr merge 7 -R "other/tool" --squash --delete-branch',
+      'gh api --method PUT /repos/other/tool/pulls/7/merge -f merge_method=squash',
+      'gh api -X PUT repos/other/tool/pulls/7/merge',
+    ])
+      expect(guard(command, shop)).toEqual({ code: 0, out: '' });
+    for (const command of [
+      'gh pr merge 7',
+      'gh pr merge 7 --repo Acme/Shop',
+      'gh pr merge 7 --repo=me/shop-fork',
+      'gh pr merge https://github.com/acme/shop/pull/7',
+      'gh api -X PUT repos/acme/shop/pulls/7/merge',
+      // Each merge in the command must name another repository.
+      'gh pr merge 7 --repo other/tool && gh pr merge 8',
+      // Text in quotes, such as a body, never names the target.
+      'gh pr merge 7 --body "see https://github.com/other/tool/pull/1"',
+      'gh pr merge 7 --auto --body "not --disable-auto"',
+      // Every repository a merge names counts, not only the first.
+      'gh pr merge 7 -R other/tool -R acme/shop',
+      'gh pr merge https://github.com/acme/shop/pull/7 -R other/tool',
+      // A `pr merge` needs its own -R, and gh takes a PR URL over -R wherever it sits.
+      'gh pr merge 7 -b https://github.com/other/tool/pull/3',
+      'gh pr merge https://github.com/other/tool/pull/7',
+      'gh pr merge --squash https://github.com/acme/shop/pull/7 -R other/x',
+      'gh pr merge "https://github.com/acme/shop/pull/7" -R other/x',
+      // gh reads -R inside a group of short flags, and the last one wins.
+      'gh pr merge 7 -R other/x -dRacme/shop',
+      // Every REST merge path counts, quoted or not.
+      'gh api -X PUT repos/acme/shop/pulls/7/merge -F note=https://github.com/other/tool/pull/1',
+      'gh api -X PUT "repos/acme/shop/pulls/7/merge" -f title=repos/other/x/pulls/1/merge',
+      // A merge only inside quotes is a command in a command, whatever follows it.
+      'bash -c "gh pr merge 7" -R other/x',
+      'gh pr \\\nmerge 7',
+      // Only what gh would receive counts: not a comment, here-string or substitution.
+      'gh pr merge 7 # -R other/x',
+      'gh pr merge 7 <<< -Rother/x',
+      'echo $(gh pr merge 7) -R other/x',
+      // A value flag takes the next word, whatever it starts with.
+      'gh pr merge 7 --subject -Rother/x',
+      'gh pr merge 7 -t -Rother/x',
+      // A PR URL on any host, in any case, is the PR.
+      'gh pr merge https://GitHub.com/acme/shop/pull/7 -R other/x',
+      'gh pr merge http://github.com:443/acme/shop/pull/7 -R other/x',
+      // A REST merge only by repository name, on the default host.
+      'gh api -X PUT repositories/123/pulls/7/merge -p -Rother/x',
+      'gh api --hostname ghe.example -X PUT repos/other/tool/pulls/7/merge',
+      'gh -R other/tool pr merge 7',
+      'gh pr merge 7 -R other/x --unknown',
+      // The shell splits words only on spaces and tabs.
+      'gh pr merge 7 -t x\r-R\rother/x',
+      'gh pr merge 7 -t x\u00a0-R\u00a0other/x',
+      // Turning auto-merge off is read the way gh reads it.
+      'gh pr merge 7 --squash --disable-auto=false',
+      'gh pr merge 7 --squash -t --disable-auto',
+      "gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'",
+    ])
+      expect(decision(guard(command, shop).out)).toBe('deny');
+    // A remote URL with a port names this repo too.
+    const ported = join(dir, 'ported');
+    await mkdir(join(ported, '.solo'), { recursive: true });
+    execFileSync('git', ['-C', ported, 'init', '-q']);
+    execFileSync('git', [
+      '-C',
+      ported,
+      'remote',
+      'add',
+      'origin',
+      'ssh://ssh.github.com:443/acme/port.git',
+    ]);
+    execFileSync('git', ['-C', ported, 'remote', 'add', 'fork', 'https://github.com/me/port-fork']);
+    await writeFile(join(ported, '.solo', 'config.toml'), 'merge = "when-green"\n');
+    expect(decision(guard('gh pr merge 7 -R acme/port', ported).out)).toBe('deny');
+    // So does an scp-style remote with no user, such as an ssh alias.
+    const aliased = join(dir, 'aliased');
+    await mkdir(join(aliased, '.solo'), { recursive: true });
+    execFileSync('git', ['-C', aliased, 'init', '-q']);
+    execFileSync('git', ['-C', aliased, 'remote', 'add', 'origin', 'gh-alias:Acme/Alias.git']);
+    execFileSync('git', [
+      '-C',
+      aliased,
+      'remote',
+      'add',
+      'fork',
+      'https://github.com/me/alias-fork',
+    ]);
+    await writeFile(join(aliased, '.solo', 'config.toml'), 'merge = "when-green"\n');
+    expect(decision(guard('gh pr merge 7 -R acme/alias', aliased).out)).toBe('deny');
+    expect(decision(guard('gh pr merge 7 -R other/tool', aliased).out)).not.toBe('deny');
+    // With no GitHub remote to compare against, every merge is refused.
+    expect(decision(guard('gh pr merge 7 --repo other/tool', solo).out)).toBe('deny');
+  });
+
   test('a message that mentions a gh merge is refused too, with the way round it', () => {
     const { out } = guard('git commit -m "Stop gh pr merge in hooks"', solo);
     expect(decision(out)).toBe('deny');

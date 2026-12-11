@@ -1,10 +1,22 @@
 # Changelog
 
-## [0.66.24] - 2026-12-11
+## [0.66.26] - 2026-12-11
 
 ### Fixed
 
 - solo-test-plugin's paired runs now spell out "the same tools": both arms can load skills the host's way, neither has connector tools unless the task needs them (then the same ones), and the two tool lists are compared before running.
+
+## [0.66.25] - 2026-12-11
+
+### Fixed
+
+- The merge guard no longer refuses a merge in another repository. A command passes when each merge in it is a plain `gh pr merge` with its own `-R` or `--repo`, or a `gh api` merge of `repos/O/N/pulls/N/merge`, read the way gh reads its flags, and every repository it acts on is one that none of the checkout's remotes point at. A merge in this repository, one that names no repository, or one in a checkout whose GitHub remotes can't be read is refused as before.
+
+## [0.66.23] - 2026-12-11
+
+### Fixed
+
+- The `--blocking-findings` help on `solo review` and `solo merge` says it takes a whole number, 0 when none, instead of only naming the findings.
 
 ## [0.66.21] - 2026-12-10
 
