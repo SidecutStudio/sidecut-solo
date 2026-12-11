@@ -31,7 +31,6 @@ Stop and ask, using [user-input.md](user-input.md), for anything outside the tas
 - Widening the scope, or a requirement whose answer would change what gets built and has no reversible default.
 - Missing credentials or access, or a host permission prompt. A host gate always wins.
 - Any merge the merge answer doesn't cover.
-- A settings write through solo-setup: its comparison table (step 7) waits for the user's yes.
 
 ## Done when
 
