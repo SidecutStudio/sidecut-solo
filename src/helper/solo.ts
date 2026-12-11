@@ -45,6 +45,8 @@ import {
   loadReview,
   REVIEW_LEVELS,
   REVIEW_SCOPES,
+  type Review,
+  savedLevelProblems,
   saveReview,
   unreviewedCommits,
   unsavedReviewProblems,
@@ -243,7 +245,7 @@ const COMMANDS: Record<string, Spec> = {
     },
   },
   review: {
-    help: 'Save the review of one commit, which merge and automerge read; refuses a deep round past deep_review_rounds, a fix-diff review after a deep or fix-diff review that left blocker or major findings, a lighter review after a deep one that left them, and a weaker record over the one saved for that head',
+    help: 'Save the review of one commit, which merge and automerge read; refuses a level below the one its diff calls for, a same-agent review where that is standard or deep, a deep round past deep_review_rounds, a fix-diff review after a deep or fix-diff review that left blocker or major findings, a lighter review after a deep one that left them, and a weaker record over the one saved for that head',
     options: {
       'reviewed-head': { kind: 'string', required: true, about: 'full SHA the review covered' },
       reviewer: { kind: 'string', required: true, choices: ['same-agent', 'independent', 'user'] },
@@ -628,9 +630,20 @@ function inlineReview(args: Parsed) {
  * `solo review` saved for `--reviewed-head` alone or, with no review flags, for HEAD. A file or
  * inline review must pass the rules `solo review` applies against the change's saved records.
  */
-function reviewFrom(args: Parsed, repo: string, base?: string, cap?: number): object {
+function reviewFrom(
+  args: Parsed,
+  repo: string,
+  base?: string,
+  cap?: number,
+  policy?: ReviewPolicy,
+): object {
   const unsaved = (review: object) => {
-    const problems = unsavedReviewProblems(repo, review, cap, base);
+    const problems = unsavedReviewProblems(repo, review, cap, base, policy);
+    if (problems.length) throw new WorkflowError(`merge: ${problems.join('; ')}`);
+    return review;
+  };
+  const checkedSaved = (review: Review) => {
+    const problems = savedLevelProblems(repo, review, base, policy);
     if (problems.length) throw new WorkflowError(`merge: ${problems.join('; ')}`);
     return review;
   };
@@ -646,7 +659,7 @@ function reviewFrom(args: Parsed, repo: string, base?: string, cap?: number): ob
   if (inline.length === 1 && inline[0] === 'reviewed-head') {
     const named = args['reviewed-head'] as string;
     const saved = loadReview(repo, named);
-    if (saved) return saved;
+    if (saved) return checkedSaved(saved);
     throw new WorkflowError(
       `merge: no review is saved for ${named}: save it with \`solo review --reviewed-head ${named} --reviewer <kind> --level <level> --review-notes <text> --blocking-findings <n>\`, or give those three on merge too`,
     );
@@ -654,7 +667,7 @@ function reviewFrom(args: Parsed, repo: string, base?: string, cap?: number): ob
   if (inline.length) return unsaved(inlineReview(args));
   const head = inventory(repo).head;
   const saved = loadReview(repo, head);
-  if (saved) return saved;
+  if (saved) return checkedSaved(saved);
   const below = lastReviewedBefore(repo, head, base);
   throw new WorkflowError(
     below
@@ -990,6 +1003,7 @@ async function main(argv: string[]): Promise<number> {
         settings.base_branch,
         true,
         args['owner-approved'] as string | undefined,
+        settings.review as ReviewPolicy | undefined,
       );
       break;
     case 'brief':
@@ -1115,6 +1129,7 @@ async function main(argv: string[]): Promise<number> {
           repo,
           settings.base_branch,
           settings.deep_review_rounds ?? DEFAULTS.deep_review_rounds,
+          settings.review as ReviewPolicy | undefined,
         );
         const resolved = permission();
         // Collected with every other unmet requirement, so one refusal names them all.

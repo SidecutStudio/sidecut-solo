@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { git, inventory } from '../../src/helper/git/git.ts';
 import { cli, commit, fakeGh, makeRepo, type Rule, scratch, settingsPath } from './fixture.ts';
@@ -765,7 +765,7 @@ describe('deep review rounds', () => {
     expect(JSON.parse(save(repo, 'deep', '0').stdout).deep_rounds.used).toBe(1);
   }, 30_000);
 
-  test('a side branch merged in with its own light review leaves the deep rule in force', () => {
+  test('a side branch merged in with its own lighter review leaves the deep rule in force', () => {
     const { repo } = makeRepo();
     git(repo, ['checkout', '-q', '-b', 'feature']);
     fix(repo);
@@ -774,7 +774,8 @@ describe('deep review rounds', () => {
     git(repo, ['checkout', '-q', '-b', 'side', 'main']);
     // Enough side commits that its review sits nearest the merge.
     for (let i = 0; i < 3; i++) fix(repo);
-    expect(save(repo, 'light', '0').code).toBe(0);
+    // Three source files call for a standard review, still short of the deep rule.
+    expect(save(repo, 'standard', '0').code).toBe(0);
     git(repo, ['checkout', '-q', 'feature']);
     git(repo, ['merge', '-q', '--no-edit', 'side']);
     expect(save(repo, 'light', '0').stderr).toContain('must be a deep review of the whole change');
@@ -875,5 +876,100 @@ describe('deep review rounds', () => {
     const out = JSON.parse(saved.stdout);
     expect(out.covers.commits).toBeUndefined();
     expect(out.covers.check).toBeDefined();
+  }, 30_000);
+});
+
+// Records showed same-agent reviews passing the gate on changes the rules rate standard or deep.
+describe('the level and reviewer a diff calls for', () => {
+  const save = (repo: string, reviewer: string, level: string, extra: string[] = []) =>
+    cli([
+      ...['--repo', repo, 'review', '--reviewed-head', inventory(repo).head],
+      ...['--reviewer', reviewer, '--level', level, '--review-notes', 'Read the change'],
+      ...['--blocking-findings', '0', ...extra],
+    ]);
+  const code = (repo: string, count: number) => {
+    for (let i = 0; i < count; i++) commit(repo, `part${i}.ts`, `${i}\n`, `part ${i}`);
+  };
+
+  test('a same-agent review of a change that calls for standard is refused', () => {
+    const { repo } = makeRepo();
+    git(repo, ['checkout', '-q', '-b', 'feature']);
+    code(repo, 3);
+    const refused = save(repo, 'same-agent', 'standard');
+    expect(refused.code).not.toBe(0);
+    expect(refused.stderr).toContain('needs an independent reviewer');
+    // Calling it light doesn't get past it either.
+    const light = save(repo, 'same-agent', 'light');
+    expect(light.stderr).toContain('calls for a standard review');
+    expect(light.stderr).toContain('needs an independent reviewer');
+    expect(save(repo, 'independent', 'standard').code).toBe(0);
+  }, 30_000);
+
+  test('an independent review below the level the change calls for is refused', () => {
+    const { repo } = makeRepo();
+    git(repo, ['checkout', '-q', '-b', 'feature']);
+    code(repo, 3);
+    expect(save(repo, 'independent', 'light').stderr).toContain('review it at --level standard');
+  }, 30_000);
+
+  test('a same-agent light review of a prose-only change is saved', () => {
+    const { repo } = makeRepo();
+    git(repo, ['checkout', '-q', '-b', 'feature']);
+    commit(repo, 'notes.md', 'Some words.\n', 'notes');
+    expect(save(repo, 'same-agent', 'light').code).toBe(0);
+  }, 30_000);
+
+  test('a fix diff is judged on its own lines, not the whole change', () => {
+    const { repo } = makeRepo();
+    git(repo, ['checkout', '-q', '-b', 'feature']);
+    code(repo, 3);
+    expect(save(repo, 'independent', 'standard').code).toBe(0);
+    commit(repo, 'part0.ts', '0 fixed\n', 'fix');
+    expect(save(repo, 'same-agent', 'light', ['--scope', 'fix-diff']).code).toBe(0);
+  }, 30_000);
+
+  test('review = "light" lets a same-agent pass cover a change below deep', () => {
+    const { repo } = makeRepo();
+    git(repo, ['checkout', '-q', '-b', 'feature']);
+    mkdirSync(join(repo, '.solo'), { recursive: true });
+    writeFileSync(join(repo, '.solo', 'config.toml'), 'review = "light"\n');
+    code(repo, 3);
+    expect(save(repo, 'same-agent', 'light').code).toBe(0);
+  }, 30_000);
+
+  test("the owner's approval lets the review through and is kept on the record", () => {
+    const { repo } = makeRepo();
+    git(repo, ['checkout', '-q', '-b', 'feature']);
+    code(repo, 3);
+    const saved = save(repo, 'same-agent', 'standard', ['--owner-approved', 'Skip the reviewer']);
+    expect(saved.code).toBe(0);
+    expect(JSON.parse(saved.stdout).owner_approval.overrode).toContain('same-agent review');
+  }, 30_000);
+
+  test('merge refuses a saved same-agent record of a standard change, even one an older helper saved', () => {
+    const { repo } = makeRepo();
+    git(repo, ['checkout', '-q', '-b', 'feature']);
+    code(repo, 3);
+    const head = inventory(repo).head;
+    const dir = join(resolve(repo, git(repo, ['rev-parse', '--git-common-dir'])), 'solo-reviews');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, `${head}.json`),
+      JSON.stringify({
+        head,
+        reviewer: 'same-agent',
+        level: 'standard',
+        scope: 'whole',
+        blocking_findings: 0,
+        notes: 'Read the change',
+        branch: 'feature',
+      }),
+    );
+    fakeGh(provider(head));
+    const merged = cli([
+      ...['--repo', repo, 'merge', '1', '--reviewed-head', head],
+      ...['--authorized', '--publication-effect', 'none', '--host-scope', 'allowed'],
+    ]);
+    expect(merged.stderr).toContain('needs an independent reviewer');
   }, 30_000);
 });

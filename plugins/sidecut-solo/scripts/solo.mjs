@@ -2092,7 +2092,7 @@ function resolveAuthorization(mergePolicy, input) {
 
 // src/helper/delivery/delivery.ts
 import { existsSync as existsSync6, lstatSync as lstatSync4, realpathSync as realpathSync4, writeFileSync } from "node:fs";
-import { join as join6, resolve as resolve4 } from "node:path";
+import { join as join7, resolve as resolve4 } from "node:path";
 
 // src/helper/git/state.ts
 import { createHash as createHash2, randomBytes } from "node:crypto";
@@ -2624,8 +2624,164 @@ function textReport(data) {
 }
 
 // src/helper/review/reviews.ts
-import { existsSync as existsSync5, readdirSync as readdirSync3, readFileSync as readFileSync4 } from "node:fs";
+import { existsSync as existsSync5, readdirSync as readdirSync3, readFileSync as readFileSync5 } from "node:fs";
+import { join as join6 } from "node:path";
+
+// src/helper/review/surface.ts
+import { readFileSync as readFileSync4 } from "node:fs";
 import { join as join5 } from "node:path";
+var NOT_SEEN = [
+  /(^|\/)(tests?|__tests__|e2e|fixtures|__snapshots__|node_modules|\.github)\//i,
+  /^(dist|build|out)\//,
+  /\.(test|spec)\.[^/]+$/i,
+  /^docs\/(?!(.*\/)?DESIGN\.md$).*\.(md|rst|txt|png|jpe?g|gif|svg|webp)$/i,
+  // Code generators' templates for code, settings or Markdown, such as a plugin scaffold's
+  // README.md.tmpl or .gitignore.tmpl, outside folders people see; markup templates still count.
+  /^(?!(.*\/)?(emails?|public|static|assets|content|copy|locales?|i18n|translations|lang|messages)\/)(.*\/)?[^/]*\.(md|ya?ml|json|toml|[cm]?[jt]s|sh)\.tmpl$/i,
+  /^(?!(.*\/)?(emails?|public|static|assets|content|copy|locales?|i18n|translations|lang|messages)\/)(.*\/)?\.[^/.]+\.tmpl$/i,
+  // A plugin's generator templates for code, settings or Markdown, as outside assets/ (markup
+  // templates still count), and its schemas and data files. Plain Markdown in assets/, and the
+  // settings it writes into people's repos (assets/settings/), still count.
+  /^plugins\/[^/]+\/assets\/(?!settings\/)(.*\/)?[^/]*\.(md|ya?ml|json|toml|[cm]?[jt]s|sh)\.tmpl$/i,
+  /^plugins\/[^/]+\/assets\/(?!settings\/)(.*\/)?\.[^/.]+\.tmpl$/i,
+  /^plugins\/[^/]+\/assets\/(?!(templates|settings)\/)(.*\/)?[^/]*\.(ya?ml|json|toml|txt|[cm]?[jt]s|sh)$/i
+];
+var SEEN = [
+  ["design rules", [/(^|\/)DESIGN\.md$/, /(^|\/)components\.json$/i]],
+  [
+    "styles",
+    [
+      /\.(css|scss|sass|less|styl|pcss)$/i,
+      /(^|\/)(tailwind|postcss)\.config\.[^/]+$/i,
+      /(^|\/)(theme|tokens|design-tokens)\.[^/]+$/i
+    ]
+  ],
+  [
+    "markup or components",
+    [
+      /\.(tsx|jsx|vue|svelte|astro|html?|mjml|hbs|handlebars|liquid|njk|erb|ejs|pug|twig|xib|storyboard)$/i,
+      /(View|Screen)\.(swift|kt)$/,
+      /(^|\/)res\/(layout|drawable|values|menu)[^/]*\/[^/]+\.xml$/
+    ]
+  ],
+  [
+    "copy",
+    [
+      /(^|\/)(locales?|i18n|translations|lang|content)\//i,
+      /(^|\/)(content|copy|strings)\.(json|ya?ml|[cm]?[jt]sx?)$/i,
+      /(^|\/)messages(\.|\/[^/]+\.)(json|ya?ml)$/i,
+      /\.(po|xliff|xcstrings|strings|arb|mdx)$/i
+    ]
+  ],
+  [
+    "images, fonts and downloads",
+    [
+      /\.(png|jpe?g|gif|svg|webp|avif|ico|woff2?|ttf|otf|mp4|webm)$/i,
+      /(^|\/)(public|static|assets)\/.+\.pdf$/i
+    ]
+  ],
+  [
+    "screens and public files",
+    [
+      /(^|\/)(components|ui|pages|views|screens|layouts|templates|emails?|styles|public|static|assets)\//i
+    ]
+  ]
+];
+function seenBecause(path) {
+  if (NOT_SEEN.some((re) => re.test(path))) return null;
+  return SEEN.find(([, res]) => res.some((re) => re.test(path)))?.[0] ?? null;
+}
+function classify(paths) {
+  const user_facing = [...new Set(paths)].sort().flatMap((path) => {
+    const reason = seenBecause(path);
+    return reason ? [{ path, reason }] : [];
+  });
+  return {
+    changed: new Set(paths).size,
+    user_facing,
+    design_review: user_facing.length ? "needed" : "not needed"
+  };
+}
+var BINARY_LINES = 50;
+function userFacing(dir, base, head, policy) {
+  const repo = git(dir, ["rev-parse", "--show-toplevel"]);
+  const baseSha = git(repo, ["rev-parse", "--verify", `${base}^{commit}`]);
+  const lines = (out) => out.split("\0").filter(Boolean);
+  const changedLines = (range) => git(repo, ["diff", "--numstat", "--no-renames", range], false).split("\n").reduce((sum, row) => {
+    const [added, deleted] = row.split("	");
+    if (added === "-") return sum + BINARY_LINES;
+    return sum + (Number(added) || 0) + (Number(deleted) || 0);
+  }, 0);
+  const diffText = (range) => {
+    const files = lines(
+      git(
+        repo,
+        ["diff", "-z", "--name-only", "--no-renames", "-G", SCAN_SKIP_OPTION, range],
+        false
+      )
+    );
+    if (!files.length) return "";
+    return git(
+      repo,
+      [
+        "diff",
+        "-U10",
+        "--no-renames",
+        "--no-color",
+        range,
+        "--",
+        ...files.map((f) => `:(literal)${f}`)
+      ],
+      false
+    );
+  };
+  let headLabel;
+  let paths;
+  let changed;
+  let diff;
+  if (head) {
+    headLabel = git(repo, ["rev-parse", "--verify", `${head}^{commit}`]);
+    paths = lines(
+      git(repo, ["diff", "--name-only", "--no-renames", "-z", `${baseSha}...${headLabel}`], false)
+    );
+    changed = changedLines(`${baseSha}...${headLabel}`);
+    diff = diffText(`${baseSha}...${headLabel}`);
+  } else {
+    headLabel = "working tree";
+    const from = git(repo, ["merge-base", baseSha, "HEAD"]);
+    const untracked = lines(git(repo, ["ls-files", "--others", "--exclude-standard", "-z"], false));
+    paths = [
+      ...lines(git(repo, ["diff", "--name-only", "--no-renames", "-z", from], false)),
+      ...untracked
+    ];
+    const untrackedText = untracked.map((p) => {
+      try {
+        return { p, text: readFileSync4(join5(repo, p), "utf8") };
+      } catch {
+        return { p, text: null };
+      }
+    });
+    changed = changedLines(from) + untrackedText.reduce(
+      (sum, { text }) => sum + (text === null ? 0 : text.split("\n").length),
+      0
+    );
+    diff = [
+      diffText(from),
+      ...untrackedText.map(
+        ({ p, text }) => `diff --git a/${p} b/${p}
+${(text ?? "").replace(/^/gm, "+")}`
+      )
+    ].join("\n");
+  }
+  return {
+    base: baseSha,
+    head: headLabel,
+    ...classify(paths),
+    review: reviewLevel(paths, changed, policy, diff)
+  };
+}
+
+// src/helper/review/reviews.ts
 var REVIEWERS = ["same-agent", "independent", "user"];
 var REVIEW_LEVELS = ["light", "standard", "deep"];
 var REVIEW_SCOPES = ["whole", "fix-diff"];
@@ -2645,7 +2801,7 @@ function reviewProblems(review) {
   return reasons;
 }
 function reviewDir(repo) {
-  return join5(commonDir(repo), "solo-reviews");
+  return join6(commonDir(repo), "solo-reviews");
 }
 var APPROVE = 'If the owner chose it anyway, record it with --owner-approved "<their words>"';
 var NO_TARGET = "no merge target found (base_branch, origin/HEAD, main or master), so this change's earlier reviews can't be told from merged ones and none are counted: set base_branch in .solo/config.toml";
@@ -2665,7 +2821,34 @@ var findings = (review) => review.blocking_findings;
 var leftFindings = (review) => findings(review) !== 0;
 var left = (item) => `left ${String(findings(item.review))} blocker or major findings`;
 var short = (sha) => sha.slice(0, 12);
-function judge(repo, head, review, cap, base) {
+function levelRefusals(repo, head, review, from, policy) {
+  if (!from) return [];
+  let needed;
+  try {
+    needed = userFacing(repo, from, head, policy).review;
+  } catch {
+    return [];
+  }
+  const stated = review.level ?? "";
+  const scope = review.scope === "fix-diff" ? "fix diff" : "change";
+  const why2 = needed.reasons.join(", ");
+  const out = [];
+  if (stated && (RANK[stated] ?? 0) < (RANK[needed.level] ?? 0))
+    out.push({
+      reason: `this ${scope} calls for a ${needed.level} review (${why2}), so a ${stated} one doesn't cover it: review it at --level ${needed.level}. ${APPROVE}`,
+      overrode: `a ${stated} review where the ${scope} calls for ${needed.level}`
+    });
+  const level = Math.max(RANK[stated] ?? 0, RANK[needed.level] ?? 0);
+  if (level >= (RANK.standard ?? 2) && review.reviewer === "same-agent") {
+    const name = Object.keys(RANK).find((key) => RANK[key] === level) ?? "standard";
+    out.push({
+      reason: `a ${name} review needs an independent reviewer, not the agent that made the change: start one on the review model and save its review with --reviewer independent. ${APPROVE}`,
+      overrode: `a same-agent review where the ${scope} calls for ${name}`
+    });
+  }
+  return out;
+}
+function judge(repo, head, review, cap, base, policy) {
   const scope = review.scope ?? "whole";
   const level = review.level;
   const { target, records: linked } = changeReviews(repo, head, base);
@@ -2702,6 +2885,9 @@ function judge(repo, head, review, cap, base) {
         overrode: `a ${level ?? "unlevelled"} review of the whole change, after the fix-diff review of ${short(latest2.head)} ${left(latest2)}`
       });
   }
+  refusals.push(
+    ...levelRefusals(repo, head, review, scope === "fix-diff" ? latest2?.head : target, policy)
+  );
   let round;
   if (level === "deep" && scope === "whole") {
     const done = linked.filter(
@@ -2733,12 +2919,12 @@ function judge(repo, head, review, cap, base) {
   }
   return { linked, saved, fatal, refusals, round, target };
 }
-function unsavedReviewProblems(repo, review, cap = 3, base) {
+function unsavedReviewProblems(repo, review, cap = 3, base, policy) {
   const head = review.head ?? "";
   if (!FULL_SHA.test(head) || gitRun(repo, ["cat-file", "-e", `${head}^{commit}`]).code) return [];
   const kept = loadReview(repo, head);
   const filled = kept ? { ...review, level: review.level ?? kept.level, scope: review.scope ?? kept.scope } : review;
-  const judged = judge(repo, head, filled, cap, base);
+  const judged = judge(repo, head, filled, cap, base, policy);
   const decision = judged.refusals.map((item) => item.overrode).join("; ");
   const approved = kept && approvals(kept).some((given) => decision && given.decision === decision);
   const reasons = [
@@ -2749,7 +2935,7 @@ function unsavedReviewProblems(repo, review, cap = 3, base) {
     `${reasons.join("; ")}. Record the review with \`solo review\` (with --owner-approved if the owner chose it), then merge with the saved review`
   ] : [];
 }
-function saveReview(repo, review, cap = 3, base, asked = true, approved) {
+function saveReview(repo, review, cap = 3, base, asked = true, approved, policy) {
   const head = review.head ?? "";
   if (!FULL_SHA.test(head))
     throw new WorkflowError("review: --reviewed-head must be the full commit SHA you reviewed");
@@ -2769,12 +2955,12 @@ function saveReview(repo, review, cap = 3, base, asked = true, approved) {
   if (approved !== void 0 && !words2)
     problems.push("--owner-approved needs the owner's words, as they gave them");
   if (problems.length) throw new WorkflowError(`review: ${problems.join("; ")}`);
-  const path = join5(reviewDir(repo), `${head}.json`);
+  const path = join6(reviewDir(repo), `${head}.json`);
   if (!asked) {
     const kept = loadReview(repo, head);
     if (kept) return { path, review: kept };
   }
-  const judged = asked ? judge(repo, head, review, cap, base) : void 0;
+  const judged = asked ? judge(repo, head, review, cap, base, policy) : void 0;
   if (judged?.fatal.length) throw new WorkflowError(`review: ${judged.fatal.join("; ")}`);
   const refusals = judged?.refusals ?? [];
   if (refusals.length && !words2)
@@ -2861,10 +3047,10 @@ function covers(repo, head, linked, base) {
 }
 function loadReview(repo, head) {
   if (!FULL_SHA.test(head)) return void 0;
-  const path = join5(reviewDir(repo), `${head}.json`);
+  const path = join6(reviewDir(repo), `${head}.json`);
   if (!existsSync5(path)) return void 0;
   try {
-    return JSON.parse(readFileSync4(path, "utf8"));
+    return JSON.parse(readFileSync5(path, "utf8"));
   } catch {
     return void 0;
   }
@@ -2944,6 +3130,16 @@ function lastReviewedBefore(repo, head, base) {
 function unreviewedCommits(reviewed, after, head) {
   const range = `${reviewed.slice(0, 12)}..${head.slice(0, 12)}`;
   return `${after} commit${after === 1 ? "" : "s"} after the reviewed head ${reviewed.slice(0, 12)} ${after === 1 ? "has" : "have"} no review: review ${range} (the fix diff), then record it with \`solo review --reviewed-head ${head} --level <level> --scope fix-diff ...\``;
+}
+function savedLevelProblems(repo, review, base, policy) {
+  const head = review.head ?? "";
+  if (!FULL_SHA.test(head)) return [];
+  const { target, records } = changeReviews(repo, head, base);
+  const from = (review.scope ?? "whole") === "fix-diff" ? records.at(-1)?.head : target;
+  const refusals = levelRefusals(repo, head, review, from, policy);
+  const covered = (overrode) => approvals(review).some((given) => (given.decision ?? "").split("; ").includes(overrode));
+  if (refusals.every((item) => covered(item.overrode))) return [];
+  return [`the review saved for ${short(head)}: ${refusals.map((item) => item.reason).join("; ")}`];
 }
 
 // src/helper/delivery/delivery.ts
@@ -4003,7 +4199,7 @@ var INSTALLS = [
   ["Gemfile.lock", "bundle install"]
 ];
 function installNext(path) {
-  const commands = INSTALLS.filter(([lockfile]) => existsSync6(join6(path, lockfile))).map(
+  const commands = INSTALLS.filter(([lockfile]) => existsSync6(join7(path, lockfile))).map(
     ([, command2]) => command2
   );
   if (!commands.length) return void 0;
@@ -4027,7 +4223,7 @@ function createWorktree(store, destination, ref) {
     git(store.repo, ["worktree", "add", "--detach", path, oid]);
     record.path = realpathSync4(path);
     const admin = git(record.path, ["rev-parse", "--path-format=absolute", "--git-dir"]);
-    writeFileSync(join6(admin, "solo-workflow-owner"), record.creation_token, "ascii");
+    writeFileSync(join7(admin, "solo-workflow-owner"), record.creation_token, "ascii");
     record.status = "created";
     Object.assign(data, { snapshot: inventory(record.path), updated_at: now() });
     store.save(data);
@@ -4239,18 +4435,18 @@ function adoptWorktree(store, destination) {
 }
 
 // src/helper/delivery/handoff.ts
-import { existsSync as existsSync7, readFileSync as readFileSync5, realpathSync as realpathSync5, rmSync as rmSync3 } from "node:fs";
-import { join as join7, resolve as resolve5 } from "node:path";
+import { existsSync as existsSync7, readFileSync as readFileSync6, realpathSync as realpathSync5, rmSync as rmSync3 } from "node:fs";
+import { join as join8, resolve as resolve5 } from "node:path";
 var GRACE_MS = 6e4;
 function prNumber(pr) {
   return /([1-9][0-9]*)$/.exec(pr)?.[1] ?? pr;
 }
 function recordPath(repo, pr) {
-  return join7(commonDir(repo), "solo-handoffs", `pr-${prNumber(pr)}.json`);
+  return join8(commonDir(repo), "solo-handoffs", `pr-${prNumber(pr)}.json`);
 }
 function read(path) {
   try {
-    return JSON.parse(readFileSync5(path, "utf8"));
+    return JSON.parse(readFileSync6(path, "utf8"));
   } catch {
     return {};
   }
@@ -4718,7 +4914,7 @@ function handOff(repo, pr, to, worktree) {
     const found = wanted ? worktrees(repo).find((tree) => !tree.missing && !tree.bare && real(tree.path) === wanted) : void 0;
     if (!found) throw new WorkflowError(`handoff: ${worktree} isn't a worktree of this repository`);
     moved = git(found.path, ["rev-parse", "--show-toplevel"]);
-    if (!existsSync7(join7(moved, ".solo", "config.toml")))
+    if (!existsSync7(join8(moved, ".solo", "config.toml")))
       throw new WorkflowError(
         `handoff: ${moved} has no .solo/config.toml checked out, so its turn guard would never hold PR ${number}: check out a branch with Solo's settings there first`
       );
@@ -4863,9 +5059,9 @@ async function run(store, key, argv, timeout = 120) {
 }
 
 // src/helper/review/qa.ts
-import { readFileSync as readFileSync6 } from "node:fs";
-import { join as join8 } from "node:path";
-var SCHEMAS = join8(pluginRoot, "assets", "qa");
+import { readFileSync as readFileSync7 } from "node:fs";
+import { join as join9 } from "node:path";
+var SCHEMAS = join9(pluginRoot, "assets", "qa");
 function typeMatches(type, value) {
   if (type === "null") return value === null;
   if (type === "array") return Array.isArray(value);
@@ -4931,7 +5127,7 @@ function schemaErrors(schema2, value, at = "$") {
   return errors;
 }
 function schema(name) {
-  return JSON.parse(readFileSync6(join8(SCHEMAS, `${name}.schema.json`), "utf8"));
+  return JSON.parse(readFileSync7(join9(SCHEMAS, `${name}.schema.json`), "utf8"));
 }
 var STATUSES = ["pass", "fail", "blocked", "not_run"];
 function summaryStatus(checks) {
@@ -5063,7 +5259,7 @@ function comparePair(withRun, withoutRun) {
   return lines;
 }
 function qaCommand(command2, paths) {
-  const [scenario, ...runs] = paths.map((path) => JSON.parse(readFileSync6(path, "utf8")));
+  const [scenario, ...runs] = paths.map((path) => JSON.parse(readFileSync7(path, "utf8")));
   const [first, second] = runs;
   const compare = command2 === "qa-compare";
   const found = compare ? pairProblems(scenario, first, second) : runProblems(scenario, first);
@@ -5076,160 +5272,6 @@ function qaCommand(command2, paths) {
     for (const note of runNotes(first)) console.log(note);
   }
   return 0;
-}
-
-// src/helper/review/surface.ts
-import { readFileSync as readFileSync7 } from "node:fs";
-import { join as join9 } from "node:path";
-var NOT_SEEN = [
-  /(^|\/)(tests?|__tests__|e2e|fixtures|__snapshots__|node_modules|\.github)\//i,
-  /^(dist|build|out)\//,
-  /\.(test|spec)\.[^/]+$/i,
-  /^docs\/(?!(.*\/)?DESIGN\.md$).*\.(md|rst|txt|png|jpe?g|gif|svg|webp)$/i,
-  // Code generators' templates for code, settings or Markdown, such as a plugin scaffold's
-  // README.md.tmpl or .gitignore.tmpl, outside folders people see; markup templates still count.
-  /^(?!(.*\/)?(emails?|public|static|assets|content|copy|locales?|i18n|translations|lang|messages)\/)(.*\/)?[^/]*\.(md|ya?ml|json|toml|[cm]?[jt]s|sh)\.tmpl$/i,
-  /^(?!(.*\/)?(emails?|public|static|assets|content|copy|locales?|i18n|translations|lang|messages)\/)(.*\/)?\.[^/.]+\.tmpl$/i,
-  // A plugin's generator templates for code, settings or Markdown, as outside assets/ (markup
-  // templates still count), and its schemas and data files. Plain Markdown in assets/, and the
-  // settings it writes into people's repos (assets/settings/), still count.
-  /^plugins\/[^/]+\/assets\/(?!settings\/)(.*\/)?[^/]*\.(md|ya?ml|json|toml|[cm]?[jt]s|sh)\.tmpl$/i,
-  /^plugins\/[^/]+\/assets\/(?!settings\/)(.*\/)?\.[^/.]+\.tmpl$/i,
-  /^plugins\/[^/]+\/assets\/(?!(templates|settings)\/)(.*\/)?[^/]*\.(ya?ml|json|toml|txt|[cm]?[jt]s|sh)$/i
-];
-var SEEN = [
-  ["design rules", [/(^|\/)DESIGN\.md$/, /(^|\/)components\.json$/i]],
-  [
-    "styles",
-    [
-      /\.(css|scss|sass|less|styl|pcss)$/i,
-      /(^|\/)(tailwind|postcss)\.config\.[^/]+$/i,
-      /(^|\/)(theme|tokens|design-tokens)\.[^/]+$/i
-    ]
-  ],
-  [
-    "markup or components",
-    [
-      /\.(tsx|jsx|vue|svelte|astro|html?|mjml|hbs|handlebars|liquid|njk|erb|ejs|pug|twig|xib|storyboard)$/i,
-      /(View|Screen)\.(swift|kt)$/,
-      /(^|\/)res\/(layout|drawable|values|menu)[^/]*\/[^/]+\.xml$/
-    ]
-  ],
-  [
-    "copy",
-    [
-      /(^|\/)(locales?|i18n|translations|lang|content)\//i,
-      /(^|\/)(content|copy|strings)\.(json|ya?ml|[cm]?[jt]sx?)$/i,
-      /(^|\/)messages(\.|\/[^/]+\.)(json|ya?ml)$/i,
-      /\.(po|xliff|xcstrings|strings|arb|mdx)$/i
-    ]
-  ],
-  [
-    "images, fonts and downloads",
-    [
-      /\.(png|jpe?g|gif|svg|webp|avif|ico|woff2?|ttf|otf|mp4|webm)$/i,
-      /(^|\/)(public|static|assets)\/.+\.pdf$/i
-    ]
-  ],
-  [
-    "screens and public files",
-    [
-      /(^|\/)(components|ui|pages|views|screens|layouts|templates|emails?|styles|public|static|assets)\//i
-    ]
-  ]
-];
-function seenBecause(path) {
-  if (NOT_SEEN.some((re) => re.test(path))) return null;
-  return SEEN.find(([, res]) => res.some((re) => re.test(path)))?.[0] ?? null;
-}
-function classify(paths) {
-  const user_facing = [...new Set(paths)].sort().flatMap((path) => {
-    const reason = seenBecause(path);
-    return reason ? [{ path, reason }] : [];
-  });
-  return {
-    changed: new Set(paths).size,
-    user_facing,
-    design_review: user_facing.length ? "needed" : "not needed"
-  };
-}
-var BINARY_LINES = 50;
-function userFacing(dir, base, head, policy) {
-  const repo = git(dir, ["rev-parse", "--show-toplevel"]);
-  const baseSha = git(repo, ["rev-parse", "--verify", `${base}^{commit}`]);
-  const lines = (out) => out.split("\0").filter(Boolean);
-  const changedLines = (range) => git(repo, ["diff", "--numstat", "--no-renames", range], false).split("\n").reduce((sum, row) => {
-    const [added, deleted] = row.split("	");
-    if (added === "-") return sum + BINARY_LINES;
-    return sum + (Number(added) || 0) + (Number(deleted) || 0);
-  }, 0);
-  const diffText = (range) => {
-    const files = lines(
-      git(
-        repo,
-        ["diff", "-z", "--name-only", "--no-renames", "-G", SCAN_SKIP_OPTION, range],
-        false
-      )
-    );
-    if (!files.length) return "";
-    return git(
-      repo,
-      [
-        "diff",
-        "-U10",
-        "--no-renames",
-        "--no-color",
-        range,
-        "--",
-        ...files.map((f) => `:(literal)${f}`)
-      ],
-      false
-    );
-  };
-  let headLabel;
-  let paths;
-  let changed;
-  let diff;
-  if (head) {
-    headLabel = git(repo, ["rev-parse", "--verify", `${head}^{commit}`]);
-    paths = lines(
-      git(repo, ["diff", "--name-only", "--no-renames", "-z", `${baseSha}...${headLabel}`], false)
-    );
-    changed = changedLines(`${baseSha}...${headLabel}`);
-    diff = diffText(`${baseSha}...${headLabel}`);
-  } else {
-    headLabel = "working tree";
-    const from = git(repo, ["merge-base", baseSha, "HEAD"]);
-    const untracked = lines(git(repo, ["ls-files", "--others", "--exclude-standard", "-z"], false));
-    paths = [
-      ...lines(git(repo, ["diff", "--name-only", "--no-renames", "-z", from], false)),
-      ...untracked
-    ];
-    const untrackedText = untracked.map((p) => {
-      try {
-        return { p, text: readFileSync7(join9(repo, p), "utf8") };
-      } catch {
-        return { p, text: null };
-      }
-    });
-    changed = changedLines(from) + untrackedText.reduce(
-      (sum, { text }) => sum + (text === null ? 0 : text.split("\n").length),
-      0
-    );
-    diff = [
-      diffText(from),
-      ...untrackedText.map(
-        ({ p, text }) => `diff --git a/${p} b/${p}
-${(text ?? "").replace(/^/gm, "+")}`
-      )
-    ].join("\n");
-  }
-  return {
-    base: baseSha,
-    head: headLabel,
-    ...classify(paths),
-    review: reviewLevel(paths, changed, policy, diff)
-  };
 }
 
 // src/helper/settings/docs.ts
@@ -7634,9 +7676,14 @@ function inlineReview(args) {
     blocking_findings: findings2
   };
 }
-function reviewFrom(args, repo, base, cap) {
+function reviewFrom(args, repo, base, cap, policy) {
   const unsaved = (review) => {
-    const problems = unsavedReviewProblems(repo, review, cap, base);
+    const problems = unsavedReviewProblems(repo, review, cap, base, policy);
+    if (problems.length) throw new WorkflowError(`merge: ${problems.join("; ")}`);
+    return review;
+  };
+  const checkedSaved = (review) => {
+    const problems = savedLevelProblems(repo, review, base, policy);
     if (problems.length) throw new WorkflowError(`merge: ${problems.join("; ")}`);
     return review;
   };
@@ -7651,7 +7698,7 @@ function reviewFrom(args, repo, base, cap) {
   if (inline.length === 1 && inline[0] === "reviewed-head") {
     const named = args["reviewed-head"];
     const saved2 = loadReview(repo, named);
-    if (saved2) return saved2;
+    if (saved2) return checkedSaved(saved2);
     throw new WorkflowError(
       `merge: no review is saved for ${named}: save it with \`solo review --reviewed-head ${named} --reviewer <kind> --level <level> --review-notes <text> --blocking-findings <n>\`, or give those three on merge too`
     );
@@ -7659,7 +7706,7 @@ function reviewFrom(args, repo, base, cap) {
   if (inline.length) return unsaved(inlineReview(args));
   const head = inventory(repo).head;
   const saved = loadReview(repo, head);
-  if (saved) return saved;
+  if (saved) return checkedSaved(saved);
   const below = lastReviewedBefore(repo, head, base);
   throw new WorkflowError(
     below ? `merge: ${unreviewedCommits(below.head, below.after, head)}` : "merge: needs a review: `solo review --reviewed-head <sha> --reviewer <kind> --level <level> --review-notes <text> --blocking-findings <n>` first, or the same four on merge, or --review <file>"
@@ -7942,7 +7989,8 @@ async function main(argv) {
         settings.deep_review_rounds ?? DEFAULTS.deep_review_rounds,
         settings.base_branch,
         true,
-        args["owner-approved"]
+        args["owner-approved"],
+        settings.review
       );
       break;
     case "brief":
@@ -8062,7 +8110,8 @@ async function main(argv) {
           args,
           repo,
           settings.base_branch,
-          settings.deep_review_rounds ?? DEFAULTS.deep_review_rounds
+          settings.deep_review_rounds ?? DEFAULTS.deep_review_rounds,
+          settings.review
         );
         const resolved = permission();
         const problems = mergeProblems(resolved);
