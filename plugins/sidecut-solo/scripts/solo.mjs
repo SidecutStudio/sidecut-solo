@@ -5115,7 +5115,7 @@ async function waitRuns(repo, commit, timeoutS, intervalS, settleS, stop) {
     throw new WorkflowError(
       `wait-runs: --timeout must be longer than --settle plus --interval (${settleS + intervalS} seconds), or the runs can never settle inside it`
     );
-  const github = paths.map((path) => read2(path).github).find((name) => typeof name === "string") ?? remoteGithubRepo(repo, "origin");
+  const github = paths.map((path) => read2(path).github).find((name) => typeof name === "string");
   const started = Date.now();
   const deadline = started + timeoutS * 1e3;
   const until = new Date(deadline + GRACE_MS2).toISOString();

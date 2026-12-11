@@ -12,7 +12,7 @@ import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { commonDir, git, spawn, WorkflowError } from '../git/git.ts';
 import { atomicJson, now } from '../git/state.ts';
-import { githubRepo, remoteGithubRepo } from './delivery.ts';
+import { githubRepo } from './delivery.ts';
 
 const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 /** How long past its announced end a waiter still counts, for the poll in flight. */
@@ -159,9 +159,8 @@ export async function waitRuns(
     throw new WorkflowError(
       `wait-runs: --timeout must be longer than --settle plus --interval (${settleS + intervalS} seconds), or the runs can never settle inside it`,
     );
-  const github =
-    paths.map((path) => read(path).github).find((name) => typeof name === 'string') ??
-    remoteGithubRepo(repo, 'origin');
+  // Without the PR's repo on record, gh picks the checkout's own, as it did for the merge.
+  const github = paths.map((path) => read(path).github).find((name) => typeof name === 'string');
   const started = Date.now();
   const deadline = started + timeoutS * 1000;
   const until = new Date(deadline + GRACE_MS).toISOString();
