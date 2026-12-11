@@ -188,16 +188,31 @@ function branchPr(dir, cacheFile, tracked) {
     key = `${git(dir, ['rev-parse', '--abbrev-ref', 'HEAD'])}@${git(dir, ['rev-parse', 'HEAD'])}`;
   } catch {}
   const now = Date.now();
-  // The cache is a file anyone can edit: keep only entries of the shape written below, so a damaged
-  // one can't stop the check.
+  // The cache is a file anyone can edit: keep only entries of the shape written below, rebuilt from
+  // their known fields, so a damaged one can't stop the check or bring anything else along.
   const read = key && cacheFile ? readJson(cacheFile, {}) : {};
   const kept = Object.fromEntries(
-    Object.entries(read && typeof read === 'object' && !Array.isArray(read) ? read : {}).filter(
-      ([, entry]) =>
-        Number.isFinite(entry?.at) &&
-        Number.isInteger(entry.pr?.number) &&
-        typeof entry.pr.open === 'boolean',
-    ),
+    Object.entries(read && typeof read === 'object' && !Array.isArray(read) ? read : {})
+      .filter(
+        ([, entry]) =>
+          Number.isFinite(entry?.at) &&
+          entry.at <= now &&
+          Number.isInteger(entry.pr?.number) &&
+          entry.pr.open === true &&
+          entry.pr.handedOff === true,
+      )
+      .map(([name, { at, pr }]) => [
+        name,
+        {
+          at,
+          pr: {
+            number: pr.number,
+            open: true,
+            handedOff: true,
+            label: typeof pr.label === 'string' ? pr.label : undefined,
+          },
+        },
+      ]),
   );
   const hit = kept[key];
   if (hit?.pr && now >= hit.at && now - hit.at < BRANCH_PR_TTL_MS && tracked(hit.pr.number))
@@ -223,11 +238,15 @@ function branchPr(dir, cacheFile, tracked) {
     );
     if (pr?.open && pr.handedOff) fresh[key] = { at: now, pr };
     else delete fresh[key];
-    // Written only when it changes, so a branch with no handed-off PR leaves no file behind.
-    if (JSON.stringify(fresh) !== JSON.stringify(read ?? {}))
+    // Written only when it changes, so a branch with no handed-off PR leaves no file behind. A file
+    // too odd to compare (nested too deep to stringify) is rewritten.
+    try {
+      let same = false;
       try {
-        writeJson(cacheFile, fresh);
+        same = JSON.stringify(fresh) === JSON.stringify(read ?? {});
       } catch {}
+      if (!same) writeJson(cacheFile, fresh);
+    } catch {}
   }
   return pr;
 }
