@@ -1,5 +1,5 @@
 import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // Starts the bundled MCP server over stdio from an unrelated folder, as a host would, and calls it.
@@ -117,6 +117,29 @@ test('each read tool says when to use it and which helper command it stands in f
     expect(description.startsWith('Use this')).toBe(true);
     expect(description).toContain(`same data as the helper's \`solo ${command}\``);
   }
+});
+
+// Hosts defer plugin tools behind a search by default; the reads Solo always needs load upfront.
+test('the settings, work state and PR checks tools ask to load upfront on every host that allows it', async () => {
+  const UPFRONT = ['get_pr_checks', 'get_settings', 'get_work_state'];
+  const { result } = await request('tools/list');
+  const tools = (result?.tools ?? []) as { name: string; _meta?: Record<string, unknown> }[];
+  const marked = tools
+    .filter((tool) => tool._meta?.['anthropic/alwaysLoad'] === true)
+    .map((tool) => tool.name)
+    .sort();
+  expect(marked).toEqual(UPFRONT);
+  const antigravity = JSON.parse(
+    readFileSync(
+      join(import.meta.dirname, '..', 'plugins', 'sidecut-solo', 'mcp_config.json'),
+      'utf8',
+    ),
+  ) as { mcpServers: { solo: { tools?: Record<string, { eager?: boolean }> } } };
+  const eager = Object.entries(antigravity.mcpServers.solo.tools ?? {})
+    .filter(([, tool]) => tool.eager)
+    .map(([name]) => name)
+    .sort();
+  expect(eager).toEqual(UPFRONT);
 });
 
 test('the get_ and list_ tools are read-only, and the tools that change refs say so', async () => {

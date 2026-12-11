@@ -2,7 +2,18 @@
   "mcpServers": {
     "solo": {
       "command": "node",
-      "args": ["${PLUGIN_ROOT}/scripts/server.mjs"]
+      "args": ["${PLUGIN_ROOT}/scripts/server.mjs"],
+      "tools": {
+        "get_settings": {
+          "eager": true
+        },
+        "get_work_state": {
+          "eager": true
+        },
+        "get_pr_checks": {
+          "eager": true
+        }
+      }
     }
   }
 }

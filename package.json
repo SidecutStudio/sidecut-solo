@@ -27,7 +27,7 @@
     "yaml": "2.9.1",
     "zod": "4.6.7"
   },
-  "version": "0.66.11",
+  "version": "0.66.13",
   "sidecut": {
     "links": {
       "ui.shadcn.com": "solo-build checks shadcn/ui registry items against the framework's docs.",
@@ -39,7 +39,8 @@
       "REPO_SYNC VOICE.md": "This repository adds its product-copy preferences to the shared voice guide.",
       ".claude": "Project Claude Code settings: the session-start hook that installs dependencies in cloud sessions.",
       "dogfood": "Scrubbed example records; the saved runs are in the private sidecut-solo-dogfood repo.",
-      "REPO_SYNC scripts/release.ts": "The pinned Sidecut Agentskills workflow supplies the shared release publisher."
+      "REPO_SYNC scripts/release.ts": "The pinned Sidecut Agentskills workflow supplies the shared release publisher.",
+      "ANTIGRAVITY_SYNC plugins/sidecut-solo/mcp_config.json": "Antigravity loads get_settings, get_work_state and get_pr_checks eagerly; sidecut-sync doesn't carry a tools list yet."
     }
   },
   "engines": {
