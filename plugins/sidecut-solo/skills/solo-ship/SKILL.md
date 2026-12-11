@@ -25,7 +25,7 @@ Bring the requested work to a verified end state while preserving everything the
 
 ## Steps
 
-1. Read repository instructions. Run solo config for the base branch, checks, merge policy and release process. Explain overlapping work before changing it.
+1. Read repository instructions and the settings' base branch, checks, merge policy and release process. Explain overlapping work before changing it.
 2. Fetch current remote state. Use `solo remote-state`, adding `--version-path MANIFEST` for each versioned output. Check remote version collisions before delivery.
 3. If remote access fails, report remote state as unverified. Do not claim the branch is current or ready.
 4. Call `get_work_state`, or run `solo inventory`. Inspect every worktree, dirty file, untracked file, local-only commit and provider PR. Separate task-owned, user-owned, unique and unknown work.

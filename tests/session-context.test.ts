@@ -138,7 +138,7 @@ describe('session start', () => {
     const repo = currentRepo('agy_review_model = "flash"\n');
     const line = context(repo, scratch(), 'resume', 's1', { PATH: `${bin}:${process.env.PATH}` });
     expect(line).toContain('`agy_review_model`');
-    expect(line).toContain('`solo config` gives the fix');
+    expect(line).toContain('`get_settings` (or `solo config`) gives the fix');
   });
 
   test('names an unfinished task in this checkout, and not one that merged', () => {

@@ -477,7 +477,7 @@ export function startLine(co) {
   const stale = (config?.stale_settings ?? []).map((item) => `\`${item.key}\``);
   if (stale.length)
     parts.push(
-      `pinned model${stale.length > 1 ? 's' : ''} ${stale.join(', ')} no longer listed by ${stale.length > 1 ? 'their hosts' : 'its host'}: \`solo config\` gives the fix`,
+      `pinned model${stale.length > 1 ? 's' : ''} ${stale.join(', ')} no longer listed by ${stale.length > 1 ? 'their hosts' : 'its host'}: \`get_settings\` (or \`solo config\`) gives the fix`,
     );
   const task = openTask(co);
   if (task) {

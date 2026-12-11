@@ -15,6 +15,7 @@ type Reply = { id: number; result?: Record<string, unknown>; error?: { message: 
 let proc: ChildProcessWithoutNullStreams;
 const pending = new Map<number, (reply: Reply) => void>();
 let nextId = 1;
+let instructions = '';
 
 function send(message: object) {
   proc.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
@@ -68,17 +69,54 @@ beforeAll(async () => {
       }
     }
   })();
-  await request('initialize', {
+  const init = await request('initialize', {
     protocolVersion: '2025-06-18',
     capabilities: {},
     clientInfo: { name: 'test', version: '1' },
   });
+  instructions = String(init.result?.instructions ?? '');
   send({ method: 'notifications/initialized' });
 });
 
 afterAll(() => {
   proc.kill();
   rmSync(home, { recursive: true, force: true });
+});
+
+// Hosts show the instructions before any tool is loaded: Codex keeps the first 512 characters
+// self-contained and cuts a plugin's at 1,000 bytes, so the preference for tools over the helper's
+// read commands has to come early.
+test('the instructions send reads to the tools before the helper, early and within 1,000 bytes', () => {
+  expect(new TextEncoder().encode(instructions).length).toBeLessThanOrEqual(1000);
+  const early = instructions.slice(0, 512);
+  for (const tool of [
+    'get_settings',
+    'get_work_state',
+    'get_pr_checks',
+    'list_merged_branches',
+    'get_user_facing_changes',
+  ])
+    expect(early).toContain(tool);
+  expect(early).toContain(
+    "rather than the solo helper's config, inventory, checks, merged or user-facing commands",
+  );
+});
+
+test('each read tool says when to use it and which helper command it stands in for', async () => {
+  const { result } = await request('tools/list');
+  const tools = (result?.tools ?? []) as { name: string; description: string }[];
+  const helper: Record<string, string> = {
+    get_settings: 'config',
+    get_work_state: 'inventory',
+    get_pr_checks: 'checks',
+    list_merged_branches: 'merged',
+    get_user_facing_changes: 'user-facing',
+  };
+  for (const [name, command] of Object.entries(helper)) {
+    const description = tools.find((tool) => tool.name === name)?.description ?? '';
+    expect(description.startsWith('Use this')).toBe(true);
+    expect(description).toContain(`same JSON as the helper's \`solo ${command}\``);
+  }
 });
 
 test('the get_ and list_ tools are read-only, and the tools that change refs say so', async () => {
