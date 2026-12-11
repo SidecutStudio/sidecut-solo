@@ -174,6 +174,14 @@ describe('merge guard hook', () => {
       'gh api --hostname ghe.example -X PUT repos/other/tool/pulls/7/merge',
       'gh -R other/tool pr merge 7',
       'gh pr merge 7 -R other/x --unknown',
+      // Only a merge that is the whole command, run as plain gh, with no backslash or carriage return.
+      'gh pr merge 5 -R other/x --body=a\\\n-t --repo=acme/shop',
+      'gh pr merge 5 -R acme/shop -b x\\\r\n-R other/x',
+      'gh() { command gh "$@" -R acme/shop; }; gh pr merge 5 -R other/x',
+      'export PATH=/tmp/fakebin:$PATH; gh pr merge 5 -R other/x',
+      'cd .. && gh pr merge 5 -R other/x',
+      './gh pr merge 5 -R other/x',
+      '/usr/local/bin/gh pr merge 5 -R other/x',
       // The shell splits words only on spaces and tabs.
       'gh pr merge 7 -t x\r-R\rother/x',
       'gh pr merge 7 -t x\u00a0-R\u00a0other/x',
@@ -213,6 +221,9 @@ describe('merge guard hook', () => {
     ]);
     await writeFile(join(aliased, '.solo', 'config.toml'), 'merge = "when-green"\n');
     expect(decision(guard('gh pr merge 7 -R acme/alias', aliased).out)).toBe('deny');
+    // A one-letter ssh alias is a host too, outside Windows.
+    execFileSync('git', ['-C', aliased, 'remote', 'add', 'short', 'g:Acme/Gee.git']);
+    expect(decision(guard('gh pr merge 7 -R acme/gee', aliased).out)).toBe('deny');
     expect(decision(guard('gh pr merge 7 -R other/tool', aliased).out)).not.toBe('deny');
     // With no GitHub remote to compare against, every merge is refused.
     expect(decision(guard('gh pr merge 7 --repo other/tool', solo).out)).toBe('deny');

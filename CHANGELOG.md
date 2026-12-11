@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.66.28] - 2026-12-11
+
+### Fixed
+
+- The merge guard lets a merge in another repository through only when that merge is the whole command, run as plain `gh`, with no backslash or carriage return anywhere. A backslash-newline, a function or PATH change earlier in the command, or `./gh` could make the shell merge this repository while the guard read another. An ssh alias remote with a one-letter host now counts as this repository too.
+
 ## [0.66.27] - 2026-12-11
 
 ### Added

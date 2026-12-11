@@ -10,7 +10,8 @@
 // workflow acts on is left to the turn guard, which reads it from GitHub. Claude Code and Codex send
 // the command as tool_input; Antigravity as toolCall.args.
 //
-// A merge in another repository isn't this repo's to guard. It passes only when gh would read it
+// A merge in another repository isn't this repo's to guard. It passes only when it is the whole
+// command, run as plain `gh` with no backslash or carriage return anywhere, and gh would read it
 // plainly (no comment, substitution or redirection, only flags gh documents) as a `gh pr merge` with
 // its own `-R`/`--repo` or a `gh api` merge of `repos/O/N/pulls/N/merge`, and every repository it acts
 // on (the last `-R`, a PR URL given as the PR, the path) is one none of this checkout's remotes point
@@ -31,7 +32,7 @@ export function githubName(value) {
   // colon before any slash, the user optional).
   const path = /^[a-z][a-z+.-]*:\/\//i.test(bare)
     ? bare.replace(/^[a-z][a-z+.-]*:\/\/[^/]+\//i, '')
-    : bare.replace(/^(?:[^@/\s]+@)?[^@:/\s]{2,}:/, '');
+    : bare.replace(/^(?:[^@/\s]+@)?[^@:/\s]+:/, '');
   const parts = path.split('/').filter(Boolean);
   // owner/name, or host/owner/name (`--repo github.com/o/n`).
   const name = parts.length === 2 ? parts : parts.length === 3 ? parts.slice(1) : null;
@@ -141,8 +142,7 @@ function parse(argv, values, longValues, bools, longBools) {
 
 /** A `gh pr merge` command's flags and arguments, or null when it isn't one gh would read plainly. */
 function prMerge(argv) {
-  if (!argv || !/^(?:.*\/)?gh$/.test(argv[0] ?? '') || argv[1] !== 'pr' || argv[2] !== 'merge')
-    return null;
+  if (!argv || argv[0] !== 'gh' || argv[1] !== 'pr' || argv[2] !== 'merge') return null;
   return parse(argv.slice(3), PR_VALUES, PR_LONG_VALUES, PR_BOOLS, PR_LONG_BOOLS);
 }
 
@@ -167,7 +167,7 @@ function pullName(value) {
  */
 function targets(part) {
   const argv = words(part);
-  if (!argv || !/^(?:.*\/)?gh$/.test(argv[0] ?? '')) return null;
+  if (!argv || argv[0] !== 'gh') return null;
   if (argv[1] === 'pr' && argv[2] === 'merge') {
     const read = prMerge(argv);
     const repos = read?.flags.filter(([name]) => name === 'repo').map(([, value]) => value);
@@ -203,9 +203,13 @@ export function refusal(command, own = null) {
     .split(/[\n;&|]+/)
     .filter((part) => MERGE.test(part) && !turnsOffAuto(part));
   if (!parts.length) return '';
-  // Each merge must be one gh reads plainly, and every repository it acts on another one.
-  if (own?.length && parts.every((part) => targets(part)?.every((name) => !own.includes(name))))
-    return '';
+  // A merge in another repository passes only when it is the whole command: nothing else in it can
+  // redefine gh, change PATH or its arguments, and no backslash or carriage return can join or split
+  // lines differently from the shell. It must be one gh reads plainly, and every repository it acts
+  // on another one.
+  const alone =
+    !/[\\\r]/.test(command) && command.split(/[\n;&|]+/).filter((part) => part.trim()).length === 1;
+  if (alone && own?.length && targets(parts[0])?.every((name) => !own.includes(name))) return '';
   return 'Sidecut Solo refuses a gh merge in this repo: merge with `solo merge <pr>`, or hand the PR to automerge with `solo automerge <pr>` (`--label <name>` where a label does the merge). Both check the saved review of the PR head, its required checks and your permission first; solo-ship lists every step. If the command only mentions a merge in text, such as a commit message or PR body, put that text in a file and pass the file instead.';
 }
 
@@ -217,7 +221,7 @@ function ownRepos(dir) {
       .filter(Boolean)
       .flatMap((remote) => gitOut(dir, ['remote', 'get-url', '--all', remote]).split('\n'));
     const names = urls
-      .filter((url) => /^[a-z][a-z+.-]*:\/\/|^(?:[^@/\s]+@)?[^@:/\s]{2,}:/i.test(url))
+      .filter((url) => /^[a-z][a-z+.-]*:\/\/|^(?:[^@/\s]+@)?[^@:/\s]+:/i.test(url))
       .map(githubName)
       .filter(Boolean);
     return names.length ? names : null;
