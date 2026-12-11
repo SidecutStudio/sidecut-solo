@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { describe, expect, test } from 'vitest';
@@ -57,6 +57,33 @@ describe('run', () => {
     expect(action.stdout.length).toBeLessThanOrEqual(20000);
     expect(action.stderr.length).toBeLessThanOrEqual(20000);
   });
+
+  test('npm, a .cmd file on Windows, runs like any other command', async () => {
+    const { repo } = makeRepo();
+    const store = new Store(repo, 'npm');
+    store.start('Run npm', []);
+    const action = await run(store, 'npm', ['npm', '--version'], 60);
+    expect(action.status, action.stderr).toBe('passed');
+    expect(String(action.stdout).trim()).toMatch(/^\d+\.\d+\.\d+/);
+  });
+
+  test.runIf(process.platform === 'win32')(
+    'a .cmd command gets each argument whole, spaces and quotes included',
+    async () => {
+      const { repo } = makeRepo();
+      writeFileSync(
+        join(repo, 'args.js'),
+        'process.stdout.write(JSON.stringify(process.argv.slice(2)))',
+      );
+      writeFileSync(join(repo, 'args.cmd'), `@"${process.execPath}" "%~dp0args.js" %*\r\n`);
+      const store = new Store(repo, 'cmd-args');
+      store.start('Pass arguments through cmd.exe', []);
+      const words = ['plain', 'two words', 'say "hi"', 'a&b|c'];
+      const action = await run(store, 'args', [join(repo, 'args'), ...words], 60);
+      expect(action.status, action.stderr).toBe('passed');
+      expect(JSON.parse(String(action.stdout))).toEqual(words);
+    },
+  );
 
   test('a failing command is recorded as failed', async () => {
     const { repo } = makeRepo();

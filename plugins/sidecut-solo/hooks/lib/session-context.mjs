@@ -292,9 +292,10 @@ export function fromTranscript(path) {
       const at = LAUNCHER_AT.exec(words);
       if (at) {
         const launcher = expand(at[1] ?? at[2] ?? at[3]);
-        // Another program's bin/solo says nothing about which checkout Solo worked in.
-        if (!soloLauncher(launcher)) continue;
-        helper = launcher;
+        if (soloLauncher(launcher)) helper = launcher;
+        // Another program's bin/solo says nothing about which checkout Solo worked in. A Solo
+        // launcher an update has since removed still names the checkouts it worked in.
+        else if (/[\\/]bin[\\/]solo$/.test(launcher)) continue;
       } else if (!/^solo\s/.test(words)) continue;
       for (const match of words.matchAll(REPO_ARG)) {
         const repo = expand(match[1] ?? match[2] ?? match[3]);

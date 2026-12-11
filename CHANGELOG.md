@@ -6,7 +6,9 @@
 
 - Solo works on native Windows with Git for Windows. The helper names its own path with forward slashes, so the command a skill or brief prints runs the same in sh, PowerShell and Git Bash.
 - After a compaction, the session context finds the helper when a skill ran it from a Windows path (`sh "C:/…/scripts/solo"`, either slash), and counts a `bin/solo` only when Solo's bundled helper sits beside it.
-- A timed-out `solo run` stops the command's whole process tree on Windows too, instead of leaving its children running.
+- A timed-out `solo run` stops the command's whole process tree on Windows too, while the command still runs.
+- `solo run` starts npm, npx and other `.cmd` commands on Windows, passing each argument whole. It used to fail to start them and leave the task needing reconciliation.
+- Worktrees Solo creates or adopts on Windows are recorded with the drive letter and folder names in their real case, as Git prints them, so a worktree made from `c:/…` still matches.
 - `remote-state --version-path` refuses a path that leaves the repository through a Windows `..\`.
 - Paths Git prints (`C:/…`) are compared in the platform's own form, so task records, handoffs and worktree checks match on Windows.
 - `solo docs-check` and `solo packs` name repository paths with forward slashes on Windows, and docs-check lists files in Git's order in a folder that isn't a checkout.

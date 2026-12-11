@@ -391,6 +391,14 @@ describe('across a summary', () => {
     expect(existsSync(join(unrelated, '.git', 'solo-saved-task'))).toBe(false);
   });
 
+  test('a launcher an update has removed still names the checkout it worked in', () => {
+    const repo = currentRepo();
+    const gone = join(scratch(), 'old-version', 'scripts', 'solo');
+    const path = transcript(scratch(), [`sh "${gone}" checks 3 --repo ${repo}`]);
+    expect(hook(SAVE, preCompact(scratch(), path), scratch())).toBe('');
+    expect(existsSync(join(repo, '.git', 'solo-saved-task', 's1.json'))).toBe(true);
+  });
+
   test('a skill named only in relayed text is not the session’s', () => {
     const repo = currentRepo();
     const home = scratch();

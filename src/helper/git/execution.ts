@@ -1,6 +1,8 @@
 // Bounded commands with intent recorded before execution and no blind replay.
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { existsSync, statSync } from 'node:fs';
+import { delimiter, extname, join } from 'node:path';
 import { inventory, WorkflowError } from './git.ts';
 import { type Action, now, type Store } from './state.ts';
 
@@ -28,6 +30,39 @@ function stopTree(child: ChildProcess): void {
   } catch {}
 }
 
+/** The file Windows would start for a command: a path as given, or a name on PATH, with PATHEXT. */
+function findOnWindows(command: string): string | undefined {
+  // Like Windows itself: a name with an extension is the file; one without tries each of PATHEXT, so
+  // npm finds npm.cmd and not the sh script npm ships beside it.
+  const exts = extname(command) ? [''] : (process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD').split(';');
+  const dirs = /[\\/]/.test(command) ? [''] : (process.env.PATH ?? '').split(delimiter);
+  for (const dir of dirs)
+    for (const ext of exts) {
+      const path = dir ? join(dir, command + ext) : command + ext;
+      try {
+        if (existsSync(path) && statSync(path).isFile()) return path;
+      } catch {}
+    }
+  return undefined;
+}
+
+/** Quotes one word for cmd.exe, which also expands %NAME%, so a literal % can't be passed. */
+const cmdQuote = (word: string) =>
+  /^[\w./:\\=@,+-]+$/.test(word) ? word : `"${word.replaceAll('"', '""')}"`;
+
+/**
+ * How to start argv. On Windows, npm, npx and other .cmd or .bat shims only start through cmd.exe,
+ * so those go through it; everything else starts directly, as on macOS and Linux.
+ */
+function startable(argv: string[]): { file: string; args: string[]; shell: boolean } {
+  const [command = '', ...args] = argv;
+  if (!WINDOWS) return { file: command, args, shell: false };
+  const found = findOnWindows(command);
+  if (found && /\.(?:cmd|bat)$/i.test(found))
+    return { file: [found, ...args].map(cmdQuote).join(' '), args: [], shell: true };
+  return { file: command, args, shell: false };
+}
+
 /**
  * Runs argv in its own process group (on Windows, its own process tree) so a timeout stops every
  * descendant before effects are snapshotted. Pipes inherited by descendants keep the command
@@ -35,8 +70,10 @@ function stopTree(child: ChildProcess): void {
  */
 function execute(argv: string[], cwd: string, timeoutMs: number): Promise<Outcome> {
   return new Promise((done, fail) => {
-    const child = spawn(argv[0] as string, argv.slice(1), {
+    const { file, args, shell } = startable(argv);
+    const child = spawn(file, args, {
       cwd,
+      shell,
       // Detached on Windows would open a console window instead of making a group.
       detached: !WINDOWS,
       windowsHide: true,
