@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.66.18] - 2026-12-10
+
+### Fixed
+
+- `solo remote-state --version-path` now also refuses a version that another open pull request already sets in the same file, naming that PR. Two PRs that bump to the same version both passed the base-branch check, and the second to merge published nothing new. Its own PR doesn't count. When GitHub or those PRs can't be read, it says their versions went unchecked and adds `open_prs: "unchecked"`.
+
 ## [0.66.17] - 2026-12-10
 
 ### Fixed
