@@ -10,7 +10,7 @@ allowed-tools:
 
 # Update context
 
-Start project work with `solo config` as `references/settings.md` from the loaded plugin root says.
+Start project work with `get_settings` as `references/settings.md` from the loaded plugin root says.
 
 Work in the named repository and its active checkout. Read repository instructions and existing docs before proposing paths. Follow Create a context pack, Scaffold or refresh project guidance, or Match reality below for the requested work.
 

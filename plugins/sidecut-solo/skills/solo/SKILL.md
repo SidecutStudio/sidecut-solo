@@ -12,7 +12,7 @@ allowed-tools:
 
 Carry the user's requested outcome through the needed skills. Read the selected skill before acting; this table does not replace its method.
 
-For project requests, run `solo config` for the target checkout before the hands-off questions or work. If `setup_needed` is true, invoke `solo-setup` for first-run setup. Follow `references/settings.md` from the loaded plugin root and carry the settings and any setup answer into the selected skills.
+For project requests, call `get_settings`, or run `solo config`, for the target checkout before the hands-off questions or work. If `setup_needed` is true, invoke `solo-setup` for first-run setup. Follow `references/settings.md` from the loaded plugin root and carry the settings and any setup answer into the selected skills.
 
 `solo COMMAND` means `sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" COMMAND`. When a plugin path in this skill isn't absolute, follow `references/helper-launcher.md` from the loaded plugin root.
 

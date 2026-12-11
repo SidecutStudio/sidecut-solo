@@ -9,7 +9,7 @@ allowed-tools:
 
 # Decide
 
-Start project work with `solo config` as `references/settings.md` from the loaded plugin root says.
+Start project work with `get_settings` as `references/settings.md` from the loaded plugin root says.
 
 Turn an open question into a recommendation grounded in this project. Keep settled choices unless new evidence breaks a constraint.
 

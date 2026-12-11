@@ -9,7 +9,7 @@ allowed-tools:
 
 # Plan
 
-Start project work with `solo config` as `references/settings.md` from the loaded plugin root says.
+Start project work with `get_settings` as `references/settings.md` from the loaded plugin root says.
 
 Make the next action clear without making the user manage a process. Keep plans proportional to the decisions and risks they must carry.
 
