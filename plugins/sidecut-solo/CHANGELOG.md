@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.66.26] - 2026-12-11
+
+### Fixed
+
+- solo-test-plugin's paired runs now spell out "the same tools": both arms can load skills the host's way, neither has connector tools unless the task needs them (then the same ones), and the two tool lists are compared before running.
+
 ## [0.66.25] - 2026-12-11
 
 ### Fixed
