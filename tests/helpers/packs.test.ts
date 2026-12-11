@@ -303,6 +303,22 @@ describe('packs', () => {
     expect(byFiles.matches?.map((m) => m.title)).toEqual(['Dates at the edge']);
   });
 
+  // A ref that starts with a dash reached Git as an option: --output wrote any file it named.
+  test('--diff never passes a ref to Git as an option, on either side of ..', () => {
+    const { repo, tmp } = makeRepo();
+    write(repo, { '.solo/config.toml': '[[packs]]\nsource = "docs/context-packs"\n' });
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'Packs');
+    for (const [index, value] of [
+      `--output=${join(tmp, 'written-0')}`,
+      `HEAD..--output=${join(tmp, 'written-1')}`,
+    ].entries()) {
+      const run = cli(['--repo', repo, 'packs', '--offline', `--diff=${value}`]);
+      expect(run.code).not.toBe(0);
+      expect(existsSync(join(tmp, `written-${index}`))).toBe(false);
+    }
+  });
+
   test('nothing in a pack runs: a hook in the source repo stays inert', () => {
     const { repo, tmp } = makeRepo();
     const bare = houseRepo(tmp);

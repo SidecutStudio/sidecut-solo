@@ -7359,14 +7359,14 @@ function readable(text) {
 }
 function changeText(root, files, base, head) {
   if (base && head) {
-    const names2 = git(root, ["diff", "--name-only", base, head]).split("\n").filter(Boolean);
-    const diff2 = git(root, ["diff", "--unified=0", base, head]);
+    const names2 = git(root, ["diff", "--name-only", "--end-of-options", base, head]).split("\n").filter(Boolean);
+    const diff2 = git(root, ["diff", "--unified=0", "--end-of-options", base, head]);
     return { files: names2, text: `${names2.join("\n")}
 ${readable(diff2)}` };
   }
   if (files) return { files, text: files.join("\n") };
-  const names = git(root, ["diff", "--name-only", base]).split("\n").concat(git(root, ["ls-files", "--others", "--exclude-standard"]).split("\n")).filter(Boolean);
-  const diff = git(root, ["diff", "--unified=0", base]);
+  const names = git(root, ["diff", "--name-only", "--end-of-options", base]).split("\n").concat(git(root, ["ls-files", "--others", "--exclude-standard"]).split("\n")).filter(Boolean);
+  const diff = git(root, ["diff", "--unified=0", "--end-of-options", base]);
   return { files: [...new Set(names)], text: `${names.join("\n")}
 ${readable(diff)}` };
 }
