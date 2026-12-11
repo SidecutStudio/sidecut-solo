@@ -2092,7 +2092,7 @@ function resolveAuthorization(mergePolicy, input) {
 
 // src/helper/delivery/delivery.ts
 import { existsSync as existsSync6, lstatSync as lstatSync4, realpathSync as realpathSync4, writeFileSync } from "node:fs";
-import { join as join6, resolve as resolve4 } from "node:path";
+import { basename, join as join6, resolve as resolve4 } from "node:path";
 
 // src/helper/git/state.ts
 import { createHash as createHash2, randomBytes } from "node:crypto";
@@ -3647,10 +3647,13 @@ function openPrs(repo, pr) {
     return null;
   }
 }
-function headElsewhere(repo, pr, head, prHead) {
+function worktreeRoute(task, ref) {
+  return `make a clean worktree of it with \`solo worktree <new folder> --task ${task} --ref ${ref}\` and run the merge there (--repo <new folder>)`;
+}
+function headElsewhere(repo, pr, head, prHead, task) {
   const mismatch = `HEAD here is ${head.slice(0, 12)}, not PR ${pr}'s head ${prHead.slice(0, 12)}`;
   const there = worktrees(repo).find((tree) => tree.head === prHead && !tree.current);
-  return there ? `${mismatch}; it is checked out in ${there.path}: run the merge from there (--repo ${JSON.stringify(there.path)})` : `${mismatch}; check out the PR head, or run from the worktree that has it (--repo <worktree>)`;
+  return there ? `${mismatch}; it is checked out in ${there.path}: run the merge from there (--repo ${JSON.stringify(there.path)})` : `${mismatch}; check out the PR head, or ${worktreeRoute(task, prHead)}`;
 }
 function ownCommits(repo, data, actual) {
   const before = data.snapshot;
@@ -3704,7 +3707,7 @@ function merge(store, pr, authorized, review, method = "squash", require2 = [], 
       const shown = actual.status.slice(0, 3).join(", ");
       const more = actual.status.length > 3 ? ` and ${actual.status.length - 3} more` : "";
       reasons.push(
-        `Delivery worktree must be clean (${shown}${more}); preserve user work separately`
+        `Delivery worktree must be clean (${shown}${more}); preserve user work separately, or ${worktreeRoute(basename(store.directory), actual.head)}`
       );
     }
     if (problems.length) {
@@ -3762,7 +3765,9 @@ function merge(store, pr, authorized, review, method = "squash", require2 = [], 
       );
     }
     if (evidence.head !== actual.head)
-      reasons.push(headElsewhere(store.repo, pr, actual.head, evidence.head));
+      reasons.push(
+        headElsewhere(store.repo, pr, actual.head, evidence.head, basename(store.directory))
+      );
     const unreviewed = review.head ? commitsAfter(store.repo, review.head, evidence.head) : void 0;
     const judged = gate(evidence.head, evidence, authorized, review).reasons;
     reasons.push(
@@ -5238,7 +5243,7 @@ import { dirname as dirname3, join as join11, normalize as normalize2, relative 
 
 // src/helper/settings/names.ts
 import { existsSync as existsSync8, readdirSync as readdirSync4, readFileSync as readFileSync8, statSync } from "node:fs";
-import { basename, join as join10 } from "node:path";
+import { basename as basename2, join as join10 } from "node:path";
 var SOLO_SKILLS = [
   "solo",
   "solo-decide",
@@ -5388,7 +5393,7 @@ function candidates(root) {
     if (path.endsWith("/scripts/solo.mjs") || path.includes("/server/data/helper/")) return false;
     if (/^\.(agents|claude|codex)\//.test(path)) return true;
     if (path.endsWith(".md")) return true;
-    return /solo/i.test(basename(path));
+    return /solo/i.test(basename2(path));
   });
 }
 var TRANSITION = /\b(?:before|until|since)\s+(?:Solo\s+)?0\.(?:49|50)\.0\b/i;
@@ -6492,7 +6497,7 @@ import {
   writeFileSync as writeFileSync3
 } from "node:fs";
 import { homedir as homedir4, tmpdir as tmpdir3 } from "node:os";
-import { basename as basename2, dirname as dirname5, join as join14, resolve as resolve7, sep as sep2 } from "node:path";
+import { basename as basename3, dirname as dirname5, join as join14, resolve as resolve7, sep as sep2 } from "node:path";
 var DEFAULT_PACKS = "docs/context-packs";
 var FULL_SHA2 = /^[0-9a-f]{40}$/;
 var MAX_RULE_BYTES = 2e5;
@@ -6558,7 +6563,7 @@ function readmeRows(folder) {
     const link = /\]\(([^)#]+\.md)\)/.exec(line)?.[1];
     if (!link || cells.length < 4) continue;
     const cell = cells[column ?? cells.length - 2];
-    if (cell) rows.set(basename2(link), cell);
+    if (cell) rows.set(basename3(link), cell);
   }
   return rows;
 }
@@ -6570,7 +6575,7 @@ function packsIn(folder) {
     (name) => ruleFiles(join14(folder, name)).length || existsSync11(join14(folder, name, "README.md"))
   ).sort();
   if (subs.length) return subs.map((id) => ({ id, folder: join14(folder, id) }));
-  return ruleFiles(folder).length ? [{ id: basename2(folder), folder }] : [];
+  return ruleFiles(folder).length ? [{ id: basename3(folder), folder }] : [];
 }
 function readRules(id, folder, label, warnings) {
   const rows = readmeRows(folder);
@@ -6955,7 +6960,7 @@ function resolveIn(root, real2, options) {
   const skip = (entry, reason, next, warning = reason) => {
     warnings.push(`${entry.declared_in}: ${warning}; its packs are skipped this run`);
     skipped.push({
-      id: entry.pack === void 0 ? basename2(entry.source.replace(/(\.git)?\/*$/, "")) : asList(entry.pack).join(", "),
+      id: entry.pack === void 0 ? basename3(entry.source.replace(/(\.git)?\/*$/, "")) : asList(entry.pack).join(", "),
       declared_in: entry.declared_in,
       source: entry.source,
       reason,

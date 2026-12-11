@@ -320,6 +320,10 @@ describe('merge', () => {
     ]);
     expect(again.stderr).toContain('blocking findings as a whole number');
     expect(again.stderr).toContain('Delivery worktree must be clean');
+    // The way out is named: a clean worktree of this head under the same task.
+    expect(again.stderr).toContain(
+      `\`solo worktree <new folder> --task all-at-once --ref ${head}\` and run the merge there`,
+    );
     // No workflow run on the head means lint never reports: reopening the PR starts the runs.
     expect(again.stderr).toContain('GitHub lists no workflow run for head');
     expect(again.stderr).toContain(
@@ -353,6 +357,34 @@ describe('merge', () => {
     expect(merged.stderr).not.toContain('Blocked');
     expect(merged.code).toBe(0);
     expect(JSON.parse(merged.stdout).state).toBe('MERGED');
+  }, 30_000);
+
+  test('from a checkout on another commit with no worktree of the PR head, the refusal names how to make one', () => {
+    const { repo } = makeRepo();
+    git(repo, ['checkout', '-q', '-b', 'feature']);
+    commit(repo, 'feature.txt', 'new\n', 'feature work');
+    const head = inventory(repo).head;
+    git(repo, ['checkout', '-q', 'main']);
+    const rules = provider(head);
+    const open = { stdout: restPr(head) };
+    (rules[0] as Rule).replies.unshift(open, open);
+    fakeGh(rules);
+    const refused = cli([
+      ...['--repo', repo, '--task', 'from-main', 'merge', '1', '--reviewed-head', head],
+      ...[
+        '--reviewer',
+        'independent',
+        '--review-notes',
+        'Read the change',
+        '--blocking-findings',
+        '0',
+      ],
+      ...['--authorized', '--publication-effect', 'none', '--host-scope', 'allowed'],
+    ]);
+    expect(refused.stderr).toContain(`not PR 1's head ${head.slice(0, 12)}`);
+    expect(refused.stderr).toContain(
+      `\`solo worktree <new folder> --task from-main --ref ${head}\` and run the merge there`,
+    );
   }, 30_000);
 
   test("a merge under a new task record waits for another task's uncertain work", () => {
