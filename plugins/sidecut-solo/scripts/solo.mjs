@@ -3710,10 +3710,17 @@ function merge(store, pr, authorized, review, method = "squash", require2 = [], 
       reasons.push(`couldn't read the PR's checks: ${error.message}`);
       throw new WorkflowError(`Merge blocked: ${reasons.join("; ")}`);
     }
+    const base = baseBranch || gitRun(store.repo, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]).stdout.trim().replace(/^origin\//, "");
+    const prBase = evidence.pr?.baseRefName;
     if (evidence.pr?.state === "MERGED") {
       const at = String(evidence.pr.headRefOid ?? evidence.head);
       const oid = evidence.pr.mergeCommit?.oid;
       const merged = `PR ${pr} is already merged${oid ? ` as ${oid.slice(0, 12)}` : ""} at ${at.slice(0, 12)}`;
+      const onBase = oid !== void 0 && !gitRun(store.repo, ["merge-base", "--is-ancestor", oid, `refs/remotes/origin/${base}`]).code;
+      if (base && prBase && prBase !== base && !onBase)
+        throw new WorkflowError(
+          `Merge blocked: PR ${pr} merged into ${prBase} (not ${base}) at ${at.slice(0, 12)}, and ${base} doesn't hold it yet: it gets there when ${prBase} merges into ${base}. Tell the user, then once it is on ${base} run \`solo --repo ${shellQuote(store.repo)} --task ${shellQuote(store.name)} reconcile --found "PR ${pr} reached ${base} through ${prBase}"\`.`
+        );
       if (at === actual.head && review.head === at && !reviewProblems(review).length) {
         const by = "GitHub, before this merge ran";
         data.merge_history = [
@@ -3754,8 +3761,6 @@ function merge(store, pr, authorized, review, method = "squash", require2 = [], 
     );
     const noRuns = missingRunsNext(store.repo, pr, evidence);
     if (noRuns) reasons.push(noRuns);
-    const base = baseBranch || gitRun(store.repo, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]).stdout.trim().replace(/^origin\//, "");
-    const prBase = evidence.pr?.baseRefName;
     if (base && prBase && prBase !== base) {
       const below = openPrs(store.repo, pr)?.find((item) => item.sameRepo && item.head === prBase);
       if (below)

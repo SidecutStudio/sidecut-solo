@@ -104,6 +104,14 @@ describe('merge', () => {
       status: 'verified',
       by: 'GitHub, before this merge ran',
     });
+    // Merged into the branch below it in a stack: not delivered to the base.
+    const stacked = task('merge-already-stacked');
+    const below = { stdout: { ...restPr(stacked.head, true), base: { ref: 'feature-below' } } };
+    fakeGh([{ args: ['api', PR], replies: [below, below] }, ...provider(stacked.head).slice(1)]);
+    expect(() =>
+      merge(stacked.store, '1', true, cleanReview(stacked.head), 'squash', [], [], 'main'),
+    ).toThrow('merged into feature-below (not main)');
+    expect(stacked.store.load().end_state).not.toBe('merged');
     // Merged at a head no saved review covers: nothing is recorded as reviewed.
     const other = task('merge-already-unreviewed');
     const unreviewed = { stdout: restPr(other.head, true) };

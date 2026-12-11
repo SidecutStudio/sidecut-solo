@@ -1106,12 +1106,28 @@ export function merge(
       reasons.push(`couldn't read the PR's checks: ${(error as Error).message}`);
       throw new WorkflowError(`Merge blocked: ${reasons.join('; ')}`);
     }
+    // Without base_branch, the clone's own record of the remote default; no network under the lock.
+    const base =
+      baseBranch ||
+      gitRun(store.repo, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'])
+        .stdout.trim()
+        .replace(/^origin\//, '');
+    const prBase = evidence.pr?.baseRefName as string | undefined;
     if (evidence.pr?.state === 'MERGED') {
       // Already merged, by auto-merge or someone else: there is nothing left to merge, only to
       // check that what merged is what was reviewed.
       const at = String(evidence.pr.headRefOid ?? evidence.head);
       const oid = evidence.pr.mergeCommit?.oid as string | undefined;
       const merged = `PR ${pr} is already merged${oid ? ` as ${oid.slice(0, 12)}` : ''} at ${at.slice(0, 12)}`;
+      // Stacked: merged into the branch below, so on the base only once that branch reached it.
+      const onBase =
+        oid !== undefined &&
+        !gitRun(store.repo, ['merge-base', '--is-ancestor', oid, `refs/remotes/origin/${base}`])
+          .code;
+      if (base && prBase && prBase !== base && !onBase)
+        throw new WorkflowError(
+          `Merge blocked: PR ${pr} merged into ${prBase} (not ${base}) at ${at.slice(0, 12)}, and ${base} doesn't hold it yet: it gets there when ${prBase} merges into ${base}. Tell the user, then once it is on ${base} run \`solo --repo ${shellQuote(store.repo)} --task ${shellQuote(store.name)} reconcile --found "PR ${pr} reached ${base} through ${prBase}"\`.`,
+        );
       if (at === actual.head && review.head === at && !reviewProblems(review).length) {
         const by = 'GitHub, before this merge ran';
         data.merge_history = [
@@ -1161,13 +1177,6 @@ export function merge(
     const noRuns = missingRunsNext(store.repo, pr, evidence);
     if (noRuns) reasons.push(noRuns);
     // A stacked PR merges into the branch below it, not the base: merge the stack bottom up.
-    // Without base_branch, the clone's own record of the remote default; no network under the lock.
-    const base =
-      baseBranch ||
-      gitRun(store.repo, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'])
-        .stdout.trim()
-        .replace(/^origin\//, '');
-    const prBase = evidence.pr?.baseRefName as string | undefined;
     if (base && prBase && prBase !== base) {
       const below = openPrs(store.repo, pr)?.find((item) => item.sameRepo && item.head === prBase);
       if (below)
