@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.66.22] - 2026-12-11
+
+### Fixed
+
+- The merge guard no longer refuses a merge in another repository. A command passes when every merge in it names a repository (`-R`, `--repo`, a PR URL or a REST path, outside quoted text) that none of the checkout's remotes point at. A merge in this repository, one that names no repository, or one in a checkout whose GitHub remotes can't be read is refused as before.
+
 ## [0.66.21] - 2026-12-10
 
 ### Changed

@@ -107,6 +107,45 @@ describe('merge guard hook', () => {
       expect(decision(guard(command, solo).out)).toBe('deny');
   });
 
+  // A merge in another repository isn't this one's to guard; one in this repo, by any spelling, is.
+  test('lets a merge that names another repository through, and only that', async () => {
+    const shop = join(dir, 'shop');
+    await mkdir(join(shop, '.solo'), { recursive: true });
+    execFileSync('git', ['-C', shop, 'init', '-q']);
+    execFileSync('git', [
+      '-C',
+      shop,
+      'remote',
+      'add',
+      'origin',
+      'https://github.com/Acme/Shop.git',
+    ]);
+    execFileSync('git', ['-C', shop, 'remote', 'add', 'fork', 'https://github.com/me/shop-fork']);
+    await writeFile(join(shop, '.solo', 'config.toml'), 'merge = "when-green"\n');
+    for (const command of [
+      'gh pr merge 7 --squash --repo acme/elsewhere',
+      'gh pr merge 7 -R github.com/other/tool',
+      'gh pr merge https://github.com/other/tool/pull/7 --squash',
+      'gh api -X PUT repos/other/tool/pulls/7/merge',
+    ])
+      expect(guard(command, shop)).toEqual({ code: 0, out: '' });
+    for (const command of [
+      'gh pr merge 7',
+      'gh pr merge 7 --repo Acme/Shop',
+      'gh pr merge 7 --repo=me/shop-fork',
+      'gh pr merge https://github.com/acme/shop/pull/7',
+      'gh api -X PUT repos/acme/shop/pulls/7/merge',
+      // Each merge in the command must name another repository.
+      'gh pr merge 7 --repo other/tool && gh pr merge 8',
+      // Text in quotes, such as a body, never names the target.
+      'gh pr merge 7 --body "see https://github.com/other/tool/pull/1"',
+      "gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'",
+    ])
+      expect(decision(guard(command, shop).out)).toBe('deny');
+    // With no GitHub remote to compare against, every merge is refused.
+    expect(decision(guard('gh pr merge 7 --repo other/tool', solo).out)).toBe('deny');
+  });
+
   test('a message that mentions a gh merge is refused too, with the way round it', () => {
     const { out } = guard('git commit -m "Stop gh pr merge in hooks"', solo);
     expect(decision(out)).toBe('deny');
