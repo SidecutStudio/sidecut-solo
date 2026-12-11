@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.66.23] - 2026-12-11
+
+### Fixed
+
+- The `--blocking-findings` help on `solo review` and `solo merge` says it takes a whole number, 0 when none, instead of only naming the findings.
+
 ## [0.66.21] - 2026-12-10
 
 ### Changed
