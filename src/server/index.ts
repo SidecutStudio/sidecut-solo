@@ -136,8 +136,7 @@ const local = {
 const github = { ...local, openWorldHint: true };
 /**
  * Tools Claude Code loads at session start instead of deferring behind tool search, so reading
- * settings, work state and PR checks takes one call, as the helper does. The person can keep them
- * deferred with `"alwaysLoad": false` on Solo's server in their MCP settings.
+ * settings, work state and PR checks takes one call, as the helper does.
  */
 const upfront = { 'anthropic/alwaysLoad': true };
 // Tools that change refs. Leave them out of every skill's allowed-tools, so the host asks first.
