@@ -139,9 +139,31 @@ describe('merge guard hook', () => {
       'gh pr merge 7 --repo other/tool && gh pr merge 8',
       // Text in quotes, such as a body, never names the target.
       'gh pr merge 7 --body "see https://github.com/other/tool/pull/1"',
+      'gh pr merge 7 --auto --body "not --disable-auto"',
+      // Every repository a merge names counts, not only the first.
+      'gh pr merge 7 -R other/tool -R acme/shop',
+      'gh pr merge https://github.com/acme/shop/pull/7 -R other/tool',
+      // A URL that is only a flag's value names nothing.
+      'gh pr merge 7 -b https://github.com/other/tool/pull/3',
+      'gh api -X PUT repos/acme/shop/pulls/7/merge -F note=https://github.com/other/tool/pull/1',
       "gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'",
     ])
       expect(decision(guard(command, shop).out)).toBe('deny');
+    // A remote URL with a port names this repo too.
+    const ported = join(dir, 'ported');
+    await mkdir(join(ported, '.solo'), { recursive: true });
+    execFileSync('git', ['-C', ported, 'init', '-q']);
+    execFileSync('git', [
+      '-C',
+      ported,
+      'remote',
+      'add',
+      'origin',
+      'ssh://ssh.github.com:443/acme/port.git',
+    ]);
+    execFileSync('git', ['-C', ported, 'remote', 'add', 'fork', 'https://github.com/me/port-fork']);
+    await writeFile(join(ported, '.solo', 'config.toml'), 'merge = "when-green"\n');
+    expect(decision(guard('gh pr merge 7 -R acme/port', ported).out)).toBe('deny');
     // With no GitHub remote to compare against, every merge is refused.
     expect(decision(guard('gh pr merge 7 --repo other/tool', solo).out)).toBe('deny');
   });

@@ -26,22 +26,36 @@ const GH = /(?:^|[\s;&|(`'"/])gh\b/;
 export function githubName(value) {
   const bare = String(value)
     .replace(/^['"]|['"]$/g, '')
-    .replace(/^(?:[a-z+]+:\/\/)?(?:[^@/]+@)?/i, '')
-    .replace(/\.git$|\/+$/i, '');
-  const parts = bare.split(/[/:]/).filter(Boolean);
-  // owner/name, or host/owner/name (git@host:owner/name, https://host/owner/name).
+    .replace(/\/+$/, '')
+    .replace(/\.git$/i, '');
+  // Drop a URL's scheme, user and host with any port, or scp-style `user@host:`.
+  const path = /^[a-z][a-z+.-]*:\/\//i.test(bare)
+    ? bare.replace(/^[a-z][a-z+.-]*:\/\/[^/]+\//i, '')
+    : bare.replace(/^[^@/\s]+@[^:/\s]+:/, '');
+  const parts = path.split('/').filter(Boolean);
+  // owner/name, or host/owner/name (`--repo github.com/o/n`).
   const name = parts.length === 2 ? parts : parts.length === 3 ? parts.slice(1) : null;
   return name?.every((part) => /^[\w.-]+$/.test(part)) ? name.join('/').toLowerCase() : null;
 }
 
-/** The repository one merge names, or null when it names none. Quoted text (a body) never counts. */
-function target(command) {
-  const part = command.replace(/(["'])(?:\\.|(?!\1)[\s\S])*\1/g, '""');
-  const named =
-    part.match(/(?:^|\s)(?:-R\s+|--repo[= ])(\S+)/)?.[1] ??
-    part.match(/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/\d+/)?.[1] ??
-    part.match(/repos\/([\w.-]+\/[\w.-]+)\/pulls\/\d+\/merge\b/)?.[1];
-  return named ? githubName(named) : null;
+/** Quoted text, such as a body or title, never names a target or turns auto-merge off. */
+const unquoted = (part) => part.replace(/(["'])(?:\\.|(?!\1)[\s\S])*\1/g, '""');
+
+/**
+ * Every repository one merge names, or null when it names none, or names one that can't be read.
+ * A GraphQL merge names a pull request by id, so it never counts as another repository's.
+ */
+function targets(part) {
+  if (/mergePullRequest|enablePullRequestAutoMerge/.test(part)) return null;
+  const text = unquoted(part);
+  // `pr merge` takes its repository from `-R`/`--repo` or a PR URL given as the PR itself, and a REST
+  // merge from its path; a URL anywhere else is only a flag's value, such as a body.
+  const named = [
+    ...text.matchAll(/(?:^|\s)(?:-R\s*|--repo[= ])(\S+)/g),
+    ...text.matchAll(/\bmerge\s+(?:https?:\/\/)?github\.com\/([^/\s]+\/[^/\s]+)\/pull\/\d+/g),
+    ...text.matchAll(/repos\/([^/\s]+\/[^/\s]+)\/pulls\/\d+\/merge\b/g),
+  ].map((match) => githubName(match[1]));
+  return named.length && named.every(Boolean) ? named : null;
 }
 
 /**
@@ -53,15 +67,11 @@ export function refusal(command, own = null) {
   // Turning auto-merge off hands nothing over; it is how a session stops a merge.
   const parts = command
     .split(/[\n;&|]+/)
-    .filter((part) => MERGE.test(part) && !/--disable-auto\b/.test(part));
+    .filter((part) => MERGE.test(part) && !/--disable-auto\b/.test(unquoted(part)));
   if (!parts.length) return '';
-  if (
-    own?.length &&
-    parts.every((part) => {
-      const name = target(part);
-      return name !== null && !own.includes(name);
-    })
-  )
+  // Every repository each merge names must be another one: a second `-R` or a stray URL that names
+  // this repo keeps the refusal.
+  if (own?.length && parts.every((part) => targets(part)?.every((name) => !own.includes(name))))
     return '';
   return 'Sidecut Solo refuses a gh merge in this repo: merge with `solo merge <pr>`, or hand the PR to automerge with `solo automerge <pr>` (`--label <name>` where a label does the merge). Both check the saved review of the PR head, its required checks and your permission first; solo-ship lists every step. If the command only mentions a merge in text, such as a commit message or PR body, put that text in a file and pass the file instead.';
 }
