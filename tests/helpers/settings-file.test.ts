@@ -281,7 +281,12 @@ describe('.solo/config.toml', () => {
     write(repo, { '.solo/config.toml': source });
     const shown = config(repo, '--refresh');
     expect(shown.changes.map((c: { path: string }) => c.path)).toContain('.solo/config.toml');
-    config(repo, '--refresh', '--write');
+    // The dry run writes nothing and says the write waits for the user's yes to this diff.
+    expect(shown.written).toBe(false);
+    expect(readFileSync(join(repo, '.solo/config.toml'), 'utf8')).toBe(source);
+    expect(shown.next).toMatch(/stop: rerun with --write only after their yes/);
+    expect(shown.next).toMatch(/refresh the settings isn't that yes/);
+    expect(config(repo, '--refresh', '--write').next).toBeUndefined();
     const text = readFileSync(join(repo, '.solo/config.toml'), 'utf8');
     // No version line counts as 1, and a rebuild leaves it there until the new keys are answered.
     expect(text.split('\n')[0]).toBe('# solo-template-version: 1');

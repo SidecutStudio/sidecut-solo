@@ -851,7 +851,9 @@ async function main(argv: string[]): Promise<number> {
         diff,
         ...(written || !plan.changes.length
           ? {}
-          : { next: 'Show this diff; rerun with --write once the user says yes.' }),
+          : {
+              next: "Nothing is written yet. Show the user this diff and stop: rerun with --write only after their yes to it, in a reply that came after they saw it. A request to set up or refresh the settings isn't that yes, and neither is a hand edit of the file instead.",
+            }),
       };
       break;
     }
