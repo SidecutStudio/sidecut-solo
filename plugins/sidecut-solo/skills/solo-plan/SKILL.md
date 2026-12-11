@@ -16,7 +16,7 @@ Make the next action clear without making the user manage a process. Keep plans 
 ## Steps
 
 1. Recover the goal, settled decisions, permissions and existing work from the conversation, repository and current settings. Check old notes against code and Git history.
-2. Read `.solo/config.toml` and `.solo/config.local.toml` when present, including `plans_dir`. Use `get_settings` or the installed helper's `solo config` command when available.
+2. Read `.solo/config.toml` and `.solo/config.local.toml` when present, including `plans_dir`. Use `get_settings` when available.
 3. Choose direct, brief or saved form as Choose the plan size below says. A small change needs a few sentences, not a document.
 4. Define done through observable behavior and important failure cases. Inspect files and interfaces before naming them in steps. When a change crosses a boundary or affects shared behavior, follow Map the affected context below. If the project has context packs or standards pointers, follow `references/project-guidance.md` from the loaded plugin root, and cite each rule that shapes a requirement, decision or risk as `(pack: <id>, <path>)` on that line of the plan. When the change adds or renames a domain concept, route, table or top-level folder, send it through `solo-shape-domain` first, and name the glossary terms the plan uses.
 5. Put the riskiest unknown first. Slice the work as below to deliver independently checkable outcomes rather than separate technical layers.

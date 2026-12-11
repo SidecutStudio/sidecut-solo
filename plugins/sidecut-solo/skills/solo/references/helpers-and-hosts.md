@@ -28,7 +28,7 @@ sh "<absolute-plugin-root>/scripts/solo" <command> --repo "<absolute-repo>" [--t
 
 The launcher runs the bundled helper on Node.js 24 or later. No dependency installation is needed. Git operations require Git; GitHub delivery also requires authenticated gh.
 
-Run the launcher's `--help` and each command's `--help` for exact options. Host approval prompts remain separate from task authorization.
+Run the launcher's `--help` and each command's `--help` for exact options. The plugin's `references/tools.md` pairs each Solo tool with the command it runs. Host approval prompts remain separate from task authorization.
 
 | Commands | Purpose |
 | --- | --- |

@@ -9,7 +9,7 @@ allowed-tools:
 
 # Write
 
-First call `get_settings`, or run `solo config`, for the target checkout. If `setup_needed` is true, pause and invoke `solo-setup` before rewriting any file. Follow `references/settings.md` from the loaded plugin root for project and personal preferences.
+First call `get_settings` for the target checkout. If `setup_needed` is true, pause and invoke `solo-setup` before rewriting any file. Follow `references/settings.md` from the loaded plugin root for project and personal preferences.
 
 Write words a stranger reads to the end: built from the subject's real specifics, in the user's voice.
 
