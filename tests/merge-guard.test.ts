@@ -198,6 +198,22 @@ describe('merge guard hook', () => {
     execFileSync('git', ['-C', ported, 'remote', 'add', 'fork', 'https://github.com/me/port-fork']);
     await writeFile(join(ported, '.solo', 'config.toml'), 'merge = "when-green"\n');
     expect(decision(guard('gh pr merge 7 -R acme/port', ported).out)).toBe('deny');
+    // So does an scp-style remote with no user, such as an ssh alias.
+    const aliased = join(dir, 'aliased');
+    await mkdir(join(aliased, '.solo'), { recursive: true });
+    execFileSync('git', ['-C', aliased, 'init', '-q']);
+    execFileSync('git', ['-C', aliased, 'remote', 'add', 'origin', 'gh-alias:Acme/Alias.git']);
+    execFileSync('git', [
+      '-C',
+      aliased,
+      'remote',
+      'add',
+      'fork',
+      'https://github.com/me/alias-fork',
+    ]);
+    await writeFile(join(aliased, '.solo', 'config.toml'), 'merge = "when-green"\n');
+    expect(decision(guard('gh pr merge 7 -R acme/alias', aliased).out)).toBe('deny');
+    expect(decision(guard('gh pr merge 7 -R other/tool', aliased).out)).not.toBe('deny');
     // With no GitHub remote to compare against, every merge is refused.
     expect(decision(guard('gh pr merge 7 --repo other/tool', solo).out)).toBe('deny');
   });

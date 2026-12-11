@@ -29,10 +29,11 @@ export function githubName(value) {
     .replace(/^['"]|['"]$/g, '')
     .replace(/\/+$/, '')
     .replace(/\.git$/i, '');
-  // Drop a URL's scheme, user and host with any port, or scp-style `user@host:`.
+  // Drop a URL's scheme, user and host with any port, or scp-style `[user@]host:` (Git's rule: a
+  // colon before any slash, the user optional).
   const path = /^[a-z][a-z+.-]*:\/\//i.test(bare)
     ? bare.replace(/^[a-z][a-z+.-]*:\/\/[^/]+\//i, '')
-    : bare.replace(/^[^@/\s]+@[^:/\s]+:/, '');
+    : bare.replace(/^(?:[^@/\s]+@)?[^@:/\s]{2,}:/, '');
   const parts = path.split('/').filter(Boolean);
   // owner/name, or host/owner/name (`--repo github.com/o/n`).
   const name = parts.length === 2 ? parts : parts.length === 3 ? parts.slice(1) : null;
@@ -225,7 +226,7 @@ function ownRepos(dir) {
       .filter(Boolean)
       .flatMap((remote) => gitOut(dir, ['remote', 'get-url', '--all', remote]).split('\n'));
     const names = urls
-      .filter((url) => /^[a-z][a-z+.-]*:\/\/|^[^@/\s]+@[^:/\s]+:/i.test(url))
+      .filter((url) => /^[a-z][a-z+.-]*:\/\/|^(?:[^@/\s]+@)?[^@:/\s]{2,}:/i.test(url))
       .map(githubName)
       .filter(Boolean);
     return names.length ? names : null;
