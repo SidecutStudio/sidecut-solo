@@ -27,8 +27,11 @@ import {
   draftReason,
   noRunsText,
   openPrs,
+  type PollReads,
   prApi,
   protectedChecks,
+  RateLimitError,
+  rateLimitWaitS,
   reopenCommands,
   validatePr,
   workflowRuns,
@@ -63,22 +66,11 @@ function read(path: string): Handoff {
 /** Labels a merge workflow merges on; the hooks use the same pattern. */
 const MERGE_LABEL = /auto[-_ ]?merge/i;
 
-/** Whether GitHub auto-merge or a merge label is still set on the PR; true when gh can't say. */
-function handedOff(repo: string, pr: string): boolean {
-  const run = spawn(['gh', 'pr', 'view', pr, '--json', 'labels,autoMergeRequest'], repo);
-  if (run.code) return true;
-  try {
-    const view = JSON.parse(run.stdout) as {
-      labels?: { name?: string }[];
-      autoMergeRequest?: unknown;
-    };
-    return (
-      Boolean(view.autoMergeRequest) ||
-      (view.labels ?? []).some((label) => MERGE_LABEL.test(label.name ?? ''))
-    );
-  } catch {
-    return true;
-  }
+/** Whether GitHub auto-merge or a merge label is still set on a PR, as the REST read of it says. */
+function handedOff(view: { labels?: string[]; autoMergeRequest?: unknown }): boolean {
+  return (
+    Boolean(view.autoMergeRequest) || (view.labels ?? []).some((label) => MERGE_LABEL.test(label))
+  );
 }
 
 /** The gh command that takes a PR off automerge as `solo automerge` handed it; a label goes through REST. */
@@ -149,6 +141,43 @@ export function failedCheckSteps(
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
+/** How a wait sleeps and speaks; tests swap these so a rate-limit wait doesn't take minutes. */
+export type WaitIo = { sleep?: (ms: number) => Promise<unknown>; say?: (line: string) => void };
+
+/** The longest the gap between polls grows to when GitHub keeps limiting requests, in seconds. */
+const MAX_POLL_S = 300;
+
+/**
+ * What one wait does when GitHub limits its requests: say so on one plain line, wait as long as
+ * GitHub's headers say (else a minute, doubling to four on repeats), and poll half as often for the
+ * rest of the wait. Pass the error to `hit`; it returns the seconds to wait, and a successful poll
+ * calls `clear`. https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api
+ */
+function rateLimits(intervalS: number, io: WaitIo) {
+  let repeats = 0;
+  let gap = intervalS;
+  return {
+    /** The seconds between polls now. */
+    get intervalS() {
+      return gap;
+    },
+    clear() {
+      repeats = 0;
+    },
+    hit(error: RateLimitError): number {
+      repeats++;
+      gap = Math.min(gap * 2, Math.max(MAX_POLL_S, intervalS));
+      return rateLimitWaitS(error, repeats);
+    },
+    async wait(waitS: number) {
+      (io.say ?? ((line: string) => process.stderr.write(`${line}\n`)))(
+        `GitHub is limiting requests; waiting ${waitS}s`,
+      );
+      await (io.sleep ?? sleep)(waitS * 1000);
+    },
+  };
+}
+
 export type WaitResult = {
   status:
     | 'merged'
@@ -182,6 +211,7 @@ export async function waitMerge(
   require: string[],
   timeoutS: number,
   intervalS: number,
+  io: WaitIo = {},
 ): Promise<WaitResult> {
   validatePr(pr);
   if (!(timeoutS > 0) || !(intervalS > 0))
@@ -195,19 +225,43 @@ export async function waitMerge(
     waiter: { pid: process.pid, at: now(), until: new Date(deadline + GRACE_MS).toISOString() },
   });
   const done = () => rmSync(path, { force: true });
+  const limit = rateLimits(intervalS, io);
+  const pause = io.sleep ?? sleep;
+  // The required check names are read once; each poll reads the PR once.
+  const reads: PollReads = { single: true };
   let result: WaitResult | undefined;
   try {
     while (!result) {
       let seen: ReturnType<typeof collectChecks>;
       try {
-        seen = collectChecks(repo, pr, require);
+        seen = collectChecks(repo, pr, require, undefined, reads);
+        limit.clear();
       } catch (error) {
+        if (error instanceof RateLimitError) {
+          const waitS = limit.hit(error);
+          // Not enough wait left to try again: end the way a wait that ran out does.
+          if (Date.now() + waitS * 1000 > deadline) {
+            result = {
+              pr: prNumber(pr),
+              status: 'timeout',
+              next: `${error.message} Nothing was read this time, so the PR may well have merged: run solo wait-merge again to keep waiting.`,
+            };
+            continue;
+          }
+          await limit.wait(waitS);
+          continue;
+        }
         // A push mid-read is retried on the next poll; anything else is a real refusal.
         if (!/head changed/.test((error as Error).message)) throw error;
-        await sleep(intervalS * 1000);
+        await pause(limit.intervalS * 1000);
         continue;
       }
-      const view = seen.pr as { state?: string; mergeCommit?: { oid?: string } };
+      const view = seen.pr as {
+        state?: string;
+        mergeCommit?: { oid?: string };
+        labels?: string[];
+        autoMergeRequest?: unknown;
+      };
       const base = { pr: prNumber(pr), head: seen.head };
       const handoff = read(path);
       const handedHead = handoff.head;
@@ -248,7 +302,7 @@ export async function waitMerge(
             ? `The PR head moved from the reviewed ${String(handed.head).slice(0, 12)} after the handoff, and taking it off automerge failed (${(off.stderr || off.stdout).trim().slice(0, 200)}): take it off by hand now, then review the new commits and run solo automerge again.`
             : `The PR head moved from the reviewed ${String(handed.head).slice(0, 12)} after the handoff, so it was taken off automerge. Review the new commits, save the review, then run solo automerge again.`,
         };
-      } else if (!handedOff(repo, pr)) {
+      } else if (!handedOff(view)) {
         done();
         result = {
           ...base,
@@ -293,7 +347,7 @@ export async function waitMerge(
               `A real failure needs a fix: push it, review it, save the review, then run ${commands.hand_back}. Give the same permission options as the first handoff.`,
             ].join(' '),
           };
-        } else if (Date.now() + intervalS * 1000 > deadline) {
+        } else if (Date.now() + limit.intervalS * 1000 > deadline) {
           const pending = seen.required_checks
             .filter((check) => check.bucket !== 'pass')
             .map((check) => String(check.name));
@@ -307,7 +361,7 @@ export async function waitMerge(
               ? `Still open: required ${pending.length > 1 ? 'checks' : 'check'} ${pending.join(', ')} ${pending.length > 1 ? "haven't" : "hasn't"} passed yet. Run solo wait-merge again to keep waiting.`
               : `Every required check passed${state ? ` and GitHub reads the PR as ${state.toLowerCase()}` : ''}, but ${via} hasn't merged it yet. Run solo wait-merge again; if it still hasn't merged, open the PR on GitHub to see what holds it (a required approval, a merge queue, a branch rule), and tell the user.`,
           };
-        } else await sleep(intervalS * 1000);
+        } else await pause(limit.intervalS * 1000);
       }
     }
   } finally {
@@ -327,19 +381,19 @@ export async function waitMerge(
  * The PR's required checks, the missing ones a workflow run on the head can still report, and
  * whether every one is missing with no workflow run at all for the head (`noRuns`).
  */
-function readChecks(repo: string, pr: string, require: string[]) {
+function readChecks(repo: string, pr: string, require: string[], reads: PollReads) {
   const missing = (read: ReturnType<typeof collectChecks>) =>
     read.required_checks
       .filter((check) => check.bucket === 'missing')
       .map((check) => String(check.name));
-  const seen = collectChecks(repo, pr, require);
+  const seen = collectChecks(repo, pr, require, undefined, reads);
   if (!missing(seen).length) return { seen, awaited: [], noRuns: false };
   const runs = workflowRuns(repo, pr, seen.head);
   if (runs.unfinished) return { seen, awaited: missing(seen), noRuns: false };
   const noRuns = !runs.total && missing(seen).length === seen.required_checks.length;
   if (noRuns) return { seen, awaited: [], noRuns };
   // A run that finished between the two reads reported after the first one: read again.
-  return { seen: collectChecks(repo, pr, require), awaited: [], noRuns: false };
+  return { seen: collectChecks(repo, pr, require, undefined, reads), awaited: [], noRuns: false };
 }
 
 /**
@@ -404,7 +458,10 @@ function reopen(repo: string, pr: string): string | undefined {
  * created and nothing else already blocks the handoff.
  */
 async function createdChecks(repo: string, pr: string, options: AutomergeOptions, until: number) {
-  const interval = options.intervalS * 1000;
+  const limit = rateLimits(options.intervalS, options.io ?? {});
+  const pause = options.io?.sleep ?? sleep;
+  // The required check names are read once for the whole wait.
+  const reads: PollReads = {};
   let failures = 0;
   // Per head: when this wait first saw no runs, the push time GitHub gives, and this wait's reopen.
   const firstSeen = new Map<string, number>();
@@ -413,8 +470,9 @@ async function createdChecks(repo: string, pr: string, options: AutomergeOptions
   const notes: string[] = [];
   for (;;) {
     try {
-      const got = readChecks(repo, pr, options.require);
+      const got = readChecks(repo, pr, options.require, reads);
       failures = 0;
+      limit.clear();
       const view = got.seen.pr as {
         state?: string;
         mergeStateStatus?: string;
@@ -439,7 +497,7 @@ async function createdChecks(repo: string, pr: string, options: AutomergeOptions
         gaveUp: Boolean(end.gaveUp),
         reopenFailed: end.reopenFailed,
       });
-      if (blocked || !options.wait || Date.now() + interval > until) return done();
+      if (blocked || !options.wait || Date.now() + limit.intervalS * 1000 > until) return done();
       if (!got.awaited.length && !got.noRuns) return done();
       if (got.noRuns) {
         if (!firstSeen.has(head)) firstSeen.set(head, Date.now());
@@ -464,14 +522,27 @@ async function createdChecks(repo: string, pr: string, options: AutomergeOptions
         }
       }
     } catch (error) {
+      // A rate limit is waited out for as long as the wait has left, then reported as it is.
+      if (error instanceof RateLimitError && options.wait) {
+        const waitS = limit.hit(error);
+        if (Date.now() + waitS * 1000 > until) throw error;
+        await limit.wait(waitS);
+        continue;
+      }
       // One bad answer mustn't lose a long wait. A push mid-read is read again; the new head then
       // has no review and is refused.
       const passing = /head changed|GitHub query failed|check data unavailable/.test(
         (error as Error).message,
       );
-      if (!options.wait || !passing || ++failures > 5 || Date.now() + interval > until) throw error;
+      if (
+        !options.wait ||
+        !passing ||
+        ++failures > 5 ||
+        Date.now() + limit.intervalS * 1000 > until
+      )
+        throw error;
     }
-    await sleep(interval);
+    await pause(limit.intervalS * 1000);
   }
 }
 
@@ -492,6 +563,8 @@ export type AutomergeOptions = {
   runsDueS: number;
   /** What merging publishes, kept on the record so a later wait-merge knows a release is owed. */
   publicationEffect?: string;
+  /** How the wait sleeps and speaks; left alone outside tests. */
+  io?: WaitIo;
 };
 
 /**

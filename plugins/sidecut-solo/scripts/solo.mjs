@@ -3232,15 +3232,88 @@ var BUCKETS = {
   pending: "pending"
 };
 var testHooks = {};
+var RateLimitError = class extends WorkflowError {
+  headerWaitS;
+  constructor(detail, headerWaitS2) {
+    const first = detail.split("\n")[0]?.trim().slice(0, 200) || "rate limit";
+    super(
+      `GitHub is limiting requests (${first}); ${headerWaitS2 ? `GitHub asks for ${headerWaitS2} seconds` : "wait a few minutes"}, then run this again.`
+    );
+    this.headerWaitS = headerWaitS2;
+  }
+};
+var RATE_LIMITED = /rate limit|abuse detection|HTTP 429/i;
+var RATE_LIMIT_FIRST_S = 60;
+var RATE_LIMIT_CAP_S = 240;
+function rateLimitWaitS(error, repeats) {
+  const escalated = Math.min(
+    RATE_LIMIT_FIRST_S * 2 ** (Math.max(repeats, 1) - 1),
+    RATE_LIMIT_CAP_S
+  );
+  return repeats <= 1 ? error.headerWaitS ?? escalated : Math.max(error.headerWaitS ?? 0, escalated);
+}
+function splitHeaders(stdout) {
+  const headers = /* @__PURE__ */ new Map();
+  if (!/^HTTP\/\S+ \d{3}/.test(stdout)) return { headers, body: stdout };
+  const gap = /\r?\n\r?\n/.exec(stdout);
+  const head = gap ? stdout.slice(0, gap.index) : stdout;
+  for (const line of head.split(/\r?\n/).slice(1)) {
+    const colon = line.indexOf(":");
+    if (colon > 0)
+      headers.set(line.slice(0, colon).trim().toLowerCase(), line.slice(colon + 1).trim());
+  }
+  return { headers, body: gap ? stdout.slice(gap.index + gap[0].length) : "" };
+}
+function headerWaitS(headers, nowMs = Date.now()) {
+  const retry = headers.get("retry-after");
+  if (retry !== void 0) {
+    const seconds = Number(retry);
+    if (retry.trim() && Number.isFinite(seconds)) return Math.max(1, Math.ceil(seconds));
+    const at = Date.parse(retry);
+    if (!Number.isNaN(at)) return Math.max(1, Math.ceil((at - nowMs) / 1e3));
+  }
+  if (headers.get("x-ratelimit-remaining") === "0") {
+    const reset = Number(headers.get("x-ratelimit-reset"));
+    if (Number.isFinite(reset) && reset > 0)
+      return Math.max(1, Math.ceil(reset - nowMs / 1e3) + 1);
+  }
+  return void 0;
+}
+function readsHeaders(args) {
+  const skip = [
+    "--paginate",
+    "--slurp",
+    "--jq",
+    "-q",
+    "--template",
+    "-t",
+    "--include",
+    "-i",
+    "--input",
+    "--method",
+    "-X"
+  ];
+  return args[0] === "api" && !args.some((arg) => skip.includes(arg));
+}
 function gh(repo, args, okCodes = [0], timeoutMs = 6e4) {
+  const withHeaders = readsHeaders(args);
   let result;
   try {
-    result = spawn(["gh", ...args], repo, void 0, timeoutMs);
+    result = spawn(
+      ["gh", ...withHeaders ? [...args, "--include"] : args],
+      repo,
+      void 0,
+      timeoutMs
+    );
   } catch (error) {
     throw new WorkflowError(`GitHub check data unavailable: ${error.message}`);
   }
-  if (!okCodes.includes(result.code) || !result.stdout.trim()) {
+  const { headers, body } = withHeaders ? splitHeaders(result.stdout) : { headers: /* @__PURE__ */ new Map(), body: result.stdout };
+  if (!okCodes.includes(result.code) || !body.trim()) {
     const detail = result.stderr.trim() || `exit ${result.code}`;
+    if (RATE_LIMITED.test(`${detail}
+${body}`))
+      throw new RateLimitError(detail, headerWaitS(headers));
     if (/unknown flag|unknown json field/i.test(detail)) {
       throw new WorkflowError(
         `Installed GitHub CLI lacks a required command option or JSON field: ${detail}`
@@ -3248,7 +3321,7 @@ function gh(repo, args, okCodes = [0], timeoutMs = 6e4) {
     }
     throw new WorkflowError(`GitHub query failed: ${detail}`);
   }
-  return JSON.parse(result.stdout);
+  return JSON.parse(body);
 }
 function keptBy(repo, target, tip, pr) {
   const head = pr.headRefOid ?? "";
@@ -3683,7 +3756,9 @@ function viewPr(repo, pr) {
     mergeable: raw?.mergeable === true ? "MERGEABLE" : raw?.mergeable === false ? "CONFLICTING" : "UNKNOWN",
     mergeStateStatus: String(raw?.mergeable_state ?? "unknown").toUpperCase(),
     isDraft: raw?.draft === true,
-    mergeCommit: raw?.merged_at && raw.merge_commit_sha ? { oid: raw.merge_commit_sha } : null
+    mergeCommit: raw?.merged_at && raw.merge_commit_sha ? { oid: raw.merge_commit_sha } : null,
+    labels: (raw?.labels ?? []).map((label) => String(label?.name ?? "")),
+    autoMergeRequest: raw?.auto_merge ?? null
   };
 }
 function currentActionChecks(repo, pr, current, checks) {
@@ -3830,7 +3905,7 @@ function noRunsText(pr, head, missing) {
   const { close, reopen: reopen2 } = reopenCommands(pr);
   return `GitHub lists no workflow run for head ${head.slice(0, 12)}, so ${missing.join(", ")} will never report on ${missing.length > 1 ? "their" : "its"} own. If the push was more than a few minutes ago, close and reopen the PR to start the pull_request runs: ${close.join(" ")} && ${reopen2.join(" ")}; then read the checks again.`;
 }
-function collectChecks(repo, pr, require2 = [], reviewedHead) {
+function collectChecks(repo, pr, require2 = [], reviewedHead, reads = {}) {
   validatePr(pr);
   if (reviewedHead !== void 0 && !/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(reviewedHead)) {
     throw new WorkflowError("--reviewed-head must be the full commit SHA you reviewed");
@@ -3841,7 +3916,13 @@ function collectChecks(repo, pr, require2 = [], reviewedHead) {
       `PR head moved: it is ${before.headRefOid}, not the reviewed head ${reviewedHead}. Review the new head before relying on its checks.`
     );
   }
-  const names = require2.length ? require2 : protectedChecks(repo, pr, before.baseRefName);
+  let names = require2;
+  if (!names.length) {
+    const base = String(before.baseRefName);
+    if (reads.protectedFor?.base !== base)
+      reads.protectedFor = { base, names: protectedChecks(repo, pr, base) };
+    names = reads.protectedFor.names;
+  }
   const checks = commitChecks(repo, pr, before, names).filter(
     (check) => names.includes(check.name)
   );
@@ -3849,7 +3930,7 @@ function collectChecks(repo, pr, require2 = [], reviewedHead) {
   for (const name of names) {
     if (!seen.has(name)) checks.push({ name, state: "MISSING", bucket: "missing", link: "" });
   }
-  const after = viewPr(repo, pr);
+  const after = reads.single ? before : viewPr(repo, pr);
   if (before.headRefOid !== after.headRefOid)
     throw new WorkflowError("PR head changed during check collection");
   if (before.title !== after.title || before.baseRefName !== after.baseRefName)
@@ -4539,15 +4620,8 @@ function read(path) {
   }
 }
 var MERGE_LABEL = /auto[-_ ]?merge/i;
-function handedOff(repo, pr) {
-  const run3 = spawn(["gh", "pr", "view", pr, "--json", "labels,autoMergeRequest"], repo);
-  if (run3.code) return true;
-  try {
-    const view = JSON.parse(run3.stdout);
-    return Boolean(view.autoMergeRequest) || (view.labels ?? []).some((label) => MERGE_LABEL.test(label.name ?? ""));
-  } catch {
-    return true;
-  }
+function handedOff(view) {
+  return Boolean(view.autoMergeRequest) || (view.labels ?? []).some((label) => MERGE_LABEL.test(label));
 }
 function offCommand(pr, via) {
   if (!via.startsWith("label ")) return ["gh", "pr", "merge", pr, "--disable-auto"];
@@ -4593,7 +4667,33 @@ function failedCheckSteps(pr, via, method, failed) {
   };
 }
 var sleep = (ms) => new Promise((done) => setTimeout(done, ms));
-async function waitMerge(repo, pr, require2, timeoutS, intervalS) {
+var MAX_POLL_S = 300;
+function rateLimits(intervalS, io) {
+  let repeats = 0;
+  let gap = intervalS;
+  return {
+    /** The seconds between polls now. */
+    get intervalS() {
+      return gap;
+    },
+    clear() {
+      repeats = 0;
+    },
+    hit(error) {
+      repeats++;
+      gap = Math.min(gap * 2, Math.max(MAX_POLL_S, intervalS));
+      return rateLimitWaitS(error, repeats);
+    },
+    async wait(waitS) {
+      (io.say ?? ((line) => process.stderr.write(`${line}
+`)))(
+        `GitHub is limiting requests; waiting ${waitS}s`
+      );
+      await (io.sleep ?? sleep)(waitS * 1e3);
+    }
+  };
+}
+async function waitMerge(repo, pr, require2, timeoutS, intervalS, io = {}) {
   validatePr(pr);
   if (!(timeoutS > 0) || !(intervalS > 0))
     throw new WorkflowError("--timeout and --interval must be positive numbers of seconds");
@@ -4605,15 +4705,32 @@ async function waitMerge(repo, pr, require2, timeoutS, intervalS) {
     waiter: { pid: process.pid, at: now(), until: new Date(deadline + GRACE_MS).toISOString() }
   });
   const done = () => rmSync3(path, { force: true });
+  const limit = rateLimits(intervalS, io);
+  const pause = io.sleep ?? sleep;
+  const reads = { single: true };
   let result;
   try {
     while (!result) {
       let seen;
       try {
-        seen = collectChecks(repo, pr, require2);
+        seen = collectChecks(repo, pr, require2, void 0, reads);
+        limit.clear();
       } catch (error) {
+        if (error instanceof RateLimitError) {
+          const waitS = limit.hit(error);
+          if (Date.now() + waitS * 1e3 > deadline) {
+            result = {
+              pr: prNumber(pr),
+              status: "timeout",
+              next: `${error.message} Nothing was read this time, so the PR may well have merged: run solo wait-merge again to keep waiting.`
+            };
+            continue;
+          }
+          await limit.wait(waitS);
+          continue;
+        }
         if (!/head changed/.test(error.message)) throw error;
-        await sleep(intervalS * 1e3);
+        await pause(limit.intervalS * 1e3);
         continue;
       }
       const view = seen.pr;
@@ -4648,7 +4765,7 @@ async function waitMerge(repo, pr, require2, timeoutS, intervalS) {
           status: "head-moved",
           next: off.code ? `The PR head moved from the reviewed ${String(handed.head).slice(0, 12)} after the handoff, and taking it off automerge failed (${(off.stderr || off.stdout).trim().slice(0, 200)}): take it off by hand now, then review the new commits and run solo automerge again.` : `The PR head moved from the reviewed ${String(handed.head).slice(0, 12)} after the handoff, so it was taken off automerge. Review the new commits, save the review, then run solo automerge again.`
         };
-      } else if (!handedOff(repo, pr)) {
+      } else if (!handedOff(view)) {
         done();
         result = {
           ...base,
@@ -4682,7 +4799,7 @@ async function waitMerge(repo, pr, require2, timeoutS, intervalS) {
               `A real failure needs a fix: push it, review it, save the review, then run ${commands.hand_back}. Give the same permission options as the first handoff.`
             ].join(" ")
           };
-        } else if (Date.now() + intervalS * 1e3 > deadline) {
+        } else if (Date.now() + limit.intervalS * 1e3 > deadline) {
           const pending = seen.required_checks.filter((check) => check.bucket !== "pass").map((check) => String(check.name));
           const state = String(seen.pr.mergeStateStatus ?? "");
           const via = String(read(path).via ?? "auto-merge");
@@ -4692,7 +4809,7 @@ async function waitMerge(repo, pr, require2, timeoutS, intervalS) {
             ...pending.length ? { pending_checks: pending } : {},
             next: pending.length ? `Still open: required ${pending.length > 1 ? "checks" : "check"} ${pending.join(", ")} ${pending.length > 1 ? "haven't" : "hasn't"} passed yet. Run solo wait-merge again to keep waiting.` : `Every required check passed${state ? ` and GitHub reads the PR as ${state.toLowerCase()}` : ""}, but ${via} hasn't merged it yet. Run solo wait-merge again; if it still hasn't merged, open the PR on GitHub to see what holds it (a required approval, a merge queue, a branch rule), and tell the user.`
           };
-        } else await sleep(intervalS * 1e3);
+        } else await pause(limit.intervalS * 1e3);
       }
     }
   } finally {
@@ -4706,15 +4823,15 @@ async function waitMerge(repo, pr, require2, timeoutS, intervalS) {
   }
   return result;
 }
-function readChecks(repo, pr, require2) {
+function readChecks(repo, pr, require2, reads) {
   const missing = (read3) => read3.required_checks.filter((check) => check.bucket === "missing").map((check) => String(check.name));
-  const seen = collectChecks(repo, pr, require2);
+  const seen = collectChecks(repo, pr, require2, void 0, reads);
   if (!missing(seen).length) return { seen, awaited: [], noRuns: false };
   const runs = workflowRuns(repo, pr, seen.head);
   if (runs.unfinished) return { seen, awaited: missing(seen), noRuns: false };
   const noRuns = !runs.total && missing(seen).length === seen.required_checks.length;
   if (noRuns) return { seen, awaited: [], noRuns };
-  return { seen: collectChecks(repo, pr, require2), awaited: [], noRuns: false };
+  return { seen: collectChecks(repo, pr, require2, void 0, reads), awaited: [], noRuns: false };
 }
 function missingRunsStep(state) {
   if (state.reopenedAt !== void 0)
@@ -4755,7 +4872,9 @@ function reopen(repo, pr) {
   return void 0;
 }
 async function createdChecks(repo, pr, options, until) {
-  const interval = options.intervalS * 1e3;
+  const limit = rateLimits(options.intervalS, options.io ?? {});
+  const pause = options.io?.sleep ?? sleep;
+  const reads = {};
   let failures = 0;
   const firstSeen = /* @__PURE__ */ new Map();
   const pushed = /* @__PURE__ */ new Map();
@@ -4763,8 +4882,9 @@ async function createdChecks(repo, pr, options, until) {
   const notes = [];
   for (; ; ) {
     try {
-      const got = readChecks(repo, pr, options.require);
+      const got = readChecks(repo, pr, options.require, reads);
       failures = 0;
+      limit.clear();
       const view = got.seen.pr;
       const head = got.seen.head;
       const blocked = options.problems.length > 0 || view.state !== "OPEN" || view.isDraft === true || view.mergeStateStatus === "DIRTY" || !loadReview(repo, head) || got.seen.required_checks.some(
@@ -4777,7 +4897,7 @@ async function createdChecks(repo, pr, options, until) {
         gaveUp: Boolean(end.gaveUp),
         reopenFailed: end.reopenFailed
       });
-      if (blocked || !options.wait || Date.now() + interval > until) return done();
+      if (blocked || !options.wait || Date.now() + limit.intervalS * 1e3 > until) return done();
       if (!got.awaited.length && !got.noRuns) return done();
       if (got.noRuns) {
         if (!firstSeen.has(head)) firstSeen.set(head, Date.now());
@@ -4802,12 +4922,19 @@ async function createdChecks(repo, pr, options, until) {
         }
       }
     } catch (error) {
+      if (error instanceof RateLimitError && options.wait) {
+        const waitS = limit.hit(error);
+        if (Date.now() + waitS * 1e3 > until) throw error;
+        await limit.wait(waitS);
+        continue;
+      }
       const passing = /head changed|GitHub query failed|check data unavailable/.test(
         error.message
       );
-      if (!options.wait || !passing || ++failures > 5 || Date.now() + interval > until) throw error;
+      if (!options.wait || !passing || ++failures > 5 || Date.now() + limit.intervalS * 1e3 > until)
+        throw error;
     }
-    await sleep(interval);
+    await pause(limit.intervalS * 1e3);
   }
 }
 async function automerge(repo, pr, options) {
@@ -7670,7 +7797,10 @@ var COMMANDS = {
       method: { kind: "string", choices: MERGE_METHODS },
       "no-wait": { kind: "flag", about: "hand off and return; run wait-merge next" },
       timeout: { kind: "string", about: "seconds to wait before giving up (default 540)" },
-      interval: { kind: "string", about: "seconds between reads (default 30)" },
+      interval: {
+        kind: "string",
+        about: "seconds between reads (default 60; doubles while GitHub limits requests)"
+      },
       "runs-due": {
         kind: "string",
         about: "seconds GitHub gets to start workflow runs for the head before the PR is closed and reopened once (default 180)"
@@ -7684,7 +7814,10 @@ var COMMANDS = {
     help: "Wait for a PR handed to automerge to merge, close or fail a required check, then say what to do next",
     options: {
       timeout: { kind: "string", about: "seconds to wait before giving up (default 540)" },
-      interval: { kind: "string", about: "seconds between reads (default 30)" },
+      interval: {
+        kind: "string",
+        about: "seconds between reads (default 60; doubles while GitHub limits requests)"
+      },
       ...REQUIRE
     },
     positionals: ["pr"]
@@ -8302,7 +8435,7 @@ async function main(argv) {
             base: settings.base_branch,
             wait: !args["no-wait"],
             timeoutS: Number(args.timeout ?? 540),
-            intervalS: Number(args.interval ?? 30),
+            intervalS: Number(args.interval ?? 60),
             runsDueS: Number(args["runs-due"] ?? 180)
           })
         ),
@@ -8329,7 +8462,7 @@ async function main(argv) {
         positional(0),
         required,
         Number(args.timeout ?? 540),
-        Number(args.interval ?? 30)
+        Number(args.interval ?? 60)
       );
       result = notePublishing(
         repo,
