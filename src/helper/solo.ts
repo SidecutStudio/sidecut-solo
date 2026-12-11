@@ -342,6 +342,11 @@ const COMMANDS: Record<string, Spec> = {
         about:
           'seconds with every run finished and none new before it counts as done (default 120)',
       },
+      'stop-waiting': {
+        kind: 'string',
+        about:
+          'give up the wait, with the reason: clears the record, and the runs stay unconfirmed',
+      },
     },
     positionals: ['commit'],
   },
@@ -1086,6 +1091,7 @@ async function main(argv: string[]): Promise<number> {
         Number(args.timeout ?? 1800),
         Number(args.interval ?? 30),
         Number(args.settle ?? 120),
+        args['stop-waiting'] as string | undefined,
       );
       break;
     case 'handoff':
@@ -1099,11 +1105,11 @@ async function main(argv: string[]): Promise<number> {
         Number(args.timeout ?? 540),
         Number(args.interval ?? 30),
       );
-      // The handoff kept what merging publishes; a record from before it was kept, the settings say.
+      // The handoff kept what merging publishes; for an older record, the flags, task or settings say.
       result = notePublishing(
         repo,
         noteMerge(repo, explicitTask, waited),
-        waited.publication_effect ?? settings.publication_effect,
+        waited.publication_effect ?? permission().publication_effect,
       );
       break;
     }

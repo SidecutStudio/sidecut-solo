@@ -5,11 +5,14 @@
 // on it as it does on a handoff. `solo wait-runs COMMIT` waits until every workflow run for that
 // commit has finished and no new one has started for a while (a release that runs after the
 // checks starts only once they finish), names their results and clears the record. While it runs
-// it marks itself as the record's waiter, so the turn may end.
+// it marks itself as the record's waiter, so the turn may end. `--stop-waiting REASON` clears it
+// without a result, for a run that can't finish (an approval only the user can give), and the turn
+// guard drops a record a day old.
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { commonDir, git, spawn, WorkflowError } from '../git/git.ts';
 import { atomicJson, now } from '../git/state.ts';
+import { githubRepo, remoteGithubRepo } from './delivery.ts';
 
 const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 /** How long past its announced end a waiter still counts, for the poll in flight. */
@@ -18,6 +21,8 @@ const GRACE_MS = 60_000;
 type Publication = {
   ref?: string;
   merge_commit?: string;
+  /** The GitHub repo the PR merged in, `owner/name`, so the runs are read there. */
+  github?: string;
   worktree?: string;
   waiter?: { pid: number; at: string; until?: string };
   [key: string]: unknown;
@@ -26,7 +31,7 @@ type Publication = {
 type Run = { name: string; status: string; conclusion: string; event: string; url: string };
 
 export type RunsResult = {
-  status: 'runs-passed' | 'runs-failed' | 'no-runs' | 'timeout';
+  status: 'runs-passed' | 'runs-failed' | 'no-runs' | 'timeout' | 'stopped';
   commit: string;
   runs: Run[];
   next: string;
@@ -59,17 +64,23 @@ export function notePublishing<T extends object>(
     mergeCommit?: { oid?: unknown } | null;
     pr?: unknown;
     number?: unknown;
+    url?: unknown;
     next?: unknown;
   };
+  // A merge found already done may be long past: its runs were owed back then, not now.
   const merged =
-    seen.status === 'merged' || seen.state === 'MERGED' || seen.already_merged === true;
+    seen.already_merged !== true &&
+    (['merged', 'merged-unreviewed'].includes(String(seen.status)) || seen.state === 'MERGED');
   const commit = String(seen.merge_commit ?? seen.mergeCommit?.oid ?? '');
   const pr = String(seen.pr ?? seen.number ?? '');
   if (effect !== 'automatic' || !merged || !SHA.test(commit) || !/^[1-9][0-9]*$/.test(pr))
     return outcome;
+  const github =
+    typeof seen.url === 'string' ? githubRepo(seen.url.replace(/\/pull\/\d+$/, '')) : null;
   atomicJson(join(handoffDir(repo), `publish-${pr}.json`), {
     ref: pr,
     merge_commit: commit,
+    ...(github ? { github } : {}),
     worktree: git(repo, ['rev-parse', '--show-toplevel']),
     at: now(),
     blocks: 0,
@@ -79,10 +90,11 @@ export function notePublishing<T extends object>(
   return { ...outcome, publishing: commit, next: `${before}${step}` };
 }
 
-function runsFor(repo: string, commit: string): Run[] {
+function runsFor(repo: string, commit: string, github: string | null): Run[] {
   const listed = spawn(
     [
       ...['gh', 'run', 'list', '--commit', commit, '--limit', '100'],
+      ...(github ? ['--repo', github] : []),
       ...['--json', 'name,status,conclusion,event,url'],
     ],
     repo,
@@ -117,7 +129,8 @@ function recordsFor(repo: string, commit: string): string[] {
 
 /**
  * Waits for every workflow run on `commit` to finish, with no new one for `settleS` seconds, for at
- * most `timeoutS`. With none at all after `settleS`, the commit started none.
+ * most `timeoutS`. With none at all after `settleS`, the commit started none. `stop` gives up the
+ * wait with a reason: the record is cleared and the result says the runs went unconfirmed.
  */
 export async function waitRuns(
   repo: string,
@@ -125,13 +138,32 @@ export async function waitRuns(
   timeoutS: number,
   intervalS: number,
   settleS: number,
+  stop?: string,
 ): Promise<RunsResult> {
   if (!SHA.test(commit)) throw new WorkflowError('wait-runs: give the merge commit as a full SHA');
+  const paths = recordsFor(repo, commit);
+  if (stop !== undefined) {
+    if (!stop.trim()) throw new WorkflowError('wait-runs: --stop-waiting needs a reason');
+    for (const path of paths) rmSync(path, { force: true });
+    return {
+      status: 'stopped',
+      commit,
+      runs: [],
+      next: `Stopped waiting (${stop.trim()}). Nothing confirmed the runs ${commit.slice(0, 12)} started: tell the user which releases, tags and deployments are unconfirmed.`,
+    };
+  }
   if (!(timeoutS > 0) || !(intervalS > 0) || !(settleS >= 0))
     throw new WorkflowError('--timeout and --interval must be positive and --settle not negative');
+  // A wait that can't outlast the quiet time could only ever time out.
+  if (timeoutS <= settleS + intervalS)
+    throw new WorkflowError(
+      `wait-runs: --timeout must be longer than --settle plus --interval (${settleS + intervalS} seconds), or the runs can never settle inside it`,
+    );
+  const github =
+    paths.map((path) => read(path).github).find((name) => typeof name === 'string') ??
+    remoteGithubRepo(repo, 'origin');
   const started = Date.now();
   const deadline = started + timeoutS * 1000;
-  const paths = recordsFor(repo, commit);
   const until = new Date(deadline + GRACE_MS).toISOString();
   for (const path of paths)
     atomicJson(path, { ...read(path), waiter: { pid: process.pid, at: now(), until } });
@@ -142,7 +174,7 @@ export async function waitRuns(
   let seen = '';
   try {
     for (;;) {
-      const runs = runsFor(repo, commit);
+      const runs = runsFor(repo, commit, github ?? null);
       const open = runs.filter((run) => run.status !== 'completed');
       // Any change, a run finishing or a new one starting, restarts the quiet time.
       const state = JSON.stringify(runs.map((run) => [run.name, run.status, run.conclusion]));
@@ -182,9 +214,11 @@ export async function waitRuns(
           status: 'timeout',
           commit,
           runs,
-          next: open.length
-            ? `Still running: ${open.map((run) => run.name).join(', ')}. Run solo wait-runs ${commit} again to keep waiting.`
-            : `Every run has finished, but a later one may still start. Run solo wait-runs ${commit} again to be sure.`,
+          next: `${
+            open.length
+              ? `Still running: ${open.map((run) => run.name).join(', ')}. Run solo wait-runs ${commit} again to keep waiting.`
+              : `Every run has finished, but a later one may still start. Run solo wait-runs ${commit} again to be sure.`
+          } If a run waits on something only the user can do, such as an approval, tell them, then run solo wait-runs ${commit} --stop-waiting "<why>".`,
         };
       await sleep(intervalS * 1000);
     }

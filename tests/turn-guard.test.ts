@@ -1440,6 +1440,14 @@ describe('a merge that publishes', () => {
     expect(refused?.reason).toContain('merging publishes');
   });
 
+  test('a record a day old is dropped instead of holding the turn', () => {
+    const repo = soloRepo();
+    const home = scratch();
+    publishing(repo, { at: new Date(Date.now() - 25 * 3600 * 1000).toISOString() });
+    expect(hook(stop(repo), home)).toBeNull();
+    expect(existsSync(join(handoffs(repo), 'publish-461.json'))).toBe(false);
+  });
+
   test('a live wait-runs lets the turn end', () => {
     const repo = soloRepo();
     const home = scratch();

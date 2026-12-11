@@ -5048,14 +5048,16 @@ function read2(path) {
 }
 function notePublishing(repo, outcome, effect) {
   const seen = outcome;
-  const merged = seen.status === "merged" || seen.state === "MERGED" || seen.already_merged === true;
+  const merged = seen.already_merged !== true && (["merged", "merged-unreviewed"].includes(String(seen.status)) || seen.state === "MERGED");
   const commit = String(seen.merge_commit ?? seen.mergeCommit?.oid ?? "");
   const pr = String(seen.pr ?? seen.number ?? "");
   if (effect !== "automatic" || !merged || !SHA2.test(commit) || !/^[1-9][0-9]*$/.test(pr))
     return outcome;
+  const github = typeof seen.url === "string" ? githubRepo(seen.url.replace(/\/pull\/\d+$/, "")) : null;
   atomicJson(join9(handoffDir(repo), `publish-${pr}.json`), {
     ref: pr,
     merge_commit: commit,
+    ...github ? { github } : {},
     worktree: git(repo, ["rev-parse", "--show-toplevel"]),
     at: now(),
     blocks: 0
@@ -5064,10 +5066,11 @@ function notePublishing(repo, outcome, effect) {
   const before = typeof seen.next === "string" ? `${seen.next} ` : "";
   return { ...outcome, publishing: commit, next: `${before}${step}` };
 }
-function runsFor(repo, commit) {
+function runsFor(repo, commit, github) {
   const listed2 = spawn(
     [
       ...["gh", "run", "list", "--commit", commit, "--limit", "100"],
+      ...github ? ["--repo", github] : [],
       ...["--json", "name,status,conclusion,event,url"]
     ],
     repo,
@@ -5093,13 +5096,28 @@ function recordsFor(repo, commit) {
   if (!existsSync8(dir)) return [];
   return readdirSync4(dir).filter((name) => /^publish-[1-9][0-9]*\.json$/.test(name)).map((name) => join9(dir, name)).filter((path) => read2(path).merge_commit === commit);
 }
-async function waitRuns(repo, commit, timeoutS, intervalS, settleS) {
+async function waitRuns(repo, commit, timeoutS, intervalS, settleS, stop) {
   if (!SHA2.test(commit)) throw new WorkflowError("wait-runs: give the merge commit as a full SHA");
+  const paths = recordsFor(repo, commit);
+  if (stop !== void 0) {
+    if (!stop.trim()) throw new WorkflowError("wait-runs: --stop-waiting needs a reason");
+    for (const path of paths) rmSync4(path, { force: true });
+    return {
+      status: "stopped",
+      commit,
+      runs: [],
+      next: `Stopped waiting (${stop.trim()}). Nothing confirmed the runs ${commit.slice(0, 12)} started: tell the user which releases, tags and deployments are unconfirmed.`
+    };
+  }
   if (!(timeoutS > 0) || !(intervalS > 0) || !(settleS >= 0))
     throw new WorkflowError("--timeout and --interval must be positive and --settle not negative");
+  if (timeoutS <= settleS + intervalS)
+    throw new WorkflowError(
+      `wait-runs: --timeout must be longer than --settle plus --interval (${settleS + intervalS} seconds), or the runs can never settle inside it`
+    );
+  const github = paths.map((path) => read2(path).github).find((name) => typeof name === "string") ?? remoteGithubRepo(repo, "origin");
   const started = Date.now();
   const deadline = started + timeoutS * 1e3;
-  const paths = recordsFor(repo, commit);
   const until = new Date(deadline + GRACE_MS2).toISOString();
   for (const path of paths)
     atomicJson(path, { ...read2(path), waiter: { pid: process.pid, at: now(), until } });
@@ -5110,7 +5128,7 @@ async function waitRuns(repo, commit, timeoutS, intervalS, settleS) {
   let seen = "";
   try {
     for (; ; ) {
-      const runs = runsFor(repo, commit);
+      const runs = runsFor(repo, commit, github ?? null);
       const open = runs.filter((run3) => run3.status !== "completed");
       const state = JSON.stringify(runs.map((run3) => [run3.name, run3.status, run3.conclusion]));
       if (state !== seen || open.length) quietSince = Date.now();
@@ -5147,7 +5165,7 @@ async function waitRuns(repo, commit, timeoutS, intervalS, settleS) {
           status: "timeout",
           commit,
           runs,
-          next: open.length ? `Still running: ${open.map((run3) => run3.name).join(", ")}. Run solo wait-runs ${commit} again to keep waiting.` : `Every run has finished, but a later one may still start. Run solo wait-runs ${commit} again to be sure.`
+          next: `${open.length ? `Still running: ${open.map((run3) => run3.name).join(", ")}. Run solo wait-runs ${commit} again to keep waiting.` : `Every run has finished, but a later one may still start. Run solo wait-runs ${commit} again to be sure.`} If a run waits on something only the user can do, such as an approval, tell them, then run solo wait-runs ${commit} --stop-waiting "<why>".`
         };
       await sleep2(intervalS * 1e3);
     }
@@ -7676,6 +7694,10 @@ var COMMANDS = {
       settle: {
         kind: "string",
         about: "seconds with every run finished and none new before it counts as done (default 120)"
+      },
+      "stop-waiting": {
+        kind: "string",
+        about: "give up the wait, with the reason: clears the record, and the runs stay unconfirmed"
       }
     },
     positionals: ["commit"]
@@ -8291,7 +8313,8 @@ async function main(argv) {
         positional(0),
         Number(args.timeout ?? 1800),
         Number(args.interval ?? 30),
-        Number(args.settle ?? 120)
+        Number(args.settle ?? 120),
+        args["stop-waiting"]
       );
       break;
     case "handoff":
@@ -8308,7 +8331,7 @@ async function main(argv) {
       result = notePublishing(
         repo,
         noteMerge(repo, explicitTask, waited),
-        waited.publication_effect ?? settings.publication_effect
+        waited.publication_effect ?? permission().publication_effect
       );
       break;
     }

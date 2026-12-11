@@ -44,6 +44,8 @@ const SKILLS = join(PLUGIN_DIR, 'skills');
 const MERGE_LABEL = /auto[-_ ]?merge/i;
 /** How many times in a row Stop refuses for one handoff before the user's stop stands. */
 const MAX_BLOCKS = 2;
+/** A publish record this old is past waiting on: its runs finished or need the user long since. */
+const PUBLISH_MAX_AGE_MS = 24 * 3600 * 1000;
 
 const safe = (value) => String(value ?? '').replace(/[^\w.-]/g, '_');
 
@@ -251,8 +253,12 @@ function handoffReason(input) {
         ? "Run it in the background (run_in_background) with `--timeout 3600`; you're woken when it exits."
         : "Run it in the foreground with a `--timeout` (seconds) under the host's command time limit, and again after a timeout.";
     if (record.merge_commit) {
+      if (Date.now() - Date.parse(record.at ?? '') > PUBLISH_MAX_AGE_MS) {
+        rmSync(path, { force: true });
+        continue;
+      }
       reasons.push(
-        `PR #${pr} merged, and merging publishes: nothing has confirmed the runs its merge commit ${String(record.merge_commit).slice(0, 12)} started (a release, a tag). Run \`solo wait-runs ${record.merge_commit}\` now, then confirm each requested release, tag and deployment. ${host} If the user told you to stop here, say so and stop.`,
+        `PR #${pr} merged, and merging publishes: nothing has confirmed the runs its merge commit ${String(record.merge_commit).slice(0, 12)} started (a release, a tag). Run \`solo wait-runs ${record.merge_commit}\` now, then confirm each requested release, tag and deployment. ${host} If a run waits on the user, or the user told you to stop here, say so and run \`solo wait-runs ${record.merge_commit} --stop-waiting "<why>"\`.`,
       );
       continue;
     }
