@@ -85,6 +85,7 @@ describe('merge guard hook', () => {
     'gh pr -R=Owner/Repo merge 5',
     'gh pr -R a/b -R Owner/Repo merge 5',
     "gh pr -b 'a b' merge 5",
+    `gh pr ${'-R a/b '.repeat(20)}merge 5`,
     'gh pr --subject "two words" merge 5',
   ];
   for (const command of merges) {
@@ -132,6 +133,8 @@ describe('merge guard hook', () => {
     const { refusal } = await import(HOOK);
     const started = Date.now();
     expect(refusal(`echo ${'pr -a '.repeat(40_000)}; gh pr merge 5`, ['o/r'])).not.toBe('');
+    expect(refusal(`gh pr -b 'a b' merge 5 -t ${'\\"'.repeat(100_000)}`, ['o/r'])).not.toBe('');
+    expect(refusal(`gh ${'pr -R o/r '.repeat(20_000)}merge 5`, ['o/r'])).not.toBe('');
     expect(Date.now() - started).toBeLessThan(1000);
   });
 

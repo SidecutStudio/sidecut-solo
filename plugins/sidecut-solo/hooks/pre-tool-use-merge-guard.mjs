@@ -18,18 +18,44 @@
 // at. Anything else, or a checkout whose GitHub remotes can't be read, is refused as before.
 import { deny, gitOut, readCommand, soloRepo, unquoted } from './lib/shell-command.mjs';
 
-// Read on the command with its quoting removed. `pr`, up to 16 flags (each with an optional value;
-// the bound keeps a long command fast), then `merge`; the merge mutations; the REST merge path,
-// whatever stands for the number.
-const MERGE =
-  /\bpr(?:\s+-\S+(?:\s+[^-\s]\S*)?){0,16}\s+merge\b|mergePullRequest|enablePullRequestAutoMerge|\/pulls\/[^/\s]+\/merge\b/;
+// Read on the command with its quoting removed: the merge mutations, and the REST merge path,
+// whatever stands for the number. `pr` then flags then `merge` is read by `namesPrMerge`.
+const MERGE = /mergePullRequest|enablePullRequestAutoMerge|\/pulls\/[^/\s]+\/merge\b/;
+
+/**
+ * Whether `text` has a word ending in `pr`, then any flags (each with an optional value), then
+ * `merge`. One pass over the words, so a long command is read quickly: a hook that times out lets
+ * the command run.
+ */
+function namesPrMerge(text) {
+  // Where the scan can be: after `pr` or a flag's value (a flag or `merge` next), or after a flag
+  // (its value, another flag or `merge` next).
+  let afterPr = false;
+  let afterFlag = false;
+  for (const word of String(text).split(/\s+/)) {
+    if ((afterPr || afterFlag) && /^merge\b/.test(word)) return true;
+    const flag = word.startsWith('-');
+    const value = afterFlag && word !== '' && !flag;
+    afterFlag = (afterPr || afterFlag) && flag;
+    afterPr = value || /(?:^|\W)pr$/.test(word);
+  }
+  return false;
+}
+
+/** Whether `text`, its quoting removed, names a gh merge. */
+const namesMerge = (text) => MERGE.test(text) || namesPrMerge(text);
 
 /**
  * `text` unquoted, with each quoted span kept one word (`-b 'a b'` stays a flag and its value).
- * Read beside plain `unquoted`, which finds a command inside quotes (`bash -lc 'gh pr merge 1'`).
+ * Read beside plain `unquoted`, which finds a command inside quotes (`bash -lc 'gh pr merge 1'`). A
+ * backslash-escaped character starts no span.
  */
 const words1 = (text) =>
-  unquoted(String(text).replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, (span) => span.replace(/\s/g, '_')));
+  unquoted(
+    String(text).replace(/\\.|'[^']*'|"(?:[^"\\]|\\.)*"/gs, (span) =>
+      span.startsWith('\\') ? span : span.replace(/\s/g, '_'),
+    ),
+  );
 const GH = /(?:^|[\s;&|(`'"/])gh\b/;
 
 /** `owner/name`, lower case, from a GitHub repo argument or URL, or null. */
@@ -216,7 +242,7 @@ export function refusal(command, own = null) {
   const parts = command
     .replace(/\\\r?\n/g, ' ')
     .split(/[\n;&|]+/)
-    .filter((part) => MERGE.test(unquoted(part)) || MERGE.test(words1(part)));
+    .filter((part) => namesMerge(unquoted(part)) || namesMerge(words1(part)));
   if (!parts.length) return '';
   // Turning auto-merge off hands nothing over; it is how a session stops a merge.
   if (alone && turnsOffAuto(parts[0])) return '';
