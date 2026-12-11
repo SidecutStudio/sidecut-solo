@@ -228,10 +228,43 @@ describe('automerge handoff', () => {
     fakeGh([branchView('MERGED', ['automerge'], false)]);
     expect(hook(stop(repo), home)).toBeNull();
     expect(existsSync(join(handoffs(repo), 'pr-461.json'))).toBe(false);
+    // Each answer is kept a minute per branch, so the second case is a branch of its own.
+    const other = soloRepo({ pushed: true });
+    recorded(other);
+    fakeGh([branchView('OPEN', ['bug'], false)]);
+    expect(hook(stop(other), home)).toBeNull();
+    expect(existsSync(join(handoffs(other), 'pr-461.json'))).toBe(false);
+  });
+
+  test('a tracked handoff is asked about once a minute, and again after a push', () => {
+    const repo = soloRepo({ pushed: true });
+    const home = scratch();
     recorded(repo);
+    const calls = fakeGh([branchView('OPEN', [], true)]);
+    const asked = () => calls().filter((call) => call[0] === 'pr').length;
+    hook(stop(repo), home);
+    hook(stop(repo), home);
+    hook(stop(repo), home);
+    expect(asked()).toBe(1);
+    commit(repo, 'second.txt', 'two', 'second');
+    hook(stop(repo), home);
+    expect(asked()).toBe(2);
+    // An answer a minute old is asked for again.
+    const file = join(repo, '.git', 'solo-branch-pr.json');
+    const kept = JSON.parse(readFileSync(file, 'utf8'));
+    for (const entry of Object.values(kept) as { at: number }[]) entry.at -= 61_000;
+    writeFileSync(file, JSON.stringify(kept));
+    hook(stop(repo), home);
+    expect(asked()).toBe(3);
+  });
+
+  test('a handoff made outside Solo is seen on the next Stop, never hidden by a kept answer', () => {
+    const repo = soloRepo({ pushed: true });
+    const home = scratch();
     fakeGh([branchView('OPEN', ['bug'], false)]);
     expect(hook(stop(repo), home)).toBeNull();
-    expect(existsSync(join(handoffs(repo), 'pr-461.json'))).toBe(false);
+    fakeGh([branchView('OPEN', ['bug', 'automerge'], false)]);
+    expect(hook(stop(repo), home)?.reason).toContain('not through Solo');
   });
 
   test('a branch never pushed, or a repo without Solo settings, costs no GitHub call', () => {
@@ -280,6 +313,8 @@ describe('solo automerge and wait-merge', () => {
     merge_commit_sha: merged ? '7f4d285' : null,
     mergeable: true,
     mergeable_state: state,
+    // The label a merge workflow acts on: how the REST read says the PR is handed off.
+    labels: [{ name: 'automerge' }],
   });
   const checks = (conclusion: string | null): Rule => ({
     args: ['api', '--paginate', '--slurp'],
@@ -301,10 +336,6 @@ describe('solo automerge and wait-merge', () => {
     ],
   });
   const statuses: Rule = { args: ['api'], replies: [{ stdout: { statuses: [] } }] };
-  const labels = (...names: string[]): Rule => ({
-    args: ['pr', 'view', '461'],
-    replies: [{ stdout: { labels: names.map((name) => ({ name })), autoMergeRequest: null } }],
-  });
   const handOff: Rule = { args: ['pr', 'merge'], replies: [{ stdout: '' }] };
   const permission = ['--authorized', '--publication-effect', 'none', '--host-scope', 'allowed'];
   const reviewed = (repo: string, head: string) =>
@@ -334,7 +365,6 @@ describe('solo automerge and wait-merge', () => {
       },
       handOff,
       statuses,
-      labels('automerge'),
     ]);
     const done = automerge(repo);
     expect(done.code).toBe(0);
@@ -589,7 +619,6 @@ describe('solo automerge and wait-merge', () => {
         handOff,
         label,
         statuses,
-        labels('automerge'),
       ]);
       const done = automerge(repo, '--timeout', '30', ...via);
       expect(done.stderr).toBe('');
@@ -637,15 +666,16 @@ describe('solo automerge and wait-merge', () => {
     const done = automerge(repo, '--no-wait', '--label', 'automerge');
     expect(done.stderr).toContain('HTTP 502');
     expect(posted(calls())).toBe(false);
+    // The label taken off by the time the wait looks again.
+    const unlabelled = { stdout: { ...rest(head, false), labels: [] } };
     fakeGh([
       {
         args: ['api', PR],
-        replies: [{ code: 1, stderr: 'gh: Bad Gateway (HTTP 502)' }, open],
+        replies: [{ code: 1, stderr: 'gh: Bad Gateway (HTTP 502)' }, unlabelled],
       },
       gateRuns('running'),
       label,
       statuses,
-      labels(),
     ]);
     const waited = automerge(repo, '--label', 'automerge', '--timeout', '5');
     expect(JSON.parse(waited.stdout)).toMatchObject({ status: 'not-handed-off' });
@@ -758,7 +788,6 @@ describe('solo automerge and wait-merge', () => {
       ...ruleset,
       handOff,
       statuses,
-      labels('automerge'),
     ]);
     const done = automerge(repo, '--timeout', '30', '--runs-due', '0');
     expect(done.stderr).toBe('');
@@ -1006,7 +1035,6 @@ describe('solo automerge and wait-merge', () => {
       failedRuns,
       { args: ['api', '--method', 'DELETE'], replies: [{ stdout: [] }] },
       statuses,
-      labels('automerge'),
     ]);
     const result = JSON.parse(waitFailed(repo).stdout);
     expect(calls()).toContainEqual([
@@ -1028,7 +1056,6 @@ describe('solo automerge and wait-merge', () => {
       failedRuns,
       { args: ['pr', 'merge'], replies: [{ code: 1, stderr: 'GraphQL: refused' }] },
       statuses,
-      labels('automerge'),
     ]);
     const result = JSON.parse(waitFailed(repo).stdout);
     expect(result.status).toBe('check-failed');
@@ -1048,7 +1075,6 @@ describe('solo automerge and wait-merge', () => {
       { args: ['api', PR], replies: [{ stdout: rest('h', false) }] },
       checks(null),
       statuses,
-      labels('automerge'),
     ]);
     const child = spawn(
       process.execPath,
@@ -1079,7 +1105,6 @@ describe('solo automerge and wait-merge', () => {
       checks(null),
       { args: ['api', '--method', 'DELETE'], replies: [{ stdout: [] }] },
       statuses,
-      labels('automerge'),
     ]);
     const done = cli([
       ...['--repo', repo, 'wait-merge', '461', '--require-check', 'gate', '--interval', '0.05'],
@@ -1101,7 +1126,6 @@ describe('solo automerge and wait-merge', () => {
       { args: ['api', PR], replies: [{ stdout: rest('pushed-later', true) }] },
       checks('success'),
       statuses,
-      labels('automerge'),
     ]);
     const done = cli([
       ...['--repo', repo, 'wait-merge', '461', '--require-check', 'gate', '--interval', '0.05'],
@@ -1126,7 +1150,6 @@ describe('solo automerge and wait-merge', () => {
       { args: ['api', PR], replies: [{ stdout: rest('h', false, 'clean') }] },
       checks('success'),
       statuses,
-      labels('automerge'),
     ]);
     const green = JSON.parse(cli(wait).stdout);
     expect(green.status).toBe('timeout');
@@ -1140,7 +1163,6 @@ describe('solo automerge and wait-merge', () => {
       { args: ['api', PR], replies: [{ stdout: rest('h', false) }] },
       checks(null),
       statuses,
-      labels('automerge'),
     ]);
     const running = JSON.parse(cli(wait).stdout);
     expect(running.pending_checks).toEqual(['gate']);
@@ -1158,7 +1180,6 @@ describe('solo automerge and wait-merge', () => {
       { args: ['api', PR], replies: [{ stdout: rest('h', true) }] },
       checks('success'),
       statuses,
-      labels('automerge'),
     ]);
     const done = cli([
       ...['--repo', repo, '--task', 'shipping', 'wait-merge', '461', '--interval', '0.05'],
@@ -1182,7 +1203,6 @@ describe('solo automerge and wait-merge', () => {
       { args: ['api', PR], replies: [{ stdout: rest('h', true) }] },
       checks('success'),
       statuses,
-      labels('automerge'),
     ]);
     const seen = JSON.parse(
       cli([...['--repo', other, '--task', 'unrelated', 'wait-merge', '461', '--interval', '0.05']])
@@ -1198,10 +1218,12 @@ describe('solo automerge and wait-merge', () => {
     const home = scratch();
     recorded(repo);
     fakeGh([
-      { args: ['api', PR], replies: [{ stdout: rest('h', false) }] },
+      {
+        args: ['api', PR],
+        replies: [{ stdout: { ...rest('h', false), labels: [{ name: 'bug' }] } }],
+      },
       checks(null),
       statuses,
-      labels('bug'),
     ]);
     const done = cli([
       ...['--repo', repo, 'wait-merge', '461', '--require-check', 'gate', '--interval', '0.05'],
