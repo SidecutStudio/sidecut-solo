@@ -236,17 +236,16 @@ describe('automerge handoff', () => {
     expect(existsSync(join(handoffs(other), 'pr-461.json'))).toBe(false);
   });
 
-  test('GitHub is asked about a branch once a minute, and again after a push', () => {
+  test('a tracked handoff is asked about once a minute, and again after a push', () => {
     const repo = soloRepo({ pushed: true });
     const home = scratch();
+    recorded(repo);
     const calls = fakeGh([branchView('OPEN', [], true)]);
     const asked = () => calls().filter((call) => call[0] === 'pr').length;
     hook(stop(repo), home);
     hook(stop(repo), home);
     hook(stop(repo), home);
     expect(asked()).toBe(1);
-    // The kept answer is the one acted on: the handoff made outside Solo got its record.
-    expect(record(repo)).toMatchObject({ ref: '461', outside_solo: true });
     commit(repo, 'second.txt', 'two', 'second');
     hook(stop(repo), home);
     expect(asked()).toBe(2);
@@ -257,6 +256,15 @@ describe('automerge handoff', () => {
     writeFileSync(file, JSON.stringify(kept));
     hook(stop(repo), home);
     expect(asked()).toBe(3);
+  });
+
+  test('a handoff made outside Solo is seen on the next Stop, never hidden by a kept answer', () => {
+    const repo = soloRepo({ pushed: true });
+    const home = scratch();
+    fakeGh([branchView('OPEN', ['bug'], false)]);
+    expect(hook(stop(repo), home)).toBeNull();
+    fakeGh([branchView('OPEN', ['bug', 'automerge'], false)]);
+    expect(hook(stop(repo), home)?.reason).toContain('not through Solo');
   });
 
   test('a branch never pushed, or a repo without Solo settings, costs no GitHub call', () => {

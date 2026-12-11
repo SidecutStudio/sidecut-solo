@@ -5,7 +5,7 @@
 ### Changed
 
 - A merge wait now makes about half the GitHub requests per read: it reads the PR once, keeps the required check names it found for the whole wait, and takes the auto-merge and label state from the same REST read instead of a separate `gh pr view`. Its default gap between reads is 60 seconds, up from 30.
-- The Stop hook asks GitHub about a branch's PR at most once a minute per branch and head.
+- The Stop hook asks GitHub about a PR it already holds a handoff record for once a minute per branch and head, not once a turn. Any other answer is asked again at once.
 
 ### Fixed
 
