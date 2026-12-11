@@ -6,7 +6,7 @@ The first time Solo works in a Git project without settings or personal preferen
 
 Shared choices go in `.solo/config.toml`. See the [example configuration in the README](../README.md#settings). Personal defaults live in `~/.config/solo/preferences.toml`; shared project settings take precedence. A project's ignored `.solo/config.local.toml` takes precedence over both.
 
-Use `solo config` to inspect effective settings and problems. Ask `solo-setup` to refresh the template or migrate legacy settings, preserving your choices.
+Use `solo config` to inspect effective settings and problems, and `solo config --explain` to list every setting with the value in use, where it came from (the repo, a local or personal file, or the default), its default and what it does, including a personal value a repo value hides. Ask `solo-setup` to refresh the template or migrate legacy settings, preserving your choices.
 
 For writing, set `voice_guide` to a path or keep a `VOICE.md` at the repo root. You can start a guide from your own examples, adapt Solo's general guidance or use a guide you already have. To teach the agent your codebase, ask `solo-update-context` to scaffold context packs and review guidance from your history. To change Solo itself, fork this repo, edit the skills under `plugins/sidecut-solo/skills/`, and add your fork as the marketplace instead.
 

@@ -8,7 +8,7 @@ import { git } from '../git/git.ts';
 import { REVIEW_POLICIES } from '../review/review.ts';
 import { PIN_KEYS, TIERS } from './models.ts';
 
-const LAYERS = ['.solo/config.toml', '.solo/config.local.toml'] as const;
+export const LAYERS = ['.solo/config.toml', '.solo/config.local.toml'] as const;
 /** The settings files before .solo/ (0.49.0). Solo 0.50.0 stopped reading them. */
 const OLD_LAYERS = ['solo-workflow.toml', 'solo-workflow.local.toml'] as const;
 /** The file that holds the team's settings: packs declared there are the repo's own. */
@@ -404,6 +404,17 @@ export type Loaded = {
   hint?: string;
 };
 
+type LayerValue = { key: string; file: string; value: unknown };
+const ACCEPTED = new WeakMap<Loaded, LayerValue[]>();
+
+/**
+ * The values each settings file set that `load` accepted, lowest layer first: what `solo config
+ * --explain` lists as hidden by a higher layer. Packs aren't here; each entry names its own file.
+ */
+export function acceptedValues(loaded: Loaded): LayerValue[] {
+  return ACCEPTED.get(loaded) ?? [];
+}
+
 /**
  * Settings from the files, the defaults used for keys they leave unset, and any problems.
  * `config` holds only what the files set; invalid keys are dropped and fall back to defaults.
@@ -429,6 +440,8 @@ export function load(repo: string): Loaded {
   const read = new Map<string, { version: number; keys: Set<string> }>();
   /** The file each merged key's value came from. */
   const sources: Record<string, string> = Object.create(null);
+  /** Each value a file set that Solo accepted, in layer order. */
+  const accepted: LayerValue[] = [];
   for (const name of [preferences, ...LAYERS]) {
     const personal = name === preferences;
     const path = personal ? name : join(root, name);
@@ -467,6 +480,7 @@ export function load(repo: string): Loaded {
         continue;
       }
       sources[key] = personal ? PERSONAL_FILE : name;
+      accepted.push({ key, file: personal ? PERSONAL_FILE : name, value });
       merged[key] =
         kindOf(value) === 'table' && kindOf(prior) === 'table'
           ? { ...(prior as object), ...(value as object) }
@@ -484,6 +498,7 @@ export function load(repo: string): Loaded {
     problems: found,
   };
   if (Object.keys(sources).length) result.sources = { ...sources };
+  ACCEPTED.set(result, accepted);
   const added = newSettings(read, preferences);
   if (added.length) result.new_settings = added;
   if (userPreferences) result.user_preferences = userPreferences;

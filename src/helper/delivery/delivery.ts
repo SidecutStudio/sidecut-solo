@@ -641,6 +641,7 @@ function viewPr(repo: string, pr: string): Json {
     mergeable:
       raw?.mergeable === true ? 'MERGEABLE' : raw?.mergeable === false ? 'CONFLICTING' : 'UNKNOWN',
     mergeStateStatus: String(raw?.mergeable_state ?? 'unknown').toUpperCase(),
+    isDraft: raw?.draft === true,
     mergeCommit: raw?.merged_at && raw.merge_commit_sha ? { oid: raw.merge_commit_sha } : null,
   };
 }
@@ -942,13 +943,19 @@ export function gate(
   }
   const pr = evidence?.pr ?? {};
   if (pr.headRefOid !== head || pr.state !== 'OPEN') reasons.push('PR is not open at current HEAD');
-  if (pr.mergeable !== 'MERGEABLE' || pr.mergeStateStatus !== 'CLEAN') {
+  if (pr.isDraft) reasons.push(draftReason(String(pr.number ?? '')));
+  else if (pr.mergeable !== 'MERGEABLE' || pr.mergeStateStatus !== 'CLEAN') {
     reasons.push('PR mergeability is not confirmed clean');
   }
   // A review records findings and who found them; it never grants the merge.
   if (review.head !== head) reasons.push('review does not cover current HEAD');
   reasons.push(...reviewProblems(review));
   return { allowed: !reasons.length, reasons, head };
+}
+
+/** Why a draft PR can't merge yet, and the one step that readies it. */
+export function draftReason(pr: string): string {
+  return `PR ${pr} is a draft, which GitHub won't merge: mark it ready for review with \`gh pr ready ${pr}\`, then run this again`;
 }
 
 type OpenPr = { number: number; head: string; base: string; sameRepo: boolean };
