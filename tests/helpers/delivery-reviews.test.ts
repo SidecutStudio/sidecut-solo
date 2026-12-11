@@ -946,6 +946,63 @@ describe('the level and reviewer a diff calls for', () => {
     expect(JSON.parse(saved.stdout).owner_approval.overrode).toContain('same-agent review');
   }, 30_000);
 
+  test("a fix diff after merging the base in is held to the change, not the base's own files", () => {
+    const { repo } = makeRepo();
+    git(repo, ['checkout', '-q', '-b', 'feature']);
+    commit(repo, 'notes.md', 'Some words.\n', 'notes');
+    expect(save(repo, 'same-agent', 'light').code).toBe(0);
+    git(repo, ['checkout', '-q', 'main']);
+    code(repo, 4);
+    git(repo, ['checkout', '-q', 'feature']);
+    git(repo, ['merge', '-q', '--no-edit', 'main']);
+    commit(repo, 'notes.md', 'Some more words.\n', 'fix');
+    expect(save(repo, 'same-agent', 'light', ['--scope', 'fix-diff']).code).toBe(0);
+  }, 30_000);
+
+  test('same-agent fix-diff passes add up until the change calls for an independent reviewer', () => {
+    const { repo } = makeRepo();
+    git(repo, ['checkout', '-q', '-b', 'feature']);
+    commit(repo, 'a.ts', '1\n', 'a');
+    expect(save(repo, 'same-agent', 'light').code).toBe(0);
+    // b.ts alone would be a light fix diff; with a.ts, which no independent reviewer read, it isn't.
+    commit(repo, 'b.ts', '1\n', 'b');
+    const chained = save(repo, 'same-agent', 'light', ['--scope', 'fix-diff']);
+    expect(chained.stderr).toContain('needs an independent reviewer');
+    expect(save(repo, 'independent', 'standard', ['--scope', 'fix-diff']).code).toBe(0);
+  }, 30_000);
+
+  test("a shallow clone that can't show the diff is refused until the history is fetched", () => {
+    const { repo, tmp } = makeRepo();
+    git(repo, ['checkout', '-q', '-b', 'feature']);
+    code(repo, 3);
+    const shallow = join(tmp, 'shallow');
+    git(tmp, ['clone', '-q', '--depth', '1', '--branch', 'feature', `file://${repo}`, shallow]);
+    git(shallow, ['fetch', '-q', '--depth', '1', 'origin', 'main:refs/remotes/origin/main']);
+    const refused = save(shallow, 'same-agent', 'light');
+    expect(refused.code).not.toBe(0);
+    expect(refused.stderr).toContain('git fetch --unshallow');
+  }, 30_000);
+
+  test('automerge refuses a saved same-agent record of a standard change', () => {
+    const { repo } = makeRepo();
+    git(repo, ['checkout', '-q', '-b', 'feature']);
+    code(repo, 3);
+    const head = inventory(repo).head;
+    const saved = save(repo, 'same-agent', 'standard', ['--owner-approved', 'Skip the reviewer']);
+    expect(saved.code).toBe(0);
+    // Drop the approval, as a record from an older helper would lack it.
+    const file = JSON.parse(saved.stdout).path as string;
+    const record = JSON.parse(readFileSync(file, 'utf8'));
+    delete record.owner_approval;
+    writeFileSync(file, JSON.stringify(record));
+    fakeGh(provider(head));
+    const handed = cli([
+      ...['--repo', repo, 'automerge', '1', '--no-wait'],
+      ...['--authorized', '--publication-effect', 'none', '--host-scope', 'allowed'],
+    ]);
+    expect(handed.stdout + handed.stderr).toContain('needs an independent reviewer');
+  }, 30_000);
+
   test('merge refuses a saved same-agent record of a standard change, even one an older helper saved', () => {
     const { repo } = makeRepo();
     git(repo, ['checkout', '-q', '-b', 'feature']);

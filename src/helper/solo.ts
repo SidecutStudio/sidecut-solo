@@ -1028,6 +1028,7 @@ async function main(argv: string[]): Promise<number> {
           label: args.label as string | undefined,
           method: (args.method as string) ?? settings.merge_method ?? DEFAULTS.merge_method,
           problems: mergeProblems(permission()),
+          policy: settings.review as ReviewPolicy | undefined,
           require: required,
           base: settings.base_branch,
           wait: !args['no-wait'],

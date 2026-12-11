@@ -2821,16 +2821,26 @@ var findings = (review) => review.blocking_findings;
 var leftFindings = (review) => findings(review) !== 0;
 var left = (item) => `left ${String(findings(item.review))} blocker or major findings`;
 var short = (sha) => sha.slice(0, 12);
-function levelRefusals(repo, head, review, from, policy) {
-  if (!from) return [];
+function levelRefusals(repo, head, review, target, records, policy) {
+  if (!target) return [];
+  const fix = review.scope === "fix-diff";
+  const from = fix ? records.filter((item) => item.head !== head && item.review.reviewer !== "same-agent").at(-1)?.head ?? target : target;
   let needed;
   try {
-    needed = userFacing(repo, from, head, policy).review;
-  } catch {
-    return [];
+    const whole = userFacing(repo, target, head, policy).review;
+    const part = from === target ? whole : userFacing(repo, from, head, policy).review;
+    needed = (RANK[part.level] ?? 0) < (RANK[whole.level] ?? 0) ? part : whole;
+  } catch (error) {
+    const why3 = (error instanceof Error ? error.message : String(error)).split("\n")[0];
+    return [
+      {
+        reason: `Git couldn't read the diff from ${short(from)} to ${short(head)} (${why3}), so the review level it calls for is unknown: fetch the missing history (\`git fetch --unshallow\`, or \`--deepen\`) and save the review again. ${APPROVE}`,
+        overrode: "a review whose diff Git could not read"
+      }
+    ];
   }
   const stated = review.level ?? "";
-  const scope = review.scope === "fix-diff" ? "fix diff" : "change";
+  const scope = fix ? "fix diff" : "change";
   const why2 = needed.reasons.join(", ");
   const out = [];
   if (stated && (RANK[stated] ?? 0) < (RANK[needed.level] ?? 0))
@@ -2885,9 +2895,7 @@ function judge(repo, head, review, cap, base, policy) {
         overrode: `a ${level ?? "unlevelled"} review of the whole change, after the fix-diff review of ${short(latest2.head)} ${left(latest2)}`
       });
   }
-  refusals.push(
-    ...levelRefusals(repo, head, review, scope === "fix-diff" ? latest2?.head : target, policy)
-  );
+  refusals.push(...levelRefusals(repo, head, review, target, linked, policy));
   let round;
   if (level === "deep" && scope === "whole") {
     const done = linked.filter(
@@ -3135,8 +3143,7 @@ function savedLevelProblems(repo, review, base, policy) {
   const head = review.head ?? "";
   if (!FULL_SHA.test(head)) return [];
   const { target, records } = changeReviews(repo, head, base);
-  const from = (review.scope ?? "whole") === "fix-diff" ? records.at(-1)?.head : target;
-  const refusals = levelRefusals(repo, head, review, from, policy);
+  const refusals = levelRefusals(repo, head, review, target, records, policy);
   const covered = (overrode) => approvals(review).some((given) => (given.decision ?? "").split("; ").includes(overrode));
   if (refusals.every((item) => covered(item.overrode))) return [];
   return [`the review saved for ${short(head)}: ${refusals.map((item) => item.reason).join("; ")}`];
@@ -4749,7 +4756,11 @@ async function automerge(repo, pr, options) {
     reasons.push(
       below ? unreviewedCommits(below.head, below.after, seen.head) : `no review is saved for the PR head ${seen.head}: review it and record it with \`solo review --reviewed-head ${seen.head} --level <level> ...\``
     );
-  } else reasons.push(...reviewProblems(review));
+  } else
+    reasons.push(
+      ...reviewProblems(review),
+      ...savedLevelProblems(repo, review, options.base, options.policy)
+    );
   const unfit = seen.required_checks.filter((check) => !["pass", "pending"].includes(String(check.bucket))).map((check) => `${String(check.name)} (${String(check.bucket)})`);
   if (unfit.length) reasons.push(`required checks not passed or running: ${unfit.join(", ")}`);
   if (noRuns) {
@@ -8016,6 +8027,7 @@ async function main(argv) {
           label: args.label,
           method: args.method ?? settings.merge_method ?? DEFAULTS.merge_method,
           problems: mergeProblems(permission()),
+          policy: settings.review,
           require: required,
           base: settings.base_branch,
           wait: !args["no-wait"],
