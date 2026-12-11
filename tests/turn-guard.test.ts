@@ -394,6 +394,28 @@ describe('solo automerge and wait-merge', () => {
     );
   });
 
+  test('refuses a draft PR and names the step that readies it', () => {
+    const repo = soloRepo();
+    const head = git(repo, ['rev-parse', 'HEAD']);
+    reviewed(repo, head);
+    const calls = fakeGh([
+      { args: ['api', PR], replies: [{ stdout: { ...rest(head, false, 'draft'), draft: true } }] },
+      checks(null),
+      {
+        args: ['api', 'repos/{owner}/{repo}/branches/main/protection/required_status_checks'],
+        replies: [{ stdout: { contexts: ['gate'] } }],
+      },
+      handOff,
+      statuses,
+    ]);
+    const draft = automerge(repo, '--no-wait');
+    expect(draft.code).toBe(2);
+    expect(draft.stderr).toContain('PR 461 is a draft');
+    expect(draft.stderr).toContain('`gh pr ready 461`');
+    expect(draft.stderr).not.toContain('GitHub reports this PR as draft');
+    expect(calls().some((call) => call[0] === 'pr' && call[1] === 'merge')).toBe(false);
+  });
+
   test('refuses what auto-merge would merge at once, a missing check and a stacked PR', () => {
     const repo = soloRepo();
     const head = git(repo, ['rev-parse', 'HEAD']);

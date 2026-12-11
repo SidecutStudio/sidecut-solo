@@ -22,6 +22,7 @@ import {
 } from '../review/reviews.ts';
 import {
   collectChecks,
+  draftReason,
   noRunsText,
   openPrs,
   prApi,
@@ -545,7 +546,9 @@ export async function automerge(repo: string, pr: string, options: AutomergeOpti
     state === 'CLEAN' &&
     seen.required_checks.length > 0 &&
     seen.required_checks.every((check) => check.bucket === 'pass');
-  if (!ready && !options.label && ['CLEAN', 'UNSTABLE', 'HAS_HOOKS'].includes(state))
+  // GitHub reports a draft's merge state as draft; name the step that readies it.
+  if ((seen.pr as { isDraft?: boolean }).isDraft) reasons.push(draftReason(prNumber(pr)));
+  else if (!ready && !options.label && ['CLEAN', 'UNSTABLE', 'HAS_HOOKS'].includes(state))
     reasons.push(
       `GitHub would merge this PR at once (${state.toLowerCase()}), since nothing makes it wait for the required checks: merge it with solo merge once they pass`,
     );

@@ -34,6 +34,18 @@ describe('merge', () => {
     expect(() => merge(store, '1', true, cleanReview(head))).toThrow('Prior merge intent');
   });
 
+  test('a draft PR is refused with the step that readies it, and nothing merges', () => {
+    const { store, head } = task('merge-draft');
+    const draft = { ...restPr(head), draft: true, mergeable_state: 'draft' };
+    const rules = provider(head);
+    rules[0] = { args: ['api', PR], replies: [{ stdout: draft }, { stdout: draft }] };
+    const calls = fakeGh(rules);
+    expect(() => merge(store, '1', true, cleanReview(head))).toThrow(
+      "PR 1 is a draft, which GitHub won't merge: mark it ready for review with `gh pr ready 1`",
+    );
+    expect(calls().some((args) => args.includes('PUT'))).toBe(false);
+  });
+
   test('a failed merge needs reconciling, then allows a retry', () => {
     const { store, head } = task('merge-failed');
     fakeGh(provider(head, { code: 1, stderr: 'timed out talking to GitHub' }, restPr(head)));
