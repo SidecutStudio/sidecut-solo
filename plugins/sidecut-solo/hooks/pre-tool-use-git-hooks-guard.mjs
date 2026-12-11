@@ -8,7 +8,7 @@
 //
 // Like the merge guard this is a word check, not a shell reader: a message that mentions one of these
 // is refused too; put that text in a file. It guards against mistakes and is not a security boundary.
-import { deny, readCommand, soloRepo } from './lib/shell-command.mjs';
+import { deny, readCommand, soloRepo, unquoted } from './lib/shell-command.mjs';
 
 const GIT = /(?:^|[\s;&|(`'"/])git\b/;
 // Git accepts any unique prefix of a long option: `--no-veri` is --no-verify (`--no-ver` is ambiguous).
@@ -47,7 +47,8 @@ export function refusal(command) {
   const joined = command.replace(/\\\r?\n/g, ' ');
   const parts = joined.split(/[\n;&|]+/);
   const exported = /\bexport\s+(?:LEFTHOOK|HUSKY)=(?:0|false)\b/.test(joined) && GIT.test(joined);
-  const skips = exported || parts.some(skipsHooks);
+  // Quoting can split a word the shell joins (`--no-'verify'`): check each part with it removed too.
+  const skips = exported || parts.some((part) => skipsHooks(part) || skipsHooks(unquoted(part)));
   if (!skips) return '';
   return "Sidecut Solo refuses skipping Git hooks in this repo (`--no-verify`, `commit -n`, a hook manager's off switch or uninstall, or changing `core.hooksPath`): a failing hook is a failing check, so fix what it reports and run the command again. If the command only mentions one of these in text, such as a commit message or PR body, put that text in a file and pass the file instead.";
 }

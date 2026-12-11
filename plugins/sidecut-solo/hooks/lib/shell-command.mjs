@@ -31,6 +31,22 @@ const isDir = (path) => {
   }
 };
 
+/** `value` as one shell word. */
+function shellWord(value) {
+  const text = String(value);
+  return /^[\w@%+=:,./-]+$/.test(text) ? text : `'${text.replace(/'/g, "'\\''")}'`;
+}
+
+/**
+ * `text` with the shell's quoting and backslash escapes removed, so `\gh`, `g''h`, `"merge"` and
+ * `$'merge'` read as the words the shell runs. For finding words only: it loses word boundaries.
+ */
+export function unquoted(text) {
+  return String(text)
+    .replace(/\$(?=['"])/g, '')
+    .replace(/[\\'"]/g, '');
+}
+
 /** The shell command, its folder and whether Antigravity sent it, or null for unreadable input. */
 export async function readCommand() {
   let data;
@@ -45,7 +61,8 @@ export async function readCommand() {
   const raw = antigravity
     ? data.toolCall.args?.CommandLine
     : (data?.tool_input?.command ?? data?.tool_input?.cmd);
-  const command = [raw ?? ''].flat().join(' ');
+  // An argument list is joined with each item quoted, so an argument's spaces stay inside it.
+  const command = Array.isArray(raw) ? raw.map(shellWord).join(' ') : raw;
   const cwd = [antigravity ? data.toolCall.args?.Cwd : data?.cwd, ...(data?.workspacePaths ?? [])]
     .concat(process.cwd())
     .find(isDir);

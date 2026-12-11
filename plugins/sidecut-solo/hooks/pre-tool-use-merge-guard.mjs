@@ -16,10 +16,46 @@
 // its own `-R`/`--repo` or a `gh api` merge of `repos/O/N/pulls/N/merge`, and every repository it acts
 // on (the last `-R`, a PR URL given as the PR, the path) is one none of this checkout's remotes point
 // at. Anything else, or a checkout whose GitHub remotes can't be read, is refused as before.
-import { deny, gitOut, readCommand, soloRepo } from './lib/shell-command.mjs';
+import { deny, gitOut, readCommand, soloRepo, unquoted } from './lib/shell-command.mjs';
 
-const MERGE =
-  /\bpr\s+(?:-R\s+\S+\s+|--repo[= ]\S+\s+)?merge\b|mergePullRequest|enablePullRequestAutoMerge|\/pulls\/\d+\/merge\b/;
+// Read on the command with its quoting removed: the merge mutations, and the REST merge path,
+// whatever stands for the number. `pr` then flags then `merge` is read by `namesPrMerge`.
+const MERGE = /mergePullRequest|enablePullRequestAutoMerge|\/pulls\/[^/\s]+\/merge\b/;
+
+/**
+ * Whether `text` has a word ending in `pr`, then any flags (each with an optional value), then
+ * `merge`. One pass over the words, so a long command is read quickly: a hook that times out lets
+ * the command run.
+ */
+function namesPrMerge(text) {
+  // Where the scan can be: after `pr` or a flag's value (a flag or `merge` next), or after a flag
+  // (its value, another flag or `merge` next).
+  let afterPr = false;
+  let afterFlag = false;
+  for (const word of String(text).split(/\s+/)) {
+    if ((afterPr || afterFlag) && /^merge\b/.test(word)) return true;
+    const flag = word.startsWith('-');
+    const value = afterFlag && word !== '' && !flag;
+    afterFlag = (afterPr || afterFlag) && flag;
+    afterPr = value || /(?:^|\W)pr$/.test(word);
+  }
+  return false;
+}
+
+/** Whether `text`, its quoting removed, names a gh merge. */
+const namesMerge = (text) => MERGE.test(text) || namesPrMerge(text);
+
+/**
+ * `text` unquoted, with each quoted span kept one word (`-b 'a b'` stays a flag and its value).
+ * Read beside plain `unquoted`, which finds a command inside quotes (`bash -lc 'gh pr merge 1'`). A
+ * backslash-escaped character starts no span.
+ */
+const words1 = (text) =>
+  unquoted(
+    String(text).replace(/\\.|'[^']*'|"(?:[^"\\]|\\.)*"/gs, (span) =>
+      span.startsWith('\\') ? span : span.replace(/\s/g, '_'),
+    ),
+  );
 const GH = /(?:^|[\s;&|(`'"/])gh\b/;
 
 /** `owner/name`, lower case, from a GitHub repo argument or URL, or null. */
@@ -39,6 +75,15 @@ export function githubName(value) {
   return name?.every((part) => /^[\w.-]+$/.test(part)) ? name.join('/').toLowerCase() : null;
 }
 
+/** `text` without spaces or tabs at either end, in one pass (a trailing-blank regex is quadratic). */
+function trimBlanks(text) {
+  let start = 0;
+  let end = text.length;
+  while (start < end && (text[start] === ' ' || text[start] === '\t')) start++;
+  while (end > start && (text[end - 1] === ' ' || text[end - 1] === '\t')) end--;
+  return text.slice(start, end);
+}
+
 /**
  * The words a shell would pass, or null when the text does more than pass words: a comment,
  * substitution, redirection, subshell or escape makes what gh receives something a word check can't
@@ -50,7 +95,7 @@ export function words(part) {
   let quote = '';
   // The shell splits words only on spaces and tabs; any other control or Unicode space outside
   // quotes would be split differently here, so it can't be read.
-  for (const char of part.replace(/^[ \t]+|[ \t]+$/g, '')) {
+  for (const char of trimBlanks(part)) {
     if (quote) {
       if (char === quote) quote = '';
       else if (quote === '"' && /[$`\\]/.test(char)) return null;
@@ -196,7 +241,7 @@ function targets(part) {
  * null when they can't be read, which refuses every merge. Exported for tests.
  */
 export function refusal(command, own = null) {
-  if (!GH.test(command)) return '';
+  if (!GH.test(unquoted(command))) return '';
   // A merge passes only when it is the whole command: nothing else in it can redefine gh, change
   // PATH or its arguments, and no backslash or carriage return can join or split lines differently
   // from the shell.
@@ -206,7 +251,7 @@ export function refusal(command, own = null) {
   const parts = command
     .replace(/\\\r?\n/g, ' ')
     .split(/[\n;&|]+/)
-    .filter((part) => MERGE.test(part));
+    .filter((part) => namesMerge(unquoted(part)) || namesMerge(words1(part)));
   if (!parts.length) return '';
   // Turning auto-merge off hands nothing over; it is how a session stops a merge.
   if (alone && turnsOffAuto(parts[0])) return '';

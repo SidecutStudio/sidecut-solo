@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.66.31] - 2026-12-11
+
+### Fixed
+
+- The merge guard reads a command with the shell's quotes and backslashes taken out, so `\gh pr merge`, `g''h`, `mer''ge`, `"merge"` or `$'merge'` no longer slip past it, and it counts `pr` flags before `merge` (`gh pr -ROwner/Repo merge 5`, `gh pr -b 'a b' merge 5`). A merge in another repository still passes only as plain `gh` on its own.
+- A command a host sends as an argument list keeps each argument whole, so text inside one (`--body "x -R other/x"`) can't read as a flag.
+- The Git hooks guard catches a flag split by quotes, such as `--no-'verify'`. A search for one of these flags now goes in a file too.
+
 ## [0.66.30] - 2026-12-11
 
 ### Fixed
