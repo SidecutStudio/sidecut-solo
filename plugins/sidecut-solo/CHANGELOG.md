@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.66.12] - 2026-12-10
+
+### Fixed
+
+- `solo review` now holds each record to the level its diff calls for, the same suggestion `solo user-facing` makes with the `review` setting applied. The diff is the whole change from the merge target, or a fix diff from the last saved review. It refuses a stated level below that, and a same-agent review where the diff calls for standard or deep. `solo merge` applies the same rule to the saved record it relies on, older records included, and to inline reviews. The owner's recorded approval (`--owner-approved`) still lifts it. Four records showed same-agent reviews passing the gate on changes that needed an independent reviewer.
+
 ## [0.66.11] - 2026-12-10
 
 ### Fixed
