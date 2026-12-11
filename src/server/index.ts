@@ -134,6 +134,11 @@ const local = {
   openWorldHint: false,
 };
 const github = { ...local, openWorldHint: true };
+/**
+ * Tools Claude Code loads at session start instead of deferring behind tool search, so reading
+ * settings, work state and PR checks takes one call, as the helper does.
+ */
+const upfront = { 'anthropic/alwaysLoad': true };
 // Tools that change refs. Leave them out of every skill's allowed-tools, so the host asks first.
 const changes = {
   readOnlyHint: false,
@@ -167,6 +172,7 @@ server.registerTool(
     inputSchema: z.object({ repo: repoInput }),
     outputSchema: resultOutput,
     annotations: local,
+    _meta: upfront,
   },
   async ({ repo }) => {
     const root = project(repo);
@@ -183,6 +189,7 @@ server.registerTool(
     inputSchema: z.object({ repo: repoInput }),
     outputSchema: resultOutput,
     annotations: local,
+    _meta: upfront,
   },
   async ({ repo }) => {
     const root = project(repo);
@@ -215,6 +222,7 @@ server.registerTool(
     }),
     outputSchema: resultOutput,
     annotations: github,
+    _meta: upfront,
   },
   async ({ repo, pr, reviewedHead, requireChecks }) => {
     const root = project(repo);

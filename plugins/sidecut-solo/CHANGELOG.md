@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.66.13] - 2026-12-10
+
+### Changed
+
+- `get_settings`, `get_work_state` and `get_pr_checks` load at session start instead of waiting behind the host's tool search. Claude Code reads each tool's `anthropic/alwaysLoad` mark, and Antigravity reads the `eager` list in the plugin's `mcp_config.json`. A deferred tool cost the agent a search before its first call, while the helper took none, and agents almost never searched. Codex offers plugins no such switch, so there they stay behind tool search.
+
 ## [0.66.11] - 2026-12-10
 
 ### Fixed
