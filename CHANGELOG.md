@@ -6,7 +6,7 @@
 
 - `solo review` now holds each record to the level its diff calls for: the same suggestion `solo user-facing` makes, with the `review` setting applied.
   - A whole review is measured from the merge target.
-  - A fix diff is measured from the change's last review by someone other than the agent, so same-agent fix-diff passes add up. It never calls for more than the whole change, so a fix after merging the base branch in isn't held to the base's own files.
+  - A fix diff is measured from the change's last review by someone other than the agent, so same-agent fix-diff passes add up. It is measured against the last reviewed commit replayed onto the change's current base, so a merge of the base branch adds none of the base's own files, and it never calls for more than the whole change.
   - It refuses a stated level below that, and a same-agent review where the diff calls for standard or deep.
   - When Git can't read the diff, as in a shallow clone, it refuses until the history is fetched.
   - `solo merge` and `solo automerge` apply the same rule to the saved record they rely on, older records included, and `solo merge` also applies it to inline reviews.

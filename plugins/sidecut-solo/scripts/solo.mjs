@@ -2703,7 +2703,7 @@ function classify(paths) {
   };
 }
 var BINARY_LINES = 50;
-function userFacing(dir, base, head, policy) {
+function userFacing(dir, base, head, policy, { direct = false } = {}) {
   const repo = git(dir, ["rev-parse", "--show-toplevel"]);
   const baseSha = git(repo, ["rev-parse", "--verify", `${base}^{commit}`]);
   const lines = (out) => out.split("\0").filter(Boolean);
@@ -2741,11 +2741,10 @@ function userFacing(dir, base, head, policy) {
   let diff;
   if (head) {
     headLabel = git(repo, ["rev-parse", "--verify", `${head}^{commit}`]);
-    paths = lines(
-      git(repo, ["diff", "--name-only", "--no-renames", "-z", `${baseSha}...${headLabel}`], false)
-    );
-    changed = changedLines(`${baseSha}...${headLabel}`);
-    diff = diffText(`${baseSha}...${headLabel}`);
+    const range = `${baseSha}${direct ? ".." : "..."}${headLabel}`;
+    paths = lines(git(repo, ["diff", "--name-only", "--no-renames", "-z", range], false));
+    changed = changedLines(range);
+    diff = diffText(range);
   } else {
     headLabel = "working tree";
     const from = git(repo, ["merge-base", baseSha, "HEAD"]);
@@ -2828,7 +2827,7 @@ function levelRefusals(repo, head, review, target, records, policy) {
   let needed;
   try {
     const whole = userFacing(repo, target, head, policy).review;
-    const part = from === target ? whole : userFacing(repo, from, head, policy).review;
+    const part = from === target ? whole : fixDiffLevel(repo, from, target, head, policy);
     needed = (RANK[part.level] ?? 0) < (RANK[whole.level] ?? 0) ? part : whole;
   } catch (error) {
     const why3 = (error instanceof Error ? error.message : String(error)).split("\n")[0];
@@ -2857,6 +2856,27 @@ function levelRefusals(repo, head, review, target, records, policy) {
     });
   }
   return out;
+}
+function fixDiffLevel(repo, from, target, head, policy) {
+  const base = git(repo, ["merge-base", target, head]);
+  if (isAncestor(repo, base, from)) return userFacing(repo, from, head, policy).review;
+  let replayed;
+  try {
+    const tree = git(repo, ["merge-tree", "--write-tree", from, base]).split("\n")[0] ?? "";
+    replayed = git(repo, [
+      "commit-tree",
+      tree,
+      "-p",
+      from,
+      "-p",
+      base,
+      "-m",
+      "solo: fix-diff base"
+    ]);
+  } catch {
+    return userFacing(repo, from, head, policy).review;
+  }
+  return userFacing(repo, replayed, head, policy, { direct: true }).review;
 }
 function judge(repo, head, review, cap, base, policy) {
   const scope = review.scope ?? "whole";

@@ -959,6 +959,27 @@ describe('the level and reviewer a diff calls for', () => {
     expect(save(repo, 'same-agent', 'light', ['--scope', 'fix-diff']).code).toBe(0);
   }, 30_000);
 
+  test("after an independent review, merging the base in doesn't count the base's files in the fix diff", () => {
+    const { repo } = makeRepo();
+    git(repo, ['checkout', '-q', '-b', 'feature']);
+    code(repo, 3);
+    expect(save(repo, 'independent', 'standard').code).toBe(0);
+    git(repo, ['checkout', '-q', 'main']);
+    commit(repo, 'main1.ts', '1\n', 'main 1');
+    commit(repo, 'main2.ts', '2\n', 'main 2');
+    git(repo, ['checkout', '-q', 'feature']);
+    git(repo, ['merge', '-q', '--no-edit', 'main']);
+    expect(save(repo, 'same-agent', 'light', ['--scope', 'fix-diff']).code).toBe(0);
+    commit(repo, 'part0.ts', '0 fixed\n', 'fix');
+    expect(save(repo, 'same-agent', 'light', ['--scope', 'fix-diff']).code).toBe(0);
+    // The agent's own second file still counts.
+    commit(repo, 'part1.ts', '1 fixed\n', 'another fix');
+    commit(repo, 'extra.ts', 'x\n', 'extra');
+    expect(save(repo, 'same-agent', 'light', ['--scope', 'fix-diff']).stderr).toContain(
+      'needs an independent reviewer',
+    );
+  }, 30_000);
+
   test('same-agent fix-diff passes add up until the change calls for an independent reviewer', () => {
     const { repo } = makeRepo();
     git(repo, ['checkout', '-q', '-b', 'feature']);

@@ -6,7 +6,7 @@
 // a review the helper would refuse, the record keeps their words as owner_approval.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { commonDir, gitRun, WorkflowError } from '../git/git.ts';
+import { commonDir, git, gitRun, WorkflowError } from '../git/git.ts';
 import { atomicJson, now } from '../git/state.ts';
 import type { ReviewPolicy } from './review.ts';
 import { userFacing } from './surface.ts';
@@ -114,7 +114,7 @@ function levelRefusals(
   let needed: { level: string; reasons: string[] };
   try {
     const whole = userFacing(repo, target, head, policy).review;
-    const part = from === target ? whole : userFacing(repo, from, head, policy).review;
+    const part = from === target ? whole : fixDiffLevel(repo, from, target, head, policy);
     needed = (RANK[part.level] ?? 0) < (RANK[whole.level] ?? 0) ? part : whole;
   } catch (error) {
     const why = (error instanceof Error ? error.message : String(error)).split('\n')[0];
@@ -144,6 +144,40 @@ function levelRefusals(
     });
   }
   return out;
+}
+
+/**
+ * The level the fix diff from `from` to `head` calls for, without the files a merge of the base
+ * branch brought in: `from` is first replayed onto the change's current merge base (an in-memory
+ * merge, written only as an unreferenced commit), so the diff to `head` is the agent's own work.
+ * When that merge conflicts, the plain diff from `from` stands, which only errs stricter.
+ */
+function fixDiffLevel(
+  repo: string,
+  from: string,
+  target: string,
+  head: string,
+  policy?: ReviewPolicy,
+) {
+  const base = git(repo, ['merge-base', target, head]);
+  if (isAncestor(repo, base, from)) return userFacing(repo, from, head, policy).review;
+  let replayed: string;
+  try {
+    const tree = git(repo, ['merge-tree', '--write-tree', from, base]).split('\n')[0] ?? '';
+    replayed = git(repo, [
+      'commit-tree',
+      tree,
+      '-p',
+      from,
+      '-p',
+      base,
+      '-m',
+      'solo: fix-diff base',
+    ]);
+  } catch {
+    return userFacing(repo, from, head, policy).review;
+  }
+  return userFacing(repo, replayed, head, policy, { direct: true }).review;
 }
 
 /**
