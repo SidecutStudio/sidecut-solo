@@ -1140,6 +1140,23 @@ describe('solo automerge and wait-merge', () => {
       status: 'verified',
     });
     expect(new Store(repo, 'next').openElsewhere()).toEqual([]);
+    // A wait on a merged PR nobody here handed off finishes nothing.
+    const other = soloRepo();
+    const unrelated = new Store(other, 'unrelated');
+    unrelated.start('Something else', []);
+    fakeGh([
+      { args: ['api', PR], replies: [{ stdout: rest('h', true) }] },
+      checks('success'),
+      statuses,
+      labels('automerge'),
+    ]);
+    const seen = JSON.parse(
+      cli([...['--repo', other, '--task', 'unrelated', 'wait-merge', '461', '--interval', '0.05']])
+        .stdout,
+    );
+    expect(seen.status).toBe('merged');
+    expect(seen.task_record).toBeUndefined();
+    expect(unrelated.load().end_state).not.toBe('merged');
   });
 
   test('a label taken off ends the wait and the hold', () => {
