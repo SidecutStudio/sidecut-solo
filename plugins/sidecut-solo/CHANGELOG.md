@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.66.24] - 2026-12-11
+
+### Fixed
+
+- solo-test-plugin's paired runs now say to give the with-plugin arm the host's skill tool, leave connector tools out of both arms unless the task needs them, and compare the arms' tool lists before running.
+
 ## [0.66.21] - 2026-12-10
 
 ### Changed
