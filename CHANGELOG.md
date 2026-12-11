@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.66.18] - 2026-12-10
+
+### Fixed
+
+- `solo remote-state --version-path` now also refuses a version that another open pull request into the default branch already sets in the same file, naming that PR. The PRs are read from the remote's own GitHub repo; push first, since its own PR is known by its head commit or branch. Two PRs that bump to the same version both passed the base-branch check, and the second to merge published nothing new. Its own PR doesn't count. When the remote isn't on GitHub, or GitHub or those PRs can't be read, it says their versions went unchecked and adds `open_prs: "unchecked"`.
+
 ## [0.66.17] - 2026-12-10
 
 ### Fixed
