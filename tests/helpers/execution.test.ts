@@ -1,7 +1,7 @@
-import { existsSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { delimiter, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { run } from '../../src/helper/git/execution.ts';
 import { atomicJson, Store } from '../../src/helper/git/state.ts';
 import { makeRepo } from './fixture.ts';
@@ -89,6 +89,16 @@ describe('run', () => {
           /can't pass %, or a line break/,
         );
       expect(store.load().actions?.['refused-10']).toBeUndefined();
+      // The same goes for a .cmd file found in a folder whose name holds %NAME%.
+      const odd = join(repo, 'p%OS%q');
+      mkdirSync(odd);
+      writeFileSync(join(odd, 'odd.cmd'), `@"${process.execPath}" "%~dp0..\\args.js" %*\r\n`);
+      vi.stubEnv('PATH', `${odd}${delimiter}${process.env.PATH}`);
+      try {
+        await expect(run(store, 'odd', ['odd', 'plain'], 60)).rejects.toThrow(/can't pass %/);
+      } finally {
+        vi.unstubAllEnvs();
+      }
     },
   );
 

@@ -56,10 +56,17 @@ const cmdQuote = (word: string) =>
     ? word
     : `"${word.replace(/(\\*)"/g, '$1$1""').replace(/(\\+)$/, '$1$1')}"`;
 
-/** cmd.exe expands %NAME% even in quotes and ends the command at a line break, so those can't pass. */
+/**
+ * cmd.exe expands %NAME% even in quotes and ends the command at a line break, so those can't pass, in an argument
+ * or in the path of the .cmd file itself.
+ */
 function cmdSafe(argv: string[], cwd: string) {
   const found = WINDOWS ? findOnWindows(argv[0] ?? '', cwd) : undefined;
-  if (found && /\.(?:cmd|bat)$/i.test(found) && argv.some((word) => /[%\r\n]/.test(word)))
+  if (
+    found &&
+    /\.(?:cmd|bat)$/i.test(found) &&
+    [found, ...argv].some((word) => /[%\r\n]/.test(word))
+  )
     throw new WorkflowError(
       `${argv[0]} runs through cmd.exe on Windows, which can't pass %, or a line break, in an argument unchanged`,
     );

@@ -26,5 +26,10 @@ jobs:
           cache: npm
       # Solo needs Git for Windows' sh on PATH, as the README says; the image has it installed.
       - run: Add-Content -Path $env:GITHUB_PATH -Value 'C:\Program Files\Git\bin'
+      # The image's TEMP is the short name C:\Users\RUNNER~1\..., which Node keeps and Git writes in full, so the
+      # tests' temporary repos use the runner's own temp folder, which has no short name.
+      - run: |
+          Add-Content -Path $env:GITHUB_ENV -Value "TEMP=$env:RUNNER_TEMP"
+          Add-Content -Path $env:GITHUB_ENV -Value "TMP=$env:RUNNER_TEMP"
       - run: npm ci
       - run: npm run check

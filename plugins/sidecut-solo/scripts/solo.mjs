@@ -5358,7 +5358,7 @@ function findOnWindows(command2, cwd2) {
 var cmdQuote = (word) => /^[\w./:\\=@,+-]+$/.test(word) ? word : `"${word.replace(/(\\*)"/g, '$1$1""').replace(/(\\+)$/, "$1$1")}"`;
 function cmdSafe(argv, cwd2) {
   const found = WINDOWS ? findOnWindows(argv[0] ?? "", cwd2) : void 0;
-  if (found && /\.(?:cmd|bat)$/i.test(found) && argv.some((word) => /[%\r\n]/.test(word)))
+  if (found && /\.(?:cmd|bat)$/i.test(found) && [found, ...argv].some((word) => /[%\r\n]/.test(word)))
     throw new WorkflowError(
       `${argv[0]} runs through cmd.exe on Windows, which can't pass %, or a line break, in an argument unchanged`
     );
