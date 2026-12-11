@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.66.8] - 2026-12-10
+
+### Fixed
+
+- `solo automerge` and `solo merge` on a draft PR say it's a draft and name the step that readies it, `gh pr ready PR`, instead of reporting an unclear merge state. `solo automerge` refuses a draft at once, without waiting for checks its workflows may never start.
+
 ## [0.66.7] - 2026-12-10
 
 ### Fixed

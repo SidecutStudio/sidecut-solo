@@ -394,6 +394,40 @@ describe('solo automerge and wait-merge', () => {
     );
   });
 
+  test('refuses a draft PR and names the step that readies it', () => {
+    const repo = soloRepo();
+    const head = git(repo, ['rev-parse', 'HEAD']);
+    reviewed(repo, head);
+    const calls = fakeGh([
+      { args: ['api', PR], replies: [{ stdout: { ...rest(head, false, 'draft'), draft: true } }] },
+      checks(null),
+      {
+        args: ['api', 'repos/{owner}/{repo}/branches/main/protection/required_status_checks'],
+        replies: [{ stdout: { contexts: ['gate'] } }],
+      },
+      handOff,
+      statuses,
+    ]);
+    const draft = automerge(repo, '--no-wait');
+    expect(draft.code).toBe(2);
+    expect(draft.stderr).toContain('PR 461 is a draft');
+    expect(draft.stderr).toContain('`gh pr ready 461`');
+    expect(draft.stderr).not.toContain('GitHub reports this PR as draft');
+    expect(calls().some((call) => call[0] === 'pr' && call[1] === 'merge')).toBe(false);
+    // With a merge label too, and with its check never created, it refuses at once: no label, no wait.
+    const labelled = fakeGh([
+      { args: ['api', PR], replies: [{ stdout: { ...rest(head, false, 'draft'), draft: true } }] },
+      { args: ['api', '--paginate', '--slurp'], replies: [{ stdout: [{ check_runs: [] }] }] },
+      { args: ['api'], replies: [{ stdout: { statuses: [], workflow_runs: [] } }] },
+    ]);
+    const started = Date.now();
+    const label = automerge(repo, '--label', 'automerge', '--timeout', '30');
+    expect(label.code).toBe(2);
+    expect(label.stderr).toContain('PR 461 is a draft');
+    expect(Date.now() - started).toBeLessThan(15_000);
+    expect(labelled().some((call) => call.some((arg) => arg.includes('/labels')))).toBe(false);
+  });
+
   test('refuses what auto-merge would merge at once, a missing check and a stacked PR', () => {
     const repo = soloRepo();
     const head = git(repo, ['rev-parse', 'HEAD']);

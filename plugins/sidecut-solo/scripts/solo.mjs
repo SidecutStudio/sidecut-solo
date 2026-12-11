@@ -3397,6 +3397,7 @@ function viewPr(repo, pr) {
     state: raw?.merged_at ? "MERGED" : String(raw?.state ?? "").toUpperCase(),
     mergeable: raw?.mergeable === true ? "MERGEABLE" : raw?.mergeable === false ? "CONFLICTING" : "UNKNOWN",
     mergeStateStatus: String(raw?.mergeable_state ?? "unknown").toUpperCase(),
+    isDraft: raw?.draft === true,
     mergeCommit: raw?.merged_at && raw.merge_commit_sha ? { oid: raw.merge_commit_sha } : null
   };
 }
@@ -3607,12 +3608,16 @@ function gate(head, evidence, authorized, review, maxAgeSeconds = 300) {
   }
   const pr = evidence?.pr ?? {};
   if (pr.headRefOid !== head || pr.state !== "OPEN") reasons.push("PR is not open at current HEAD");
-  if (pr.mergeable !== "MERGEABLE" || pr.mergeStateStatus !== "CLEAN") {
+  if (pr.isDraft) reasons.push(draftReason(String(pr.number ?? "")));
+  else if (pr.mergeable !== "MERGEABLE" || pr.mergeStateStatus !== "CLEAN") {
     reasons.push("PR mergeability is not confirmed clean");
   }
   if (review.head !== head) reasons.push("review does not cover current HEAD");
   reasons.push(...reviewProblems(review));
   return { allowed: !reasons.length, reasons, head };
+}
+function draftReason(pr) {
+  return `PR ${pr} is a draft, which GitHub won't merge: mark it ready for review with \`gh pr ready ${pr}\`, then run this again`;
 }
 function openPrs(repo, pr) {
   const api = prApi(pr);
@@ -4471,7 +4476,7 @@ async function createdChecks(repo, pr, options, until) {
       failures = 0;
       const view = got.seen.pr;
       const head = got.seen.head;
-      const blocked = options.problems.length > 0 || view.state !== "OPEN" || view.mergeStateStatus === "DIRTY" || !loadReview(repo, head) || got.seen.required_checks.some(
+      const blocked = options.problems.length > 0 || view.state !== "OPEN" || view.isDraft === true || view.mergeStateStatus === "DIRTY" || !loadReview(repo, head) || got.seen.required_checks.some(
         (check) => ["fail", "cancel", "skipping"].includes(String(check.bucket))
       );
       const done = (end = {}) => ({
@@ -4559,7 +4564,8 @@ async function automerge(repo, pr, options) {
     );
   const state = String(seen.pr.mergeStateStatus ?? "");
   const ready = !options.label && state === "CLEAN" && seen.required_checks.length > 0 && seen.required_checks.every((check) => check.bucket === "pass");
-  if (!ready && !options.label && ["CLEAN", "UNSTABLE", "HAS_HOOKS"].includes(state))
+  if (seen.pr.isDraft) reasons.push(draftReason(prNumber(pr)));
+  else if (!ready && !options.label && ["CLEAN", "UNSTABLE", "HAS_HOOKS"].includes(state))
     reasons.push(
       `GitHub would merge this PR at once (${state.toLowerCase()}), since nothing makes it wait for the required checks: merge it with solo merge once they pass`
     );
