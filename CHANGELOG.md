@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.66.6] - 2026-12-10
+
+### Fixed
+
+- `solo merge` on a stacked PR that GitHub already merged into the branch below it now refuses and says the change isn't on the base branch yet, instead of recording it as delivered.
+
 ## [0.66.5] - 2026-12-10
 
 ### Fixed
