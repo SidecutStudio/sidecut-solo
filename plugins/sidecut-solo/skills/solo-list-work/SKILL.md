@@ -4,11 +4,10 @@ description: "Shows unfinished work and what could be lost. Use when the user as
 argument-hint: "[branch, PR or question]"
 allowed-tools:
   - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" config *)
-  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" inventory *)
   - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" merged *)
   - mcp__plugin_sidecut-solo_solo__get_settings
-  - mcp__plugin_sidecut-solo_solo__get_work_state
   - mcp__plugin_sidecut-solo_solo__list_merged_branches
+  - mcp__plugin_sidecut-solo_solo__get_work_state
 ---
 
 # List work
@@ -20,7 +19,7 @@ Inspect the project's current work without changing it. Explain ownership, unfin
 ## Steps
 
 1. Inventory the branch, head, worktrees, dirty and untracked files, branches, upstreams and open PRs.
-2. Use `get_work_state` and `list_merged_branches`, or the helper's `solo inventory` and `solo merged --into REF` commands. `inventory` doesn't fetch, so its upstream counts reflect the last fetch. `merged` checks local branches, including squash merges.
+2. Use `get_work_state` and `list_merged_branches`. `get_work_state` doesn't fetch, so its upstream counts reflect the last fetch. `list_merged_branches` checks local branches, including squash merges.
 3. Verify provider PR and CI state separately on the exact current PR head. Name the repository in every provider command, with `--repo OWNER/REPO` or a `repos/OWNER/REPO/` path. Use REST endpoints through `gh api` when GraphQL is unavailable.
 4. Distinguish local evidence from provider state. State when remote references are stale. A fetch updates remote references, so disclose any authorized fetch; a read-only investigator never fetches.
 5. Classify the work:

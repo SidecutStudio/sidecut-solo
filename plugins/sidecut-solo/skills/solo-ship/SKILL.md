@@ -5,16 +5,14 @@ argument-hint: "[PR number or branch]"
 allowed-tools:
   - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" config *)
   - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" docs-check *)
-  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" inventory *)
-  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" user-facing *)
   - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" authorization *)
   - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" merged *)
   - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" checks *)
   - mcp__plugin_sidecut-solo_solo__get_settings
-  - mcp__plugin_sidecut-solo_solo__get_work_state
-  - mcp__plugin_sidecut-solo_solo__get_user_facing_changes
   - mcp__plugin_sidecut-solo_solo__list_merged_branches
   - mcp__plugin_sidecut-solo_solo__get_pr_checks
+  - mcp__plugin_sidecut-solo_solo__get_work_state
+  - mcp__plugin_sidecut-solo_solo__get_user_facing_changes
 ---
 
 # Ship
@@ -28,16 +26,16 @@ Bring the requested work to a verified end state while preserving everything the
 1. Read repository instructions and the settings' base branch, checks, merge policy and release process. Explain overlapping work before changing it.
 2. Fetch current remote state. Use `solo remote-state`, adding `--version-path MANIFEST` for each versioned output. Check version collisions with the base and with other open PRs before delivery.
 3. If remote access fails, report remote state as unverified. Do not claim the branch is current or ready.
-4. Call `get_work_state`, or run `solo inventory`. Inspect every worktree, dirty file, untracked file, local-only commit and provider PR. Separate task-owned, user-owned, unique and unknown work.
+4. Call `get_work_state`. Inspect every worktree, dirty file, untracked file, local-only commit and provider PR. Separate task-owned, user-owned, unique and unknown work.
 5. Resume existing task records and reconcile uncertain actions against Git and the provider. Follow Recover interrupted work below. Never repeat an uncertain commit or merge blindly.
 6. Establish remaining work and its acceptance checks. Use solo-debug, solo-plan or solo-build as needed within existing authorization.
 7. Resolve conflicts while preserving unrelated edits. Rerun checks after resolutions. Ask before including unknown ownership or overlapping changes.
 8. Confirm review and test results cover the current head. Fill missing coverage with `solo-review-code` at the suggested level and `solo-test-product` for runtime behavior.
 9. Run `solo docs-check` on the head. Fix the problems this change caused, such as a doc it edited or a path or script it renamed or removed, and report the rest without blocking.
    In a plugin repo that follows the Agentskills house style, list the tree each plugin ships (`git ls-files plugins/<id>`), check it against the house style's Plugin layout and report every file outside it. A file outside the layout passes only when the CHANGELOG names that exact path as kept; any other one blocks delivery until it is removed or named. Of the checker's own findings, only blocking ones block delivery.
-   Call `get_user_facing_changes`, or run `solo user-facing`, and use solo-review-screens when needed. Record unavailable design coverage and its reason. Open Critical design findings block delivery.
+   Call `get_user_facing_changes` and use solo-review-screens when needed. Record unavailable design coverage and its reason. Open Critical design findings block delivery.
 10. After fixes, review the new head as solo-review-code's after-fixes rules say. Name only workers that actually reviewed it. A same-agent reread remains same-agent, including heads that only merge main.
-11. Push through `solo push` and confirm that the PR head matches. Check the PR title follows `commit_style`. Save the review of that head with `solo review`, stating its level, then call `get_pr_checks` with `reviewedHead`, or run `solo checks PR --reviewed-head SHA`, for that exact commit.
+11. Push through `solo push` and confirm that the PR head matches. Check the PR title follows `commit_style`. Save the review of that head with `solo review`, stating its level, then call `get_pr_checks` with `reviewedHead` for that exact commit.
 12. Require every configured check to pass. Missing, queued, skipped, cancelled, pending or failed checks block merge. Continue independent work while blocked. When a required check fails, repair it as Repair a failed check below describes: at most two rounds, and one rerun of a flaky job.
 13. Inspect automatic release, deployment and publication effects. Resolve existing merge, publication and host permission using `solo authorization`. Follow [delivery.md](references/delivery.md).
 14. Merge through `solo merge`, which reads the saved review and refuses commits made after it. For stacked PRs, follow the order in [delivery.md](references/delivery.md#stacked-prs). When a label or GitHub auto-merge does the merge, hand it over with `solo automerge PR` instead, which checks the same review and permission, then waits; go on to step 15 when it returns, and run `solo wait-merge PR` after a timeout. The turn guard won't let the turn end on a handoff nothing waits on.

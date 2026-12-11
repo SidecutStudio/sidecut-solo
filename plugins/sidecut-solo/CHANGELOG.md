@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.66.21] - 2026-12-11
+
+### Changed
+
+- One table, `references/tools.md`, now pairs each need with its Solo tool and the helper command to run where the host has no Solo tools. Skills call the tool and point to the table instead of repeating the command beside it.
+
 ## [0.66.20] - 2026-12-10
 
 ### Fixed

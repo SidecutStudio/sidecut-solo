@@ -4,7 +4,6 @@ description: "Implements a requested change and checks its behavior. Use when a 
 argument-hint: "[change to make]"
 allowed-tools:
   - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" config *)
-  - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" user-facing *)
   - mcp__plugin_sidecut-solo_solo__get_settings
   - mcp__plugin_sidecut-solo_solo__get_user_facing_changes
 ---
@@ -25,7 +24,7 @@ Make the requested change using the project's own patterns and checks.
 6. Run a focused check after each slice. Add tests that protect behavior someone could break. Skip new tests for trivial copy edits or checks that repeat implementation.
 7. Stop adding features when a check fails. Resolve build problems below says what to do next.
 8. Read your diff and simplify it as Simplify the diff below says, then run the repository's full required checks on the final result. Continue independent work.
-9. Use solo-test-product for behavior the checks cannot prove. Call `get_user_facing_changes`, or run `solo user-facing`, for design coverage and the review level. Inspect visible changes rendered, using solo-review-screens.
+9. Use solo-test-product for behavior the checks cannot prove. Call `get_user_facing_changes` for design coverage and the review level. Inspect visible changes rendered, using solo-review-screens.
 10. Use solo-review-code at that level. Verify review claims before applying fixes.
 11. Review the changed head after fixes. If starting from a design, follow Build from a design below and report intentional differences.
 12. Commit only this task's changes using repository conventions, in the settings' `commit_style`. Use `solo push` to confirm the remote tip. Open a PR when the repository uses them, titled in that style.
