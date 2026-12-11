@@ -1418,3 +1418,32 @@ describe('named skills', () => {
     }
   });
 });
+
+describe('a merge that publishes', () => {
+  const commit = 'a'.repeat(40);
+  const publishing = (repo: string, extra: Record<string, unknown> = {}) => {
+    mkdirSync(handoffs(repo), { recursive: true });
+    writeFileSync(
+      join(handoffs(repo), 'publish-461.json'),
+      JSON.stringify({ ref: '461', merge_commit: commit, worktree: repo, blocks: 0, ...extra }),
+    );
+  };
+
+  // The session this guards against: merge, start the release wait in the background, end the turn.
+  test('holds the turn until something waits on the runs its merge commit started', () => {
+    const repo = soloRepo();
+    const home = scratch();
+    publishing(repo);
+    const refused = hook(stop(repo), home);
+    expect(refused?.decision).toBe('block');
+    expect(refused?.reason).toContain(`solo wait-runs ${commit}`);
+    expect(refused?.reason).toContain('merging publishes');
+  });
+
+  test('a live wait-runs lets the turn end', () => {
+    const repo = soloRepo();
+    const home = scratch();
+    publishing(repo, { waiter: { pid: sleeper(), at: 'now', until: later(60_000) } });
+    expect(hook(stop(repo), home)).toBeNull();
+  });
+});

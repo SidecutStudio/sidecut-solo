@@ -26,6 +26,7 @@ import {
   worktreeStart,
 } from './delivery/delivery.ts';
 import { automerge, handOff, waitMerge } from './delivery/handoff.ts';
+import { notePublishing, waitRuns } from './delivery/publish.ts';
 import { run } from './git/execution.ts';
 import {
   freshRemoteState,
@@ -329,6 +330,19 @@ const COMMANDS: Record<string, Spec> = {
       ...REQUIRE,
     },
     positionals: ['pr'],
+  },
+  'wait-runs': {
+    help: 'Wait for the workflow runs a merge commit started (a release, a tag) to finish, then say how they ended',
+    options: {
+      timeout: { kind: 'string', about: 'seconds to wait before giving up (default 1800)' },
+      interval: { kind: 'string', about: 'seconds between reads (default 30)' },
+      settle: {
+        kind: 'string',
+        about:
+          'seconds with every run finished and none new before it counts as done (default 120)',
+      },
+    },
+    positionals: ['commit'],
   },
   handoff: {
     help: 'Pass the wait on a PR handed to automerge to another session, so the turn guard here lets go',
@@ -1020,40 +1034,59 @@ async function main(argv: string[]): Promise<number> {
       result = next ? { ...seen, next } : seen;
       break;
     }
-    case 'automerge':
-      result = noteMerge(
+    case 'automerge': {
+      const resolved = permission();
+      result = notePublishing(
         repo,
-        explicitTask,
-        await automerge(repo, positional(0), {
-          label: args.label as string | undefined,
-          method: (args.method as string) ?? settings.merge_method ?? DEFAULTS.merge_method,
-          problems: mergeProblems(permission()),
-          policy: settings.review as ReviewPolicy | undefined,
-          require: required,
-          base: settings.base_branch,
-          wait: !args['no-wait'],
-          timeoutS: Number(args.timeout ?? 540),
-          intervalS: Number(args.interval ?? 30),
-          runsDueS: Number(args['runs-due'] ?? 180),
-        }),
+        noteMerge(
+          repo,
+          explicitTask,
+          await automerge(repo, positional(0), {
+            label: args.label as string | undefined,
+            method: (args.method as string) ?? settings.merge_method ?? DEFAULTS.merge_method,
+            problems: mergeProblems(resolved),
+            publicationEffect: resolved.publication_effect,
+            policy: settings.review as ReviewPolicy | undefined,
+            require: required,
+            base: settings.base_branch,
+            wait: !args['no-wait'],
+            timeoutS: Number(args.timeout ?? 540),
+            intervalS: Number(args.interval ?? 30),
+            runsDueS: Number(args['runs-due'] ?? 180),
+          }),
+        ),
+        resolved.publication_effect,
+      );
+      break;
+    }
+    case 'wait-runs':
+      result = await waitRuns(
+        repo,
+        positional(0),
+        Number(args.timeout ?? 1800),
+        Number(args.interval ?? 30),
+        Number(args.settle ?? 120),
       );
       break;
     case 'handoff':
       result = handOff(repo, positional(0), args.to as string, args.worktree as string | undefined);
       break;
-    case 'wait-merge':
-      result = noteMerge(
+    case 'wait-merge': {
+      const waited = await waitMerge(
         repo,
-        explicitTask,
-        await waitMerge(
-          repo,
-          positional(0),
-          required,
-          Number(args.timeout ?? 540),
-          Number(args.interval ?? 30),
-        ),
+        positional(0),
+        required,
+        Number(args.timeout ?? 540),
+        Number(args.interval ?? 30),
+      );
+      // The handoff kept what merging publishes; a record from before it was kept, the settings say.
+      result = notePublishing(
+        repo,
+        noteMerge(repo, explicitTask, waited),
+        waited.publication_effect ?? settings.publication_effect,
       );
       break;
+    }
     case 'gate': {
       const resolved = permission();
       result = {
@@ -1138,15 +1171,19 @@ async function main(argv: string[]): Promise<number> {
         // A merge always runs under a task record, so a crash mid-merge is recoverable; a short
         // task gets one here instead of being refused.
         ensureRecord(`Merge PR ${positional(0)}`, 'merging', 'this merge');
-        result = merge(
-          store,
-          positional(0),
-          resolved.merge_authorized,
-          review,
-          (args.method as string) ?? settings.merge_method ?? DEFAULTS.merge_method,
-          required,
-          problems,
-          settings.base_branch,
+        result = notePublishing(
+          repo,
+          merge(
+            store,
+            positional(0),
+            resolved.merge_authorized,
+            review,
+            (args.method as string) ?? settings.merge_method ?? DEFAULTS.merge_method,
+            required,
+            problems,
+            settings.base_branch,
+          ),
+          resolved.publication_effect,
         );
       } else if (command === 'worktree') {
         if (args.adopt && args.ref !== undefined)

@@ -1,8 +1,8 @@
 import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
 
 // src/helper/solo.ts
-import { existsSync as existsSync12, readFileSync as readFileSync13, realpathSync as realpathSync7 } from "node:fs";
-import { join as join15, resolve as resolve8 } from "node:path";
+import { existsSync as existsSync13, readFileSync as readFileSync14, realpathSync as realpathSync7 } from "node:fs";
+import { join as join16, resolve as resolve8 } from "node:path";
 import { cwd } from "node:process";
 
 // src/helper/settings/config.ts
@@ -1647,10 +1647,10 @@ function resolvePin(host, pin, effort, lister) {
   return { resolved: { model: pin, effort: own ?? effort, from: "pin", check: "listed" } };
 }
 var pinOf = (settings, host) => (settings[PIN_KEYS[host]] ?? "").trim();
-function cachedLister(read2 = readHostList) {
+function cachedLister(read3 = readHostList) {
   const seen = /* @__PURE__ */ new Map();
   return (host) => {
-    if (!seen.has(host)) seen.set(host, read2(host));
+    if (!seen.has(host)) seen.set(host, read3(host));
     return seen.get(host);
   };
 }
@@ -1926,26 +1926,26 @@ function pinsOldAgentskills(root) {
     const [major, minor] = [Number(match[1]), Number(match[2])];
     return major < 2 || major === 2 && minor < 28;
   };
-  const read2 = (file) => {
+  const read3 = (file) => {
     try {
       return JSON.parse(readFileSync2(join2(root, file), "utf8"));
     } catch {
       return void 0;
     }
   };
-  const installed = old(read2("node_modules/sidecut-agentskills/package.json")?.version);
+  const installed = old(read3("node_modules/sidecut-agentskills/package.json")?.version);
   if (installed !== void 0) return installed;
   const locked2 = old(
-    read2("package-lock.json")?.packages?.["node_modules/sidecut-agentskills"]?.version
+    read3("package-lock.json")?.packages?.["node_modules/sidecut-agentskills"]?.version
   );
   if (locked2 !== void 0) return locked2;
-  const pkg = read2("package.json");
+  const pkg = read3("package.json");
   const spec = String(
     pkg?.devDependencies?.["sidecut-agentskills"] ?? pkg?.dependencies?.["sidecut-agentskills"] ?? ""
   );
   return old(/#(v\d+\.\d+\.\d+)$/.exec(spec)?.[1] ?? spec) ?? false;
 }
-function newSettings(read2, preferences) {
+function newSettings(read3, preferences) {
   const entry = (key, file) => ({
     key,
     file,
@@ -1954,12 +1954,12 @@ function newSettings(read2, preferences) {
     ...CHOICES[key] ? { choices: CHOICES[key] } : {}
   });
   const out = [];
-  const team = read2.get(LAYERS[0]);
+  const team = read3.get(LAYERS[0]);
   if (team) {
     for (const [key, { template: template2 }] of Object.entries(KEY_ARRIVALS))
       if (template2 > team.version && !team.keys.has(key)) out.push(entry(key, LAYERS[0]));
   }
-  const personal = read2.get(preferences);
+  const personal = read3.get(preferences);
   if (personal) {
     for (const [key, { template: template2 }] of Object.entries(KEY_ARRIVALS))
       if (PERSONAL_KEYS.has(key) && template2 > personal.version && !personal.keys.has(key))
@@ -1988,7 +1988,7 @@ function load(repo) {
       `${stale.join(" and ")}: no longer read; settings now live in .solo/config.toml (move them with \`solo config --migrate\`)`
     );
   }
-  const read2 = /* @__PURE__ */ new Map();
+  const read3 = /* @__PURE__ */ new Map();
   const sources = /* @__PURE__ */ Object.create(null);
   const accepted = [];
   for (const name of [preferences, ...LAYERS]) {
@@ -1999,7 +1999,7 @@ function load(repo) {
     try {
       const text = readFileSync2(path, "utf8");
       data = parse(text);
-      read2.set(name, { version: templateVersionOf(text) ?? 1, keys: new Set(Object.keys(data)) });
+      read3.set(name, { version: templateVersionOf(text) ?? 1, keys: new Set(Object.keys(data)) });
     } catch (error) {
       found.push(`${name}: can't be read (${error.message})`);
       continue;
@@ -2036,7 +2036,7 @@ function load(repo) {
   };
   if (Object.keys(sources).length) result.sources = { ...sources };
   ACCEPTED.set(result, accepted);
-  const added = newSettings(read2, preferences);
+  const added = newSettings(read3, preferences);
   if (added.length) result.new_settings = added;
   if (userPreferences) result.user_preferences = userPreferences;
   if (moveNeeded) result.move_needed = true;
@@ -3715,7 +3715,7 @@ function commitChecks(repo, pr, current, names) {
 function protectedChecks(repo, pr, base) {
   const api = prApi(pr);
   const branch = encodeURIComponent(base);
-  const read2 = (path) => {
+  const read3 = (path) => {
     try {
       return gh(repo, ["api", ...api.host, `${api.repoPath}/${path}`]);
     } catch (error) {
@@ -3723,8 +3723,8 @@ function protectedChecks(repo, pr, base) {
       throw error;
     }
   };
-  const classic = read2(`branches/${branch}/protection/required_status_checks`);
-  const listed2 = read2(`rules/branches/${branch}?per_page=100`);
+  const classic = read3(`branches/${branch}/protection/required_status_checks`);
+  const listed2 = read3(`rules/branches/${branch}?per_page=100`);
   const rules = Array.isArray(listed2) ? listed2 : [];
   return [
     .../* @__PURE__ */ new Set([
@@ -4571,6 +4571,7 @@ async function waitMerge(repo, pr, require2, timeoutS, intervalS) {
           status: moved ? "merged-unreviewed" : "merged",
           ...reviewed ? { handed_off_from: String(handoff.worktree) } : {},
           ...view.mergeCommit?.oid ? { merge_commit: view.mergeCommit.oid } : {},
+          ...typeof handoff.publication_effect === "string" ? { publication_effect: handoff.publication_effect } : {},
           next: moved ? `It merged at ${seen.head.slice(0, 12)}, not the reviewed ${handedHead.slice(0, 12)}: review ${handedHead.slice(0, 12)}..${seen.head.slice(0, 12)} now and tell the user what merged unreviewed and what you found, before the steps after the merge.` : "Carry on with the steps after the merge: confirm the merged head, then every requested release, deployment and cleanup."
         };
       } else if (view.state === "CLOSED") {
@@ -4648,7 +4649,7 @@ async function waitMerge(repo, pr, require2, timeoutS, intervalS) {
   return result;
 }
 function readChecks(repo, pr, require2) {
-  const missing = (read2) => read2.required_checks.filter((check) => check.bucket === "missing").map((check) => String(check.name));
+  const missing = (read3) => read3.required_checks.filter((check) => check.bucket === "missing").map((check) => String(check.name));
   const seen = collectChecks(repo, pr, require2);
   if (!missing(seen).length) return { seen, awaited: [], noRuns: false };
   const runs = workflowRuns(repo, pr, seen.head);
@@ -4885,6 +4886,7 @@ async function automerge(repo, pr, options) {
     // Without it, handing the PR back after a failed check would use the default method.
     ...options.label ? {} : { method: options.method },
     worktree: git(repo, ["rev-parse", "--show-toplevel"]),
+    ...options.publicationEffect ? { publication_effect: options.publicationEffect } : {},
     at: now(),
     blocks: 0
   });
@@ -4971,6 +4973,136 @@ function handOff(repo, pr, to, worktree) {
     ...moved ? { worktree: moved } : {},
     next: `Tell ${session} to run solo wait-merge ${number}${moved ? ` from ${moved}` : ""} and carry on with the steps after the merge. This session's turn guard no longer holds it for PR ${number}; don't wait on it here too.`
   };
+}
+
+// src/helper/delivery/publish.ts
+import { existsSync as existsSync8, readdirSync as readdirSync4, readFileSync as readFileSync7, rmSync as rmSync4 } from "node:fs";
+import { join as join9 } from "node:path";
+var SHA2 = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
+var GRACE_MS2 = 6e4;
+var handoffDir = (repo) => join9(commonDir(repo), "solo-handoffs");
+function read2(path) {
+  try {
+    return JSON.parse(readFileSync7(path, "utf8"));
+  } catch {
+    return {};
+  }
+}
+function notePublishing(repo, outcome, effect) {
+  const seen = outcome;
+  const merged = seen.status === "merged" || seen.state === "MERGED" || seen.already_merged === true;
+  const commit = String(seen.merge_commit ?? seen.mergeCommit?.oid ?? "");
+  const pr = String(seen.pr ?? seen.number ?? "");
+  if (effect !== "automatic" || !merged || !SHA2.test(commit) || !/^[1-9][0-9]*$/.test(pr))
+    return outcome;
+  atomicJson(join9(handoffDir(repo), `publish-${pr}.json`), {
+    ref: pr,
+    merge_commit: commit,
+    worktree: git(repo, ["rev-parse", "--show-toplevel"]),
+    at: now(),
+    blocks: 0
+  });
+  const step = `Merging publishes: run \`solo wait-runs ${commit}\` to wait for the runs its merge commit started (a release, a tag), then confirm each requested release, tag, asset and deployment.`;
+  const before = typeof seen.next === "string" ? `${seen.next} ` : "";
+  return { ...outcome, publishing: commit, next: `${before}${step}` };
+}
+function runsFor(repo, commit) {
+  const listed2 = spawn(
+    [
+      ...["gh", "run", "list", "--commit", commit, "--limit", "100"],
+      ...["--json", "name,status,conclusion,event,url"]
+    ],
+    repo,
+    void 0,
+    6e4
+  );
+  if (listed2.code)
+    throw new WorkflowError(
+      `wait-runs: GitHub's runs for ${commit.slice(0, 12)} couldn't be read: ${(listed2.stderr || listed2.stdout).trim().slice(0, 300)}`
+    );
+  const runs = JSON.parse(listed2.stdout || "[]");
+  return runs.map((run3) => ({
+    name: String(run3.name ?? ""),
+    status: String(run3.status ?? ""),
+    conclusion: String(run3.conclusion ?? ""),
+    event: String(run3.event ?? ""),
+    url: String(run3.url ?? "")
+  }));
+}
+var sleep2 = (ms) => new Promise((done) => setTimeout(done, ms));
+function recordsFor(repo, commit) {
+  const dir = handoffDir(repo);
+  if (!existsSync8(dir)) return [];
+  return readdirSync4(dir).filter((name) => /^publish-[1-9][0-9]*\.json$/.test(name)).map((name) => join9(dir, name)).filter((path) => read2(path).merge_commit === commit);
+}
+async function waitRuns(repo, commit, timeoutS, intervalS, settleS) {
+  if (!SHA2.test(commit)) throw new WorkflowError("wait-runs: give the merge commit as a full SHA");
+  if (!(timeoutS > 0) || !(intervalS > 0) || !(settleS >= 0))
+    throw new WorkflowError("--timeout and --interval must be positive and --settle not negative");
+  const started = Date.now();
+  const deadline = started + timeoutS * 1e3;
+  const paths = recordsFor(repo, commit);
+  const until = new Date(deadline + GRACE_MS2).toISOString();
+  for (const path of paths)
+    atomicJson(path, { ...read2(path), waiter: { pid: process.pid, at: now(), until } });
+  const finish = () => {
+    for (const path of paths) rmSync4(path, { force: true });
+  };
+  let quietSince = started;
+  let seen = "";
+  try {
+    for (; ; ) {
+      const runs = runsFor(repo, commit);
+      const open = runs.filter((run3) => run3.status !== "completed");
+      const state = JSON.stringify(runs.map((run3) => [run3.name, run3.status, run3.conclusion]));
+      if (state !== seen || open.length) quietSince = Date.now();
+      seen = state;
+      const settled = !open.length && Date.now() - quietSince >= settleS * 1e3;
+      if (settled && !runs.length) {
+        finish();
+        return {
+          status: "no-runs",
+          commit,
+          runs,
+          next: `GitHub started no workflow run for ${commit.slice(0, 12)}. Check whatever publishes outside GitHub Actions, then confirm each requested release, tag and deployment.`
+        };
+      }
+      if (settled) {
+        finish();
+        const failed = runs.filter(
+          (run3) => !["success", "skipped", "neutral"].includes(run3.conclusion)
+        );
+        return failed.length ? {
+          status: "runs-failed",
+          commit,
+          runs,
+          next: `${failed.map((run3) => `${run3.name} (${run3.conclusion || run3.status})`).join(", ")} didn't pass on the merge commit: read ${failed.length > 1 ? "their logs" : "its log"} (${failed.map((run3) => run3.url).join(", ")}) and tell the user what didn't publish.`
+        } : {
+          status: "runs-passed",
+          commit,
+          runs,
+          next: "Every run the merge commit started passed. A passing run proves no release on its own: confirm each requested release, tag, asset and deployment."
+        };
+      }
+      if (Date.now() + intervalS * 1e3 > deadline)
+        return {
+          status: "timeout",
+          commit,
+          runs,
+          next: open.length ? `Still running: ${open.map((run3) => run3.name).join(", ")}. Run solo wait-runs ${commit} again to keep waiting.` : `Every run has finished, but a later one may still start. Run solo wait-runs ${commit} again to be sure.`
+        };
+      await sleep2(intervalS * 1e3);
+    }
+  } finally {
+    for (const path of paths) {
+      if (!existsSync8(path)) continue;
+      const record = read2(path);
+      if (record.waiter?.pid === process.pid) {
+        delete record.waiter;
+        atomicJson(path, record);
+      }
+    }
+  }
 }
 
 // src/helper/git/execution.ts
@@ -5092,9 +5224,9 @@ async function run(store, key, argv, timeout = 120) {
 }
 
 // src/helper/review/qa.ts
-import { readFileSync as readFileSync7 } from "node:fs";
-import { join as join9 } from "node:path";
-var SCHEMAS = join9(pluginRoot, "assets", "qa");
+import { readFileSync as readFileSync8 } from "node:fs";
+import { join as join10 } from "node:path";
+var SCHEMAS = join10(pluginRoot, "assets", "qa");
 function typeMatches(type, value) {
   if (type === "null") return value === null;
   if (type === "array") return Array.isArray(value);
@@ -5160,7 +5292,7 @@ function schemaErrors(schema2, value, at = "$") {
   return errors;
 }
 function schema(name) {
-  return JSON.parse(readFileSync7(join9(SCHEMAS, `${name}.schema.json`), "utf8"));
+  return JSON.parse(readFileSync8(join10(SCHEMAS, `${name}.schema.json`), "utf8"));
 }
 var STATUSES = ["pass", "fail", "blocked", "not_run"];
 function summaryStatus(checks) {
@@ -5292,7 +5424,7 @@ function comparePair(withRun, withoutRun) {
   return lines;
 }
 function qaCommand(command2, paths) {
-  const [scenario, ...runs] = paths.map((path) => JSON.parse(readFileSync7(path, "utf8")));
+  const [scenario, ...runs] = paths.map((path) => JSON.parse(readFileSync8(path, "utf8")));
   const [first, second] = runs;
   const compare = command2 === "qa-compare";
   const found = compare ? pairProblems(scenario, first, second) : runProblems(scenario, first);
@@ -5308,12 +5440,12 @@ function qaCommand(command2, paths) {
 }
 
 // src/helper/settings/docs.ts
-import { existsSync as existsSync9, readdirSync as readdirSync5, readFileSync as readFileSync9, statSync as statSync2 } from "node:fs";
-import { dirname as dirname3, join as join11, normalize as normalize2, relative as relative2 } from "node:path";
+import { existsSync as existsSync10, readdirSync as readdirSync6, readFileSync as readFileSync10, statSync as statSync2 } from "node:fs";
+import { dirname as dirname3, join as join12, normalize as normalize2, relative as relative2 } from "node:path";
 
 // src/helper/settings/names.ts
-import { existsSync as existsSync8, readdirSync as readdirSync4, readFileSync as readFileSync8, statSync } from "node:fs";
-import { basename as basename2, join as join10 } from "node:path";
+import { existsSync as existsSync9, readdirSync as readdirSync5, readFileSync as readFileSync9, statSync } from "node:fs";
+import { basename as basename2, join as join11 } from "node:path";
 var SOLO_SKILLS = [
   "solo",
   "solo-decide",
@@ -5433,14 +5565,14 @@ var RETIRED_SETTINGS = [
 var CURRENT_AFTER = /^(?::start|:end|-owner| marker|\/(?:TASK|<task>))/;
 var CURRENT_DIR = /(?:\.git\/|state\/|\)\/|_HOME\/|\$\{?[A-Z_]*STATE[A-Z_]*\}?\/)$/;
 function manifest() {
-  const data = JSON.parse(readFileSync8(join10(pluginRoot, ".codex-plugin", "plugin.json"), "utf8"));
+  const data = JSON.parse(readFileSync9(join11(pluginRoot, ".codex-plugin", "plugin.json"), "utf8"));
   const name = String(data.name);
   const repository = String(data.repository ?? "").replace(/^https:\/\/github\.com\//, "").replace(/\.git$/, "");
-  const skills = readdirSync4(join10(pluginRoot, "skills")).filter(
-    (entry) => existsSync8(join10(pluginRoot, "skills", entry, "SKILL.md"))
+  const skills = readdirSync5(join11(pluginRoot, "skills")).filter(
+    (entry) => existsSync9(join11(pluginRoot, "skills", entry, "SKILL.md"))
   );
-  const agentDir = join10(pluginRoot, "codex", "agents");
-  const agents = (existsSync8(agentDir) ? readdirSync4(agentDir) : []).filter((entry) => entry.endsWith(".toml")).map((entry) => entry.replace(/\.toml$/, ""));
+  const agentDir = join11(pluginRoot, "codex", "agents");
+  const agents = (existsSync9(agentDir) ? readdirSync5(agentDir) : []).filter((entry) => entry.endsWith(".toml")).map((entry) => entry.replace(/\.toml$/, ""));
   const owner = repository.split("/")[0] || "SidecutStudio";
   return {
     name,
@@ -5536,11 +5668,11 @@ function retiredNames(repo) {
   const legacy = Boolean(load(root).move_needed);
   const findings2 = [];
   for (const file of files) {
-    const path = join10(root, file);
+    const path = join11(root, file);
     let text;
     try {
       if (!statSync(path).isFile() || statSync(path).size > 1e6) continue;
-      text = readFileSync8(path, "utf8");
+      text = readFileSync9(path, "utf8");
     } catch {
       continue;
     }
@@ -5569,13 +5701,13 @@ var NOT_DOCS = /^(?:CHANGELOG|LICENSE|NOTICE)[^/]*$/i;
 var ABBREVIATIONS = /\b(?:e\.g|i\.e|etc|vs|cf|approx|no|Mr|Ms|Dr|St)\.$/i;
 function listFiles(root) {
   try {
-    return git(root, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], false).split("\0").filter((path) => path && existsSync9(join11(root, path)));
+    return git(root, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], false).split("\0").filter((path) => path && existsSync10(join12(root, path)));
   } catch {
     const found = [];
     const walk = (dir) => {
       let entries;
       try {
-        entries = readdirSync5(join11(root, dir), { withFileTypes: true });
+        entries = readdirSync6(join12(root, dir), { withFileTypes: true });
       } catch {
         return;
       }
@@ -5671,7 +5803,7 @@ function manifestScripts(root, files) {
   for (const file of manifests) {
     try {
       for (const name of Object.keys(
-        JSON.parse(readFileSync9(join11(root, file), "utf8")).scripts ?? {}
+        JSON.parse(readFileSync10(join12(root, file), "utf8")).scripts ?? {}
       ))
         names.add(name);
     } catch {
@@ -5729,10 +5861,10 @@ function docsCheck(repo, options = {}) {
   const problems = [];
   const missing = [];
   const texts = /* @__PURE__ */ new Map();
-  const read2 = (file) => {
+  const read3 = (file) => {
     if (!texts.has(file)) {
       try {
-        texts.set(file, readFileSync9(join11(root, file), "utf8"));
+        texts.set(file, readFileSync10(join12(root, file), "utf8"));
       } catch {
         texts.set(file, "");
       }
@@ -5740,9 +5872,9 @@ function docsCheck(repo, options = {}) {
     return texts.get(file);
   };
   for (const file of docs) {
-    const path = join11(root, file);
+    const path = join12(root, file);
     if (!statSync2(path).isFile() || statSync2(path).size > 1e6) continue;
-    const text = read2(file);
+    const text = read3(file);
     const here = dirname3(file);
     const own = anchors(text);
     for (const [line, raw] of proseLines(text)) {
@@ -5754,7 +5886,7 @@ function docsCheck(repo, options = {}) {
         const token = span.replace(/^\.\//, "").replace(/(?::\d+(?:-\d+)?|#.*)$/, "").replace(/[.,;:]$/, "");
         if (!token || /[<>$|=()@~\\]|:\/\/|^\//.test(token)) continue;
         if (token.split("/").some((part) => /^[A-Z][A-Z0-9_]+$/.test(part))) continue;
-        const fromDoc = relative2(".", join11(here, token));
+        const fromDoc = relative2(".", join12(here, token));
         const first = token.split("/")[0];
         const relativeToDoc = token.startsWith("../") || here !== "." && exists(fromDoc);
         const wasHere = !top.has(first) && deleted.has(token.replace(/\/$/, "")) && !/\b(?:deleted|removed|retired|renamed|moved|gone|dropped|formerly|used to)\b/i.test(raw);
@@ -5788,9 +5920,9 @@ function docsCheck(repo, options = {}) {
         } catch {
           linked = rawPath;
         }
-        const resolved = linked ? relative2(".", linked.startsWith("/") ? `.${linked}` : join11(here, linked)) : file;
+        const resolved = linked ? relative2(".", linked.startsWith("/") ? `.${linked}` : join12(here, linked)) : file;
         if (resolved.startsWith("..")) continue;
-        if (linked && !exists(resolved) && !existsSync9(join11(root, resolved))) {
+        if (linked && !exists(resolved) && !existsSync10(join12(root, resolved))) {
           problems.push({
             file,
             line,
@@ -5801,7 +5933,7 @@ function docsCheck(repo, options = {}) {
           continue;
         }
         if (fragment && resolved.endsWith(".md") && !/^L\d+/.test(fragment)) {
-          const ids = resolved === file ? own : anchors(read2(resolved));
+          const ids = resolved === file ? own : anchors(read3(resolved));
           if (!ids.has(fragment.toLowerCase()) && !ids.has(fragment)) {
             problems.push({
               file,
@@ -5858,23 +5990,23 @@ function docsCheck(repo, options = {}) {
 }
 
 // src/helper/settings/explain.ts
-import { readFileSync as readFileSync11 } from "node:fs";
+import { readFileSync as readFileSync12 } from "node:fs";
 import { homedir as homedir3 } from "node:os";
-import { join as join13 } from "node:path";
+import { join as join14 } from "node:path";
 
 // src/helper/settings/settings-file.ts
 import { spawnSync as spawnSync2 } from "node:child_process";
 import {
-  existsSync as existsSync10,
+  existsSync as existsSync11,
   lstatSync as lstatSync5,
   mkdirSync as mkdirSync2,
   mkdtempSync as mkdtempSync2,
-  readFileSync as readFileSync10,
-  rmSync as rmSync4,
+  readFileSync as readFileSync11,
+  rmSync as rmSync5,
   writeFileSync as writeFileSync2
 } from "node:fs";
 import { homedir as homedir2, tmpdir as tmpdir2 } from "node:os";
-import { dirname as dirname4, join as join12, resolve as resolve6 } from "node:path";
+import { dirname as dirname4, join as join13, resolve as resolve6 } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 var SETTINGS_FILE = ".solo/config.toml";
 var LOCAL_SETTINGS_FILE = ".solo/config.local.toml";
@@ -5896,10 +6028,10 @@ function taken(path) {
   return lstatSync5(path, { throwIfNoEntry: false }) !== void 0;
 }
 function templatePath() {
-  return join12(pluginRoot, "assets", "settings", "config.template.toml");
+  return join13(pluginRoot, "assets", "settings", "config.template.toml");
 }
 function template() {
-  return readFileSync10(templatePath(), "utf8");
+  return readFileSync11(templatePath(), "utf8");
 }
 var versionOf = templateVersionOf;
 function settledVersion(own, keys, personal = false) {
@@ -6246,16 +6378,16 @@ function initial(answers, known) {
 `, known, true);
 }
 function diffOf(root, changes) {
-  const scratch = mkdtempSync2(join12(tmpdir2(), "solo-settings-"));
+  const scratch = mkdtempSync2(join13(tmpdir2(), "solo-settings-"));
   try {
     const out = [];
     for (const [n, change] of changes.entries()) {
-      const before = join12(scratch, `a${n}`);
-      const after = join12(scratch, `b${n}`);
+      const before = join13(scratch, `a${n}`);
+      const after = join13(scratch, `b${n}`);
       const old = change.from ?? change.path;
       writeFileSync2(
         before,
-        existsSync10(resolve6(root, old)) ? readFileSync10(resolve6(root, old), "utf8") : ""
+        existsSync11(resolve6(root, old)) ? readFileSync11(resolve6(root, old), "utf8") : ""
       );
       writeFileSync2(after, change.text);
       const run3 = spawnSync2("git", ["diff", "--no-index", "--no-color", "--", before, after], {
@@ -6269,12 +6401,12 @@ ${body}`.trimEnd());
     return `${out.join("\n")}
 `;
   } finally {
-    rmSync4(scratch, { recursive: true, force: true });
+    rmSync5(scratch, { recursive: true, force: true });
   }
 }
 function withIgnore(root) {
-  const path = join12(root, ".gitignore");
-  const text = existsSync10(path) ? readFileSync10(path, "utf8") : "";
+  const path = join13(root, ".gitignore");
+  const text = existsSync11(path) ? readFileSync11(path, "utf8") : "";
   if (text.split("\n").some((line) => line.trim() === LOCAL_IGNORE)) return void 0;
   const lines = text.replace(/\n+$/, "").split("\n").filter((line, i, all) => line || i < all.length - 1);
   lines.push(LOCAL_IGNORE);
@@ -6286,9 +6418,9 @@ function withIgnore(root) {
   };
 }
 function withAgentsBlock(root) {
-  const path = join12(root, "AGENTS.md");
-  if (!existsSync10(path)) return void 0;
-  const text = readFileSync10(path, "utf8");
+  const path = join13(root, "AGENTS.md");
+  if (!existsSync11(path)) return void 0;
+  const text = readFileSync11(path, "utf8");
   const start = text.indexOf(AGENTS_START);
   const end = text.indexOf(AGENTS_END, start);
   if (start < 0 || end < 0) return void 0;
@@ -6298,12 +6430,12 @@ function withAgentsBlock(root) {
   return { path: "AGENTS.md", action: "edit", text: text.slice(0, start) + next + text.slice(end) };
 }
 function planMigrate(root, known) {
-  if (taken(join12(root, SETTINGS_FILE))) {
+  if (taken(join13(root, SETTINGS_FILE))) {
     throw new WorkflowError(
       `${SETTINGS_FILE} already exists; use --refresh, and remove the old files by hand`
     );
   }
-  if (taken(join12(root, LOCAL_SETTINGS_FILE)) && existsSync10(join12(root, OLD_LOCAL_SETTINGS_FILE))) {
+  if (taken(join13(root, LOCAL_SETTINGS_FILE)) && existsSync11(join13(root, OLD_LOCAL_SETTINGS_FILE))) {
     throw new WorkflowError(
       `${LOCAL_SETTINGS_FILE} already exists beside ${OLD_LOCAL_SETTINGS_FILE}; merge them by hand first`
     );
@@ -6311,8 +6443,8 @@ function planMigrate(root, known) {
   const notes = [];
   const changes = [];
   let unread = [];
-  if (existsSync10(join12(root, OLD_SETTINGS_FILE))) {
-    const rebuilt = rebuild(readFileSync10(join12(root, OLD_SETTINGS_FILE), "utf8"), known);
+  if (existsSync11(join13(root, OLD_SETTINGS_FILE))) {
+    const rebuilt = rebuild(readFileSync11(join13(root, OLD_SETTINGS_FILE), "utf8"), known);
     unread = rebuilt.unread;
     changes.push({
       path: SETTINGS_FILE,
@@ -6321,8 +6453,8 @@ function planMigrate(root, known) {
       text: rebuilt.text
     });
   }
-  if (existsSync10(join12(root, OLD_LOCAL_SETTINGS_FILE))) {
-    const text = readFileSync10(join12(root, OLD_LOCAL_SETTINGS_FILE), "utf8");
+  if (existsSync11(join13(root, OLD_LOCAL_SETTINGS_FILE))) {
+    const text = readFileSync11(join13(root, OLD_LOCAL_SETTINGS_FILE), "utf8");
     const moved = text.split("\n").map((line) => isComment(line) ? renameInComment(line) : line).join("\n");
     changes.push({
       path: LOCAL_SETTINGS_FILE,
@@ -6339,10 +6471,10 @@ function planMigrate(root, known) {
   return { changes, unread, notes };
 }
 function planRefresh(root, known) {
-  const path = join12(root, SETTINGS_FILE);
-  if (!existsSync10(path))
+  const path = join13(root, SETTINGS_FILE);
+  if (!existsSync11(path))
     throw new WorkflowError(`no ${SETTINGS_FILE}; run --migrate or --init first`);
-  const text = readFileSync10(path, "utf8");
+  const text = readFileSync11(path, "utf8");
   const rebuilt = rebuild(text, known);
   const changes = rebuilt.text === text ? [] : [{ path: SETTINGS_FILE, action: "edit", text: rebuilt.text }];
   const ignore = withIgnore(root);
@@ -6423,16 +6555,16 @@ function setTopLevel(text, lines) {
 function planAnswer(root, answers, known, personal = false) {
   const lines = answerLines(answers, known, root, personal);
   if (!personal) {
-    const path2 = join12(root, SETTINGS_FILE);
-    if (!existsSync10(path2)) throw new WorkflowError(`no ${SETTINGS_FILE}; run --init first`);
-    const text2 = readFileSync10(path2, "utf8");
+    const path2 = join13(root, SETTINGS_FILE);
+    if (!existsSync11(path2)) throw new WorkflowError(`no ${SETTINGS_FILE}; run --init first`);
+    const text2 = readFileSync11(path2, "utf8");
     const kept2 = keptDefaults(lines, parse(text2));
     const rebuilt = rebuild(setTopLevel(text2, lines), known, false, kept2);
     const changes = rebuilt.text === text2 ? [] : [{ path: SETTINGS_FILE, action: "edit", text: rebuilt.text }];
     return { changes, unread: rebuilt.unread, notes: [] };
   }
-  const path = join12(homedir2(), ".config", "solo", "preferences.toml");
-  const text = existsSync10(path) ? readFileSync10(path, "utf8") : "";
+  const path = join13(homedir2(), ".config", "solo", "preferences.toml");
+  const text = existsSync11(path) ? readFileSync11(path, "utf8") : "";
   let before;
   try {
     before = parse(text);
@@ -6463,14 +6595,14 @@ ${body}`;
       `the answers would change another value in ${PERSONAL_FILE}; nothing was written`
     );
   return {
-    changes: next === text ? [] : [{ path, action: existsSync10(path) ? "edit" : "write", text: next }],
+    changes: next === text ? [] : [{ path, action: existsSync11(path) ? "edit" : "write", text: next }],
     unread: [],
     notes: []
   };
 }
 function planInit(root, answers, known) {
   for (const name of [SETTINGS_FILE, OLD_SETTINGS_FILE]) {
-    if (existsSync10(join12(root, name))) {
+    if (existsSync11(join13(root, name))) {
       throw new WorkflowError(
         `${name} already exists; use ${name === SETTINGS_FILE ? "--refresh" : "--migrate"}`
       );
@@ -6492,7 +6624,7 @@ function apply(root, plan) {
       if (tracked) {
         const moved = gitRun(root, ["mv", "--", change.from, change.path]);
         if (moved.code) throw new WorkflowError(`git mv ${change.from}: ${moved.stderr.trim()}`);
-      } else rmSync4(join12(root, change.from));
+      } else rmSync5(join13(root, change.from));
     }
     writeFileSync2(target, change.text);
   }
@@ -6504,7 +6636,7 @@ var LAYER_SOURCES = [
   ["repo", LAYERS[0]],
   ["local", LAYERS[1]]
 ];
-function meanings(text = readFileSync11(templatePath(), "utf8")) {
+function meanings(text = readFileSync12(templatePath(), "utf8")) {
   const found = /* @__PURE__ */ Object.create(null);
   let heading = "";
   for (const line of text.split("\n")) {
@@ -6520,7 +6652,7 @@ function meanings(text = readFileSync11(templatePath(), "utf8")) {
 function explainSettings(loaded) {
   const meaning = meanings();
   const layers = acceptedValues(loaded);
-  const personalPath = join13(homedir3(), ".config", "solo", "preferences.toml");
+  const personalPath = join14(homedir3(), ".config", "solo", "preferences.toml");
   const sourceOf = (file) => LAYER_SOURCES.find(([, name]) => name === file)?.[0] ?? "unset";
   const settings = Object.keys(KEYS).map((key) => {
     const fallback = DEFAULTS[key];
@@ -6555,19 +6687,19 @@ function explainSettings(loaded) {
 import { execFileSync } from "node:child_process";
 import { createHash as createHash4 } from "node:crypto";
 import {
-  existsSync as existsSync11,
+  existsSync as existsSync12,
   lstatSync as lstatSync6,
   mkdirSync as mkdirSync3,
   mkdtempSync as mkdtempSync3,
-  readdirSync as readdirSync6,
-  readFileSync as readFileSync12,
+  readdirSync as readdirSync7,
+  readFileSync as readFileSync13,
   realpathSync as realpathSync6,
   renameSync as renameSync2,
-  rmSync as rmSync5,
+  rmSync as rmSync6,
   writeFileSync as writeFileSync3
 } from "node:fs";
 import { homedir as homedir4, tmpdir as tmpdir3 } from "node:os";
-import { basename as basename3, dirname as dirname5, join as join14, resolve as resolve7, sep as sep2 } from "node:path";
+import { basename as basename3, dirname as dirname5, join as join15, resolve as resolve7, sep as sep2 } from "node:path";
 var DEFAULT_PACKS = "docs/context-packs";
 var FULL_SHA2 = /^[0-9a-f]{40}$/;
 var MAX_RULE_BYTES = 2e5;
@@ -6620,10 +6752,10 @@ function inside(path, base) {
 }
 function readmeRows(folder) {
   const rows = /* @__PURE__ */ new Map();
-  const readme = join14(folder, "README.md");
+  const readme = join15(folder, "README.md");
   if (!isFile(readme)) return rows;
   let column;
-  for (const line of readFileSync12(readme, "utf8").split("\n")) {
+  for (const line of readFileSync13(readme, "utf8").split("\n")) {
     const cells = line.split("|").map((c) => c.trim());
     const header = cells.findIndex((c) => /^applies when$/i.test(c));
     if (header >= 0) {
@@ -6638,24 +6770,24 @@ function readmeRows(folder) {
   return rows;
 }
 function ruleFiles(folder) {
-  return readdirSync6(folder).filter((name) => name.endsWith(".md") && name !== "README.md" && isFile(join14(folder, name))).sort();
+  return readdirSync7(folder).filter((name) => name.endsWith(".md") && name !== "README.md" && isFile(join15(folder, name))).sort();
 }
 function packsIn(folder) {
-  const subs = readdirSync6(folder).filter((name) => !name.startsWith(".") && isDir(join14(folder, name))).filter(
-    (name) => ruleFiles(join14(folder, name)).length || existsSync11(join14(folder, name, "README.md"))
+  const subs = readdirSync7(folder).filter((name) => !name.startsWith(".") && isDir(join15(folder, name))).filter(
+    (name) => ruleFiles(join15(folder, name)).length || existsSync12(join15(folder, name, "README.md"))
   ).sort();
-  if (subs.length) return subs.map((id) => ({ id, folder: join14(folder, id) }));
+  if (subs.length) return subs.map((id) => ({ id, folder: join15(folder, id) }));
   return ruleFiles(folder).length ? [{ id: basename3(folder), folder }] : [];
 }
 function readRules(id, folder, label, warnings) {
   const rows = readmeRows(folder);
   const rules = [];
   for (const name of ruleFiles(folder)) {
-    const file = join14(folder, name);
+    const file = join15(folder, name);
     const shown = `${label}/${name}`;
     let text;
     try {
-      text = readFileSync12(file, "utf8").slice(0, MAX_RULE_BYTES);
+      text = readFileSync13(file, "utf8").slice(0, MAX_RULE_BYTES);
     } catch (error) {
       warnings.push(`${shown}: can't be read (${error.message}); skipped`);
       continue;
@@ -6734,16 +6866,16 @@ function run2(args, options = {}) {
 }
 function cacheRoot(root) {
   try {
-    return join14(commonDir(root), "solo-packs");
+    return join15(commonDir(root), "solo-packs");
   } catch {
-    return join14(homedir4(), ".cache", "solo", "packs");
+    return join15(homedir4(), ".cache", "solo", "packs");
   }
 }
 var upstreamSeen = /* @__PURE__ */ new Map();
-var sleep2 = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+var sleep3 = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 function lockOwner(lock) {
   try {
-    return readFileSync12(join14(lock, "pid"), "utf8");
+    return readFileSync13(join15(lock, "pid"), "utf8");
   } catch {
     return void 0;
   }
@@ -6766,7 +6898,7 @@ function clearStale(lock) {
   const now2 = lstatSync6(lock, { throwIfNoEntry: false });
   if (!now2 || now2.ino !== before.ino || now2.birthtimeMs !== before.birthtimeMs || now2.mtimeMs !== before.mtimeMs || lockOwner(lock) !== owner)
     return;
-  rmSync5(lock, { recursive: true, force: true });
+  rmSync6(lock, { recursive: true, force: true });
 }
 function locked(dir, work) {
   const lock = `${dir}.lock`;
@@ -6778,13 +6910,13 @@ function locked(dir, work) {
       clearStale(lock);
       if (!lstatSync6(lock, { throwIfNoEntry: false })) continue;
       if (waited >= 3e4) return { busy: lock };
-      sleep2(250);
+      sleep3(250);
       continue;
     }
     try {
-      writeFileSync3(join14(lock, "pid"), String(process.pid));
+      writeFileSync3(join15(lock, "pid"), String(process.pid));
     } catch (error) {
-      rmSync5(lock, { recursive: true, force: true });
+      rmSync6(lock, { recursive: true, force: true });
       throw error;
     }
     break;
@@ -6792,12 +6924,12 @@ function locked(dir, work) {
   try {
     return work();
   } finally {
-    rmSync5(lock, { recursive: true, force: true });
+    rmSync6(lock, { recursive: true, force: true });
   }
 }
 function readRefs(file) {
   try {
-    const refs = JSON.parse(readFileSync12(file, "utf8"));
+    const refs = JSON.parse(readFileSync13(file, "utf8"));
     if (!refs || typeof refs !== "object" || Array.isArray(refs)) return {};
     return Object.fromEntries(
       Object.entries(refs).filter(
@@ -6809,13 +6941,13 @@ function readRefs(file) {
   }
 }
 function fetchGit(root, source, ref, offline = false) {
-  const url = /^(https?|ssh|git|file):\/\//.test(source) || /^[\w.-]+@[\w.-]+:/.test(source) ? source : source.startsWith("~/") ? join14(homedir4(), source.slice(2)) : resolve7(root, source);
-  const dir = join14(cacheRoot(root), createHash4("sha256").update(url).digest("hex").slice(0, 16));
-  const bare = join14(dir, "repo.git");
-  const refsFile = join14(dir, "refs.json");
+  const url = /^(https?|ssh|git|file):\/\//.test(source) || /^[\w.-]+@[\w.-]+:/.test(source) ? source : source.startsWith("~/") ? join15(homedir4(), source.slice(2)) : resolve7(root, source);
+  const dir = join15(cacheRoot(root), createHash4("sha256").update(url).digest("hex").slice(0, 16));
+  const bare = join15(dir, "repo.git");
+  const refsFile = join15(dir, "refs.json");
   const refs = readRefs(refsFile);
   const warnings = [];
-  const tree = (commit) => join14(dir, "trees", commit);
+  const tree = (commit) => join15(dir, "trees", commit);
   const known = FULL_SHA2.test(ref) ? ref : refs[ref];
   const upstream = () => {
     if (offline) return;
@@ -6853,7 +6985,7 @@ ${ref}`;
     } catch {
     }
   };
-  if (known && existsSync11(tree(known))) {
+  if (known && existsSync12(tree(known))) {
     if (!FULL_SHA2.test(ref)) upstream();
     return { folder: tree(known), commit: known, warnings };
   }
@@ -6890,7 +7022,7 @@ function fill(dir, bare, refsFile, url, source, ref, tree) {
   try {
     mkdirSync3(dir, { recursive: true });
     reach(url, (from, config) => {
-      if (!existsSync11(bare))
+      if (!existsSync12(bare))
         run2([...config, "clone", "--quiet", "--bare", "--no-hardlinks", "--", from, bare]);
       else
         run2([
@@ -6919,28 +7051,28 @@ function fill(dir, bare, refsFile, url, source, ref, tree) {
   } catch {
     return { error: `ref '${ref}' is neither a tag nor a full commit sha in ${source}` };
   }
-  if (!existsSync11(tree(commit))) {
+  if (!existsSync12(tree(commit))) {
     const scratch = `${tree(commit)}.partial`;
-    const index = join14(dir, "index.partial");
+    const index = join15(dir, "index.partial");
     try {
-      rmSync5(scratch, { recursive: true, force: true });
+      rmSync6(scratch, { recursive: true, force: true });
       mkdirSync3(scratch, { recursive: true });
       const env = { GIT_INDEX_FILE: index };
-      rmSync5(`${index}.lock`, { force: true });
+      rmSync6(`${index}.lock`, { force: true });
       run2(["--git-dir", bare, "read-tree", commit], { env });
       run2(["--git-dir", bare, "--work-tree", scratch, "checkout-index", "--all", "--force"], {
         env
       });
       renameSync2(scratch, tree(commit));
     } catch (error) {
-      rmSync5(scratch, { recursive: true, force: true });
-      if (!existsSync11(tree(commit)))
+      rmSync6(scratch, { recursive: true, force: true });
+      if (!existsSync12(tree(commit)))
         return {
           skip: `can't check out ${ref} (${why(error)})`,
           next: "Run solo packs again."
         };
     } finally {
-      rmSync5(index, { force: true });
+      rmSync6(index, { force: true });
     }
   }
   if (!FULL_SHA2.test(ref)) {
@@ -6951,7 +7083,7 @@ function fill(dir, bare, refsFile, url, source, ref, tree) {
 `);
       renameSync2(partial, refsFile);
     } catch {
-      rmSync5(partial, { force: true });
+      rmSync6(partial, { force: true });
     }
   }
   return { folder: tree(commit), commit, warnings };
@@ -6968,7 +7100,7 @@ function present2(root, commit, paths) {
 }
 function extract(root, commit, paths, into) {
   if (!paths.length) return;
-  const index = join14(into, ".solo-index");
+  const index = join15(into, ".solo-index");
   const env = { GIT_INDEX_FILE: index };
   run2(["-C", root, "read-tree", commit], { env });
   run2(
@@ -6986,13 +7118,13 @@ function extract(root, commit, paths, into) {
       env
     }
   );
-  rmSync5(index, { force: true });
+  rmSync6(index, { force: true });
 }
 function listed(root, commit, paths) {
   return git(root, ["ls-tree", "-r", "--name-only", commit, "--", ...paths]).split("\n").filter(Boolean);
 }
 function atBase(root, base) {
-  const into = mkdtempSync3(join14(tmpdir3(), "solo-packs-base-"));
+  const into = mkdtempSync3(join15(tmpdir3(), "solo-packs-base-"));
   const settings = present2(root, base, [".solo/config.toml"]);
   extract(root, base, settings, into);
   const config = load(into).config.packs ?? [];
@@ -7014,7 +7146,7 @@ function resolvePacks(repo, options = {}) {
     }
     return found;
   } finally {
-    if (scratch) rmSync5(scratch, { recursive: true, force: true });
+    if (scratch) rmSync6(scratch, { recursive: true, force: true });
   }
 }
 function resolveIn(root, real2, options) {
@@ -7056,7 +7188,7 @@ function resolveIn(root, real2, options) {
     }
   };
   if (!teamDeclared) {
-    const folder = join14(root, DEFAULT_PACKS);
+    const folder = join15(root, DEFAULT_PACKS);
     const entry = {
       source: DEFAULT_PACKS,
       declared_in: `${DEFAULT_PACKS}/ (no [[packs]] declared)`
@@ -7083,7 +7215,7 @@ function resolveIn(root, real2, options) {
         continue;
       }
       warnings.push(...got.warnings.map((w) => `${entry.declared_in}: ${w}`));
-      const folder = entry.path ? join14(got.folder, entry.path) : got.folder;
+      const folder = entry.path ? join15(got.folder, entry.path) : got.folder;
       if (!isDir(folder) || !inside(folder, got.folder)) {
         errors.push(
           `${entry.declared_in}: no folder '${entry.path ?? "."}' in ${entry.source} at ${entry.ref}`
@@ -7098,7 +7230,7 @@ function resolveIn(root, real2, options) {
       );
     } else {
       const home = entry.source.startsWith("~/");
-      const folder = home ? join14(homedir4(), entry.source.slice(2)) : join14(root, entry.source);
+      const folder = home ? join15(homedir4(), entry.source.slice(2)) : join15(root, entry.source);
       if (isDir(folder) && !inside(folder, home ? homedir4() : root)) {
         errors.push(
           `${entry.declared_in}: ${entry.source} leads outside ${home ? "~/" : "the repo"} through a symlink; skipped`
@@ -7478,6 +7610,18 @@ var COMMANDS = {
     },
     positionals: ["pr"]
   },
+  "wait-runs": {
+    help: "Wait for the workflow runs a merge commit started (a release, a tag) to finish, then say how they ended",
+    options: {
+      timeout: { kind: "string", about: "seconds to wait before giving up (default 1800)" },
+      interval: { kind: "string", about: "seconds between reads (default 30)" },
+      settle: {
+        kind: "string",
+        about: "seconds with every run finished and none new before it counts as done (default 120)"
+      }
+    },
+    positionals: ["commit"]
+  },
   handoff: {
     help: "Pass the wait on a PR handed to automerge to another session, so the turn guard here lets go",
     options: {
@@ -7697,7 +7841,7 @@ function summary(data, status, task) {
   };
 }
 function json(path) {
-  return JSON.parse(readFileSync13(path, "utf8"));
+  return JSON.parse(readFileSync14(path, "utf8"));
 }
 function inlineReview(args) {
   const count = args["blocking-findings"];
@@ -7746,7 +7890,7 @@ function reviewFrom(args, repo, base, cap, policy) {
   );
 }
 function brief(repo, settings) {
-  const solo = `sh ${JSON.stringify(join15(pluginRoot, "scripts", "solo"))}`;
+  const solo = `sh ${JSON.stringify(join16(pluginRoot, "scripts", "solo"))}`;
   const checks = settings.required_checks?.length ? settings.required_checks.join(", ") : "the base branch's protection rules";
   const policy = settings.merge ?? DEFAULTS.merge;
   return [
@@ -8041,40 +8185,58 @@ async function main(argv) {
       result = next ? { ...seen, next } : seen;
       break;
     }
-    case "automerge":
-      result = noteMerge(
+    case "automerge": {
+      const resolved = permission();
+      result = notePublishing(
         repo,
-        explicitTask,
-        await automerge(repo, positional(0), {
-          label: args.label,
-          method: args.method ?? settings.merge_method ?? DEFAULTS.merge_method,
-          problems: mergeProblems(permission()),
-          policy: settings.review,
-          require: required,
-          base: settings.base_branch,
-          wait: !args["no-wait"],
-          timeoutS: Number(args.timeout ?? 540),
-          intervalS: Number(args.interval ?? 30),
-          runsDueS: Number(args["runs-due"] ?? 180)
-        })
+        noteMerge(
+          repo,
+          explicitTask,
+          await automerge(repo, positional(0), {
+            label: args.label,
+            method: args.method ?? settings.merge_method ?? DEFAULTS.merge_method,
+            problems: mergeProblems(resolved),
+            publicationEffect: resolved.publication_effect,
+            policy: settings.review,
+            require: required,
+            base: settings.base_branch,
+            wait: !args["no-wait"],
+            timeoutS: Number(args.timeout ?? 540),
+            intervalS: Number(args.interval ?? 30),
+            runsDueS: Number(args["runs-due"] ?? 180)
+          })
+        ),
+        resolved.publication_effect
+      );
+      break;
+    }
+    case "wait-runs":
+      result = await waitRuns(
+        repo,
+        positional(0),
+        Number(args.timeout ?? 1800),
+        Number(args.interval ?? 30),
+        Number(args.settle ?? 120)
       );
       break;
     case "handoff":
       result = handOff(repo, positional(0), args.to, args.worktree);
       break;
-    case "wait-merge":
-      result = noteMerge(
+    case "wait-merge": {
+      const waited = await waitMerge(
         repo,
-        explicitTask,
-        await waitMerge(
-          repo,
-          positional(0),
-          required,
-          Number(args.timeout ?? 540),
-          Number(args.interval ?? 30)
-        )
+        positional(0),
+        required,
+        Number(args.timeout ?? 540),
+        Number(args.interval ?? 30)
+      );
+      result = notePublishing(
+        repo,
+        noteMerge(repo, explicitTask, waited),
+        waited.publication_effect ?? settings.publication_effect
       );
       break;
+    }
     case "gate": {
       const resolved = permission();
       result = {
@@ -8092,7 +8254,7 @@ async function main(argv) {
       let task = explicitTask ?? defaultTask(repo);
       if (!explicitTask && command2 === "cleanup" && positional(0)) {
         const given2 = resolve8(positional(0));
-        const path = existsSync12(given2) ? realpathSync7(given2) : given2;
+        const path = existsSync13(given2) ? realpathSync7(given2) : given2;
         task = new Store(repo, task, command2).ownerElsewhere(path)?.name ?? task;
       }
       const store = new Store(repo, task, command2);
@@ -8150,15 +8312,19 @@ async function main(argv) {
         const resolved = permission();
         const problems = mergeProblems(resolved);
         ensureRecord(`Merge PR ${positional(0)}`, "merging", "this merge");
-        result = merge(
-          store,
-          positional(0),
-          resolved.merge_authorized,
-          review,
-          args.method ?? settings.merge_method ?? DEFAULTS.merge_method,
-          required,
-          problems,
-          settings.base_branch
+        result = notePublishing(
+          repo,
+          merge(
+            store,
+            positional(0),
+            resolved.merge_authorized,
+            review,
+            args.method ?? settings.merge_method ?? DEFAULTS.merge_method,
+            required,
+            problems,
+            settings.base_branch
+          ),
+          resolved.publication_effect
         );
       } else if (command2 === "worktree") {
         if (args.adopt && args.ref !== void 0)
@@ -8204,7 +8370,7 @@ if (import.meta.main) {
     console.error(`Blocked: ${message}`);
     if (name === "merge")
       console.error(
-        `Merges follow solo-ship, which lists every requirement: read ${join15(pluginRoot, "skills", "solo-ship", "SKILL.md")}`
+        `Merges follow solo-ship, which lists every requirement: read ${join16(pluginRoot, "skills", "solo-ship", "SKILL.md")}`
       );
     process.exit(2);
   }

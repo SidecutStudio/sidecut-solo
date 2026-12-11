@@ -8,7 +8,9 @@
 //   open PR has a merge label or auto-merge set. A handoff GitHub shows with no record was made
 //   outside Solo, so it gets a record here and the session is sent to `solo automerge`, whose gates
 //   it skipped. A record is watched while the wait-merge that claimed it is alive and inside the
-//   wait it announced. Nothing here reads shell commands.
+//   wait it announced. A merge that publishes leaves solo-handoffs/publish-<n>.json the same way:
+//   it holds the turn until a live `solo wait-runs` watches the runs its merge commit started (a
+//   release, a tag) or that wait clears it. Nothing here reads shell commands.
 // - UserPromptSubmit: the Solo skills the user asks for with an exact `/sidecut-solo:solo-x` slash
 //   command are noted. Prose names, code, quotes and relayed text (another session's message, a task
 //   notification, pasted text) don't count, and a skill the host loads itself counts as loaded.
@@ -190,7 +192,7 @@ function branchPr(dir) {
 function ownHandoffs(input, where) {
   if (!where || !existsSync(where.dir)) return [];
   return readdirSync(where.dir)
-    .filter((name) => /^pr-[1-9][0-9]*\.json$/.test(name))
+    .filter((name) => /^(pr|publish)-[1-9][0-9]*\.json$/.test(name))
     .map((name) => [join(where.dir, name), readJson(join(where.dir, name), undefined)])
     .filter(
       ([, record]) =>
@@ -248,6 +250,12 @@ function handoffReason(input) {
       input.host === 'claude-code'
         ? "Run it in the background (run_in_background) with `--timeout 3600`; you're woken when it exits."
         : "Run it in the foreground with a `--timeout` (seconds) under the host's command time limit, and again after a timeout.";
+    if (record.merge_commit) {
+      reasons.push(
+        `PR #${pr} merged, and merging publishes: nothing has confirmed the runs its merge commit ${String(record.merge_commit).slice(0, 12)} started (a release, a tag). Run \`solo wait-runs ${record.merge_commit}\` now, then confirm each requested release, tag and deployment. ${host} If the user told you to stop here, say so and stop.`,
+      );
+      continue;
+    }
     reasons.push(
       record.outside_solo
         ? `PR #${pr} is handed to automerge (${record.via}), but not through Solo, so its reviewed-head gate never ran and nothing will wake this session when it merges. Run \`solo automerge ${pr}${String(record.via).startsWith('label') ? ` --label ${record.via.slice(6)}` : ''}\` now: it checks the saved review covers the PR head, then waits for the merge. ${host} If the user told you to stop here, say so and stop.`
