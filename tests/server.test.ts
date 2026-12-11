@@ -140,6 +140,18 @@ test('the settings, work state and PR checks tools ask to load upfront on every 
     .map(([name]) => name)
     .sort();
   expect(eager).toEqual(UPFRONT);
+  // Apart from the eager list, the Antigravity file still says what .mcp.json says.
+  const claude = JSON.parse(
+    readFileSync(join(import.meta.dirname, '..', 'plugins', 'sidecut-solo', '.mcp.json'), 'utf8'),
+  ) as { mcpServers: Record<string, { command: string; args: string[] }> };
+  const { tools: _eager, ...solo } = antigravity.mcpServers.solo as Record<string, unknown>;
+  expect(Object.keys(antigravity.mcpServers)).toEqual(Object.keys(claude.mcpServers));
+  expect(solo).toEqual({
+    ...claude.mcpServers.solo,
+    args: claude.mcpServers.solo?.args.map((arg) =>
+      arg.replaceAll('${CLAUDE_PLUGIN_ROOT}', '${PLUGIN_ROOT}'),
+    ),
+  });
 });
 
 test('the get_ and list_ tools are read-only, and the tools that change refs say so', async () => {
