@@ -2,7 +2,7 @@ import { createRequire } from 'node:module'; const require = createRequire(impor
 
 // src/helper/solo.ts
 import { existsSync as existsSync14, readFileSync as readFileSync14, realpathSync as realpathSync7 } from "node:fs";
-import { join as join17, resolve as resolve8 } from "node:path";
+import { join as join17, resolve as resolve9 } from "node:path";
 import { cwd } from "node:process";
 
 // src/helper/settings/config.ts
@@ -5325,7 +5325,7 @@ async function waitRuns(repo, commit, timeoutS, intervalS, settleS, stop) {
 import { spawn as spawn2, spawnSync as spawnSync2 } from "node:child_process";
 import { createHash as createHash3 } from "node:crypto";
 import { existsSync as existsSync9, statSync } from "node:fs";
-import { delimiter, extname, join as join10 } from "node:path";
+import { delimiter, extname, join as join10, resolve as resolve6 } from "node:path";
 var KEEP = 2e4;
 function tail(chunks) {
   return Buffer.concat(chunks).subarray(-8e4).toString("utf8").slice(-KEEP);
@@ -5342,12 +5342,12 @@ function stopTree(child) {
   } catch {
   }
 }
-function findOnWindows(command2) {
+function findOnWindows(command2, cwd2) {
   const exts = extname(command2) ? [""] : (process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";");
   const dirs = /[\\/]/.test(command2) ? [""] : (process.env.PATH ?? "").split(delimiter);
   for (const dir of dirs)
     for (const ext of exts) {
-      const path = dir ? join10(dir, command2 + ext) : command2 + ext;
+      const path = dir ? join10(dir, command2 + ext) : resolve6(cwd2, command2 + ext);
       try {
         if (existsSync9(path) && statSync(path).isFile()) return path;
       } catch {
@@ -5355,18 +5355,25 @@ function findOnWindows(command2) {
     }
   return void 0;
 }
-var cmdQuote = (word) => /^[\w./:\\=@,+-]+$/.test(word) ? word : `"${word.replaceAll('"', '""')}"`;
-function startable(argv) {
+var cmdQuote = (word) => /^[\w./:\\=@,+-]+$/.test(word) ? word : `"${word.replace(/(\\*)"/g, '$1$1""').replace(/(\\+)$/, "$1$1")}"`;
+function cmdSafe(argv, cwd2) {
+  const found = WINDOWS ? findOnWindows(argv[0] ?? "", cwd2) : void 0;
+  if (found && /\.(?:cmd|bat)$/i.test(found) && argv.some((word) => /[%\r\n]/.test(word)))
+    throw new WorkflowError(
+      `${argv[0]} runs through cmd.exe on Windows, which can't pass %, or a line break, in an argument unchanged`
+    );
+}
+function startable(argv, cwd2) {
   const [command2 = "", ...args] = argv;
   if (!WINDOWS) return { file: command2, args, shell: false };
-  const found = findOnWindows(command2);
+  const found = findOnWindows(command2, cwd2);
   if (found && /\.(?:cmd|bat)$/i.test(found))
     return { file: [found, ...args].map(cmdQuote).join(" "), args: [], shell: true };
   return { file: command2, args, shell: false };
 }
 function execute(argv, cwd2, timeoutMs) {
   return new Promise((done, fail) => {
-    const { file, args, shell } = startable(argv);
+    const { file, args, shell } = startable(argv, cwd2);
     const child = spawn2(file, args, {
       cwd: cwd2,
       shell,
@@ -5412,6 +5419,7 @@ async function run(store, key, argv, timeout = 120) {
   if (!argv.length || !(timeout >= 1 && timeout <= 900) || !key.trim()) {
     throw new WorkflowError("Command, action key and timeout of 1\u2013900 seconds required");
   }
+  cmdSafe(argv, store.repo);
   const signature = createHash3("sha256").update(JSON.stringify(argv)).digest("hex");
   return store.writerAsync(async () => {
     const data = store.load();
@@ -6264,7 +6272,7 @@ import {
   writeFileSync as writeFileSync2
 } from "node:fs";
 import { homedir as homedir2, tmpdir as tmpdir2 } from "node:os";
-import { dirname as dirname4, join as join14, resolve as resolve6 } from "node:path";
+import { dirname as dirname4, join as join14, resolve as resolve7 } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 var SETTINGS_FILE = ".solo/config.toml";
 var LOCAL_SETTINGS_FILE = ".solo/config.local.toml";
@@ -6645,7 +6653,7 @@ function diffOf(root, changes) {
       const old = change.from ?? change.path;
       writeFileSync2(
         before,
-        existsSync12(resolve6(root, old)) ? readFileSync11(resolve6(root, old), "utf8") : ""
+        existsSync12(resolve7(root, old)) ? readFileSync11(resolve7(root, old), "utf8") : ""
       );
       writeFileSync2(after, change.text);
       const run3 = spawnSync3("git", ["diff", "--no-index", "--no-color", "--", before, after], {
@@ -6875,7 +6883,7 @@ function planInit(root, answers, known) {
 }
 function apply(root, plan) {
   for (const change of plan.changes) {
-    const target = resolve6(root, change.path);
+    const target = resolve7(root, change.path);
     mkdirSync2(dirname4(target), { recursive: true });
     if (change.action === "move" && change.from) {
       const tracked = gitRun(root, ["ls-files", "--error-unmatch", "--", change.from]).code === 0;
@@ -6957,7 +6965,7 @@ import {
   writeFileSync as writeFileSync3
 } from "node:fs";
 import { homedir as homedir4, tmpdir as tmpdir3 } from "node:os";
-import { basename as basename4, dirname as dirname5, join as join16, resolve as resolve7, sep as sep2 } from "node:path";
+import { basename as basename4, dirname as dirname5, join as join16, resolve as resolve8, sep as sep2 } from "node:path";
 var DEFAULT_PACKS = "docs/context-packs";
 var FULL_SHA2 = /^[0-9a-f]{40}$/;
 var MAX_RULE_BYTES = 2e5;
@@ -7202,7 +7210,7 @@ function readRefs(file) {
   }
 }
 function fetchGit(root, source, ref, offline = false) {
-  const url = /^(https?|ssh|git|file):\/\//.test(source) || /^[\w.-]+@[\w.-]+:/.test(source) ? source : source.startsWith("~/") ? join16(homedir4(), source.slice(2)) : resolve7(root, source);
+  const url = /^(https?|ssh|git|file):\/\//.test(source) || /^[\w.-]+@[\w.-]+:/.test(source) ? source : source.startsWith("~/") ? join16(homedir4(), source.slice(2)) : resolve8(root, source);
   const dir = join16(cacheRoot(root), createHash4("sha256").update(url).digest("hex").slice(0, 16));
   const bare = join16(dir, "repo.git");
   const refsFile = join16(dir, "refs.json");
@@ -8544,7 +8552,7 @@ async function main(argv) {
     default: {
       let task = explicitTask ?? defaultTask(repo);
       if (!explicitTask && command2 === "cleanup" && positional(0)) {
-        const given2 = resolve8(positional(0));
+        const given2 = resolve9(positional(0));
         const path = existsSync14(given2) ? realpathSync7(given2) : given2;
         task = new Store(repo, task, command2).ownerElsewhere(path)?.name ?? task;
       }
@@ -8622,7 +8630,7 @@ async function main(argv) {
           throw new WorkflowError("worktree: --adopt records an existing worktree; drop --ref");
         const ref = args.ref ?? "HEAD";
         if (!args.adopt) worktreeStart(repo, ref);
-        const goal = args.goal ?? (args.ref !== void 0 && ref !== "HEAD" ? `Work on ${ref} in ${resolve8(positional(0))}` : `Work in ${resolve8(positional(0))}`);
+        const goal = args.goal ?? (args.ref !== void 0 && ref !== "HEAD" ? `Work on ${ref} in ${resolve9(positional(0))}` : `Work in ${resolve9(positional(0))}`);
         ensureRecord(goal, "adding a worktree", "this worktree");
         if (args.adopt) result = { ...adoptWorktree(store, positional(0)), task };
         else {

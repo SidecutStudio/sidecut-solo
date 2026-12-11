@@ -78,10 +78,17 @@ describe('run', () => {
       writeFileSync(join(repo, 'args.cmd'), `@"${process.execPath}" "%~dp0args.js" %*\r\n`);
       const store = new Store(repo, 'cmd-args');
       store.start('Pass arguments through cmd.exe', []);
-      const words = ['plain', 'two words', 'say "hi"', 'a&b|c'];
-      const action = await run(store, 'args', [join(repo, 'args'), ...words], 60);
+      const words = ['plain', 'two words', 'say "hi"', 'a&b|c', 'C:\\my dir\\', 'a\\"b', ''];
+      // A path is found from the repo the command runs in, not the folder the helper started in.
+      const action = await run(store, 'args', ['./args', ...words], 60);
       expect(action.status, action.stderr).toBe('passed');
       expect(JSON.parse(String(action.stdout))).toEqual(words);
+      // cmd.exe would expand %NAME% or stop at a line break, so those are refused before anything runs.
+      for (const word of ['%USERNAME%', 'line1\nline2'])
+        await expect(run(store, `refused-${word.length}`, ['./args', word], 60)).rejects.toThrow(
+          /can't pass %, or a line break/,
+        );
+      expect(store.load().actions?.['refused-10']).toBeUndefined();
     },
   );
 

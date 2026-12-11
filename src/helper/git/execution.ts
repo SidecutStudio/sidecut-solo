@@ -2,7 +2,7 @@
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
-import { delimiter, extname, join } from 'node:path';
+import { delimiter, extname, join, resolve } from 'node:path';
 import { inventory, WorkflowError } from './git.ts';
 import { type Action, now, type Store } from './state.ts';
 
@@ -31,14 +31,15 @@ function stopTree(child: ChildProcess): void {
 }
 
 /** The file Windows would start for a command: a path as given, or a name on PATH, with PATHEXT. */
-function findOnWindows(command: string): string | undefined {
+function findOnWindows(command: string, cwd: string): string | undefined {
   // Like Windows itself: a name with an extension is the file; one without tries each of PATHEXT, so
   // npm finds npm.cmd and not the sh script npm ships beside it.
   const exts = extname(command) ? [''] : (process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD').split(';');
   const dirs = /[\\/]/.test(command) ? [''] : (process.env.PATH ?? '').split(delimiter);
   for (const dir of dirs)
     for (const ext of exts) {
-      const path = dir ? join(dir, command + ext) : command + ext;
+      // A path is looked up where the command runs, not where the helper started.
+      const path = dir ? join(dir, command + ext) : resolve(cwd, command + ext);
       try {
         if (existsSync(path) && statSync(path).isFile()) return path;
       } catch {}
@@ -46,18 +47,32 @@ function findOnWindows(command: string): string | undefined {
   return undefined;
 }
 
-/** Quotes one word for cmd.exe, which also expands %NAME%, so a literal % can't be passed. */
+/**
+ * Quotes one word for cmd.exe and the program's own parser: quotes doubled, and backslashes before a
+ * quote or at the end doubled so they stay backslashes. Words cmd.exe would change are refused first.
+ */
 const cmdQuote = (word: string) =>
-  /^[\w./:\\=@,+-]+$/.test(word) ? word : `"${word.replaceAll('"', '""')}"`;
+  /^[\w./:\\=@,+-]+$/.test(word)
+    ? word
+    : `"${word.replace(/(\\*)"/g, '$1$1""').replace(/(\\+)$/, '$1$1')}"`;
+
+/** cmd.exe expands %NAME% even in quotes and ends the command at a line break, so those can't pass. */
+function cmdSafe(argv: string[], cwd: string) {
+  const found = WINDOWS ? findOnWindows(argv[0] ?? '', cwd) : undefined;
+  if (found && /\.(?:cmd|bat)$/i.test(found) && argv.some((word) => /[%\r\n]/.test(word)))
+    throw new WorkflowError(
+      `${argv[0]} runs through cmd.exe on Windows, which can't pass %, or a line break, in an argument unchanged`,
+    );
+}
 
 /**
  * How to start argv. On Windows, npm, npx and other .cmd or .bat shims only start through cmd.exe,
  * so those go through it; everything else starts directly, as on macOS and Linux.
  */
-function startable(argv: string[]): { file: string; args: string[]; shell: boolean } {
+function startable(argv: string[], cwd: string): { file: string; args: string[]; shell: boolean } {
   const [command = '', ...args] = argv;
   if (!WINDOWS) return { file: command, args, shell: false };
-  const found = findOnWindows(command);
+  const found = findOnWindows(command, cwd);
   if (found && /\.(?:cmd|bat)$/i.test(found))
     return { file: [found, ...args].map(cmdQuote).join(' '), args: [], shell: true };
   return { file: command, args, shell: false };
@@ -70,7 +85,7 @@ function startable(argv: string[]): { file: string; args: string[]; shell: boole
  */
 function execute(argv: string[], cwd: string, timeoutMs: number): Promise<Outcome> {
   return new Promise((done, fail) => {
-    const { file, args, shell } = startable(argv);
+    const { file, args, shell } = startable(argv, cwd);
     const child = spawn(file, args, {
       cwd,
       shell,
@@ -119,6 +134,7 @@ export async function run(store: Store, key: string, argv: string[], timeout = 1
   if (!argv.length || !(timeout >= 1 && timeout <= 900) || !key.trim()) {
     throw new WorkflowError('Command, action key and timeout of 1–900 seconds required');
   }
+  cmdSafe(argv, store.repo);
   const signature = createHash('sha256').update(JSON.stringify(argv)).digest('hex');
   return store.writerAsync(async () => {
     const data = store.load();
