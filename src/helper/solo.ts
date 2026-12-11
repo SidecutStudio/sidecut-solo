@@ -261,7 +261,7 @@ const COMMANDS: Record<string, Spec> = {
       'blocking-findings': {
         kind: 'string',
         required: true,
-        about: 'unresolved blocker or major findings',
+        about: 'how many blocker or major findings are unresolved, as a whole number (0 when none)',
       },
       'owner-approved': {
         kind: 'string',
@@ -294,7 +294,8 @@ const COMMANDS: Record<string, Spec> = {
       'review-notes': { kind: 'string', about: 'what was reviewed and found' },
       'blocking-findings': {
         kind: 'string',
-        about: 'unresolved blocker or major findings; required inline',
+        about:
+          'how many blocker or major findings are unresolved, as a whole number (0 when none); required inline',
       },
       method: { kind: 'string', choices: MERGE_METHODS },
       ...AUTHORIZATION,
