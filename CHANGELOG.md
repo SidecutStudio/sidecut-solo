@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.66.9] - 2026-12-10
+
+### Added
+
+- `solo config --explain` lists every setting with the value in use, where it came from (the repo, a local or personal file, or the default), its default, what it does, and any value a higher layer hides, such as a repo `review_tier` over a personal one. solo-setup reads it first and builds its comparison table from it.
+
 ## [0.66.8] - 2026-12-10
 
 ### Fixed
