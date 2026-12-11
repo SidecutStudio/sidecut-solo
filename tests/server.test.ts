@@ -110,6 +110,9 @@ test('each read tool says when to use it and which helper command it stands in f
     get_work_state: 'inventory',
     get_pr_checks: 'checks',
     list_merged_branches: 'merged',
+    get_docs_problems: 'docs-check',
+    list_pack_rules: 'packs',
+    list_retired_names: 'retired-names',
     get_user_facing_changes: 'user-facing',
   };
   for (const [name, command] of Object.entries(helper)) {
@@ -165,11 +168,14 @@ test('the get_ and list_ tools are read-only, and the tools that change refs say
     'delete_merged_branches',
     'delete_remote_branches',
     'fetch_remote',
+    'get_docs_problems',
     'get_pr_checks',
     'get_settings',
     'get_user_facing_changes',
     'get_work_state',
     'list_merged_branches',
+    'list_pack_rules',
+    'list_retired_names',
     'push_branch',
   ]);
   for (const tool of tools) {
@@ -180,6 +186,25 @@ test('the get_ and list_ tools are read-only, and the tools that change refs say
     expect(typeof tool.annotations.openWorldHint).toBe('boolean');
     expect(tool.outputSchema).toBeDefined();
   }
+});
+
+// docs-check and packs exit 1 when they find problems; their report is still the answer.
+test('the docs, pack and retired-name tools return the report, problems included', async () => {
+  writeFileSync(join(repo, 'AGENTS.md'), 'See [the guide](docs/missing.md).\n');
+  const docs = await call('get_docs_problems', { repo });
+  expect(docs.isError).toBeFalsy();
+  const report = docs.structuredContent?.result as { ok: boolean; problems: { file: string }[] };
+  expect(report.ok).toBe(false);
+  expect(report.problems.map((problem) => problem.file)).toContain('AGENTS.md');
+  const packs = await call('list_pack_rules', { repo, files: ['src/a.ts'], offline: true });
+  expect(packs.isError).toBeFalsy();
+  expect(packs.structuredContent?.result).toHaveProperty('packs');
+  const both = await call('list_pack_rules', { repo, files: ['a.ts'], diffBase: 'main' });
+  expect(both.isError).toBe(true);
+  const retired = await call('list_retired_names', { repo });
+  expect(retired.isError).toBeFalsy();
+  expect(retired.structuredContent?.result).toHaveProperty('findings');
+  rmSync(join(repo, 'AGENTS.md'));
 });
 
 test('push_branch pushes a branch and refuses the base branch', async () => {
