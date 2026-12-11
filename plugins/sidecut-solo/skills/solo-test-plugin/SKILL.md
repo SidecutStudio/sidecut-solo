@@ -56,7 +56,7 @@ Use throwaway fixtures for repeated runs. Do not replay production writes, payme
 
 - Reads `claude-proactive` in a usage log as an automatic pick, when the desktop app logs typed slash commands that way (0.11.0).
 - Writes `run.json` from memory and checks it with a different validator instead of `solo qa-check` (0.31.1).
-- Runs a pair whose arms had different tools: one arm couldn't load skills, or kept every connector and cost about ten times as much (0.66.24).
+- Runs a pair whose arms had different tools: one arm couldn't load skills, or kept every connector and cost about ten times as much (0.66.26).
 
 ## Rationalizations
 
