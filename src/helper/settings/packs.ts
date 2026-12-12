@@ -172,6 +172,11 @@ function packsIn(folder: string): { id: string; folder: string }[] {
   return ruleFiles(folder).length ? [{ id: basename(folder), folder }] : [];
 }
 
+/** A folder's path below `base`, with forward slashes on every platform, as rules are named. */
+function below(folder: string, base: string): string {
+  return folder.slice(base.length + 1).replaceAll('\\', '/');
+}
+
 function readRules(id: string, folder: string, label: string, warnings: string[]): Rule[] {
   const rows = readmeRows(folder);
   const rules: Rule[] = [];
@@ -655,7 +660,7 @@ function resolvePacks(repo: string, options: Options = {}): Omit<PacksResult, 'n
     const at = (path: string) => `${options.base}:${path}`;
     for (const pack of found.packs) {
       if (!pack.folder.startsWith(scratch)) continue;
-      pack.folder = at(pack.folder.slice(scratch.length + 1));
+      pack.folder = at(below(pack.folder, scratch));
       for (const rule of pack.rules) rule.path = at(rule.path);
     }
     return found;
@@ -719,8 +724,7 @@ function resolveIn(root: string, real: string, options: Options): Omit<PacksResu
       source: DEFAULT_PACKS,
       declared_in: `${DEFAULT_PACKS}/ (no [[packs]] declared)`,
     };
-    if (isDir(folder) && inside(folder, root))
-      add(packsIn(folder), entry, (f) => f.slice(root.length + 1));
+    if (isDir(folder) && inside(folder, root)) add(packsIn(folder), entry, (f) => below(f, root));
     else if (isDir(folder) || lstatSync(folder, { throwIfNoEntry: false })?.isSymbolicLink())
       skip(
         entry,
@@ -751,7 +755,7 @@ function resolveIn(root: string, real: string, options: Options): Omit<PacksResu
       add(
         packsIn(folder),
         entry,
-        (f) => `${entry.source}@${entry.ref}${f.slice(got.folder.length)}`,
+        (f) => `${entry.source}@${entry.ref}${f.slice(got.folder.length).replaceAll('\\', '/')}`,
         got.commit,
       );
     } else {
@@ -768,9 +772,7 @@ function resolveIn(root: string, real: string, options: Options): Omit<PacksResu
         continue;
       }
       const label = (f: string) =>
-        entry.source.startsWith('~/')
-          ? `~/${f.slice(homedir().length + 1)}`
-          : f.slice(root.length + 1);
+        entry.source.startsWith('~/') ? `~/${below(f, homedir())}` : below(f, root);
       add(packsIn(folder), entry, label);
     }
   }

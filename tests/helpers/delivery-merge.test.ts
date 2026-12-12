@@ -330,7 +330,7 @@ describe('merge', () => {
       'gh api --method PATCH repos/{owner}/{repo}/pulls/1 -f state=closed && gh api --method PATCH repos/{owner}/{repo}/pulls/1 -f state=open',
     );
     expect(calls().some((args) => args[1] === '--method')).toBe(false);
-  }, 30_000);
+  });
 
   test('a PR head checked out in another worktree is named, and merges from there', () => {
     const { repo, tmp } = makeRepo();
@@ -357,7 +357,7 @@ describe('merge', () => {
     expect(merged.stderr).not.toContain('Blocked');
     expect(merged.code).toBe(0);
     expect(JSON.parse(merged.stdout).state).toBe('MERGED');
-  }, 30_000);
+  });
 
   test('from a checkout on another commit with no worktree of the PR head, the refusal names how to make one', () => {
     const { repo } = makeRepo();
@@ -385,7 +385,7 @@ describe('merge', () => {
     expect(refused.stderr).toContain(
       `\`solo worktree <new folder> --task from-main --ref ${head}\` and run the merge there`,
     );
-  }, 30_000);
+  });
 
   test("a merge under a new task record waits for another task's uncertain work", () => {
     const { repo, head } = task('stuck');

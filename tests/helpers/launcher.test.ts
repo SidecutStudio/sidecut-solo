@@ -1,8 +1,9 @@
-import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
+import { homeEnv, linkNode, pathWith, SH, SYSTEM_PATH } from '../env.ts';
 import { runCommand } from '../process.ts';
-import { cli, scratch } from './fixture.ts';
+import { cli, makeRepo, scratch } from './fixture.ts';
 
 const LAUNCHER = join(
   import.meta.dirname,
@@ -13,20 +14,44 @@ const LAUNCHER = join(
   'scripts',
   'solo',
 );
-const launch = (env: Record<string, string>, args: string[]) =>
-  runCommand(['/bin/sh', LAUNCHER, ...args], { env });
+const launch = (env: Record<string, string>, args: string[], launcher = LAUNCHER) =>
+  runCommand([SH, launcher, ...args], { env });
 
-test('the launcher runs without Bun or installed dependencies', () => {
+/** A PATH with only Node and the basic tools, and its home folder. */
+function nodeOnly() {
   const home = scratch();
   mkdirSync(join(home, 'bin'));
-  symlinkSync(process.execPath, join(home, 'bin', 'node'));
-  const result = launch({ PATH: join(home, 'bin') + ':/usr/bin:/bin', HOME: home }, ['--help']);
+  linkNode(join(home, 'bin'));
+  return { PATH: pathWith(join(home, 'bin'), SYSTEM_PATH), ...homeEnv(home) };
+}
+
+test('the launcher runs without Bun or installed dependencies', () => {
+  const result = launch(nodeOnly(), ['--help']);
   expect(result.status).toBe(0);
   expect(result.stdout.toString()).toContain('usage: sh scripts/solo');
 });
 
+test.runIf(process.platform === 'win32')(
+  'the launcher runs when a Windows host starts it from a backslash path',
+  () => {
+    const result = launch(nodeOnly(), ['--help'], LAUNCHER.replaceAll('/', '\\'));
+    expect(result.stderr.toString()).toBe('');
+    expect(result.status).toBe(0);
+  },
+);
+
+test('the brief names the launcher with forward slashes, as sh reads it in every shell', () => {
+  const { repo } = makeRepo();
+  const brief = cli(['--repo', repo, 'brief']);
+  expect(brief.code).toBe(0);
+  const named = /Sidecut Solo helper, `sh "([^"]+)"`/.exec(brief.stdout)?.[1];
+  expect(named).toBe(LAUNCHER.replaceAll('\\', '/'));
+});
+
 test('the launcher reports missing Node on PATH', () => {
-  const result = launch({ PATH: scratch(), HOME: scratch() }, ['--help']);
+  const result = launch({ PATH: pathWith(scratch(), SYSTEM_PATH), ...homeEnv(scratch()) }, [
+    '--help',
+  ]);
   expect(result.status).toBe(127);
   expect(result.stderr.toString()).toContain('needs Node.js 24');
 });
@@ -34,10 +59,8 @@ test('the launcher reports missing Node on PATH', () => {
 const EXAMPLES = join(LAUNCHER, '..', '..', 'assets', 'qa');
 test('the packaged helper runs QA with only Node.js installed', () => {
   const node = process.execPath;
-  const home = scratch();
-  mkdirSync(join(home, 'bin'));
-  symlinkSync(node, join(home, 'bin', 'node'));
-  const env = { PATH: `${join(home, 'bin')}:/usr/bin:/bin`, HOME: home };
+  const env = nodeOnly();
+  const home = env.HOME;
   const scenario = join(EXAMPLES, 'known-bad-cli.scenario.json');
   const record = join(EXAMPLES, 'known-bad-cli.run.json');
   const checked = launch(env, ['qa-check', scenario, record]);

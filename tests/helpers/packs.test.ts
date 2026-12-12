@@ -14,6 +14,7 @@ import {
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { frontmatter, githubHttps, packsCommand } from '../../src/helper/settings/packs.ts';
+import { fakeCommand, pathWith, stubHome } from '../env.ts';
 import { cli, makeRepo, scratch } from './fixture.ts';
 
 function write(root: string, files: Record<string, string>) {
@@ -69,7 +70,7 @@ function packs(repo: string, ...args: string[]) {
 }
 
 describe('packs', () => {
-  beforeEach(() => vi.stubEnv('HOME', scratch()));
+  beforeEach(() => stubHome(scratch()));
   afterEach(() => vi.unstubAllEnvs());
 
   test('frontmatter reads key values, inline lists and dash lists', () => {
@@ -138,7 +139,7 @@ describe('packs', () => {
     const { repo, tmp } = makeRepo();
     const bare = houseRepo(tmp);
     write(repo, {
-      '.solo/config.toml': `[[packs]]\nsource = "${bare}"\nref = "v1.0.0"\npath = "packs"\npack = "house"\n`,
+      '.solo/config.toml': `[[packs]]\nsource = '${bare}'\nref = "v1.0.0"\npath = "packs"\npack = "house"\n`,
     });
     const first = packs(repo);
     expect(first.code).toBe(0);
@@ -162,7 +163,7 @@ describe('packs', () => {
     const { repo, tmp } = makeRepo();
     const bare = houseRepo(tmp);
     write(repo, {
-      '.solo/config.toml': `[[packs]]\nsource = "${bare}"\nref = "v1.0.0"\npath = "packs"\n`,
+      '.solo/config.toml': `[[packs]]\nsource = '${bare}'\nref = "v1.0.0"\npath = "packs"\n`,
     });
     const pinned = packs(repo).out.packs[0].commit;
     const work = join(tmp, 'house-work');
@@ -184,8 +185,8 @@ describe('packs', () => {
     write(repo, {
       '.solo/config.toml': [
         '[[packs]]\nsource = "rules"\nref = "v1"\n',
-        `[[packs]]\nsource = "${bare}"\n`,
-        `[[packs]]\nsource = "${bare}"\nref = "main"\npath = "packs"\n`,
+        `[[packs]]\nsource = '${bare}'\n`,
+        `[[packs]]\nsource = '${bare}'\nref = "main"\npath = "packs"\n`,
         '[[packs]]\nsource = "good"\n',
       ].join('\n'),
       'good/rule.md': RULE('Good', ['always']),
@@ -327,7 +328,7 @@ describe('packs', () => {
     write(bare, { 'hooks/post-checkout': `#!/bin/sh\ntouch ${marker}\n` });
     execFileSync('chmod', ['+x', join(bare, 'hooks', 'post-checkout')]);
     write(repo, {
-      '.solo/config.toml': `[[packs]]\nsource = "${bare}"\nref = "v1.0.0"\npath = "packs"\n`,
+      '.solo/config.toml': `[[packs]]\nsource = '${bare}'\nref = "v1.0.0"\npath = "packs"\n`,
     });
     expect(packs(repo).code).toBe(0);
     expect(existsSync(marker)).toBe(false);
@@ -375,7 +376,7 @@ describe('packs', () => {
     const work = join(tmp, 'house-work');
     git(work, 'push', '-q', bare, 'main:refs/heads/feature');
     write(repo, {
-      '.solo/config.toml': `[[packs]]\nsource = "${bare}"\nref = "v1.0.0"\npath = "packs"\n`,
+      '.solo/config.toml': `[[packs]]\nsource = '${bare}'\nref = "v1.0.0"\npath = "packs"\n`,
     });
     expect(packs(repo).out.packs).toHaveLength(1);
     // Upstream: feature is gone, feature/x is new, and a new tag is pinned.
@@ -386,7 +387,7 @@ describe('packs', () => {
     git(work, 'tag', 'v2.0.0');
     git(work, 'push', '-q', bare, 'refs/tags/v2.0.0');
     write(repo, {
-      '.solo/config.toml': `[[packs]]\nsource = "${bare}"\nref = "v2.0.0"\npath = "packs"\n`,
+      '.solo/config.toml': `[[packs]]\nsource = '${bare}'\nref = "v2.0.0"\npath = "packs"\n`,
     });
     const again = packs(repo);
     expect(again.out.skipped).toEqual([]);
@@ -397,7 +398,7 @@ describe('packs', () => {
     const { repo, tmp } = makeRepo();
     const bare = houseRepo(tmp);
     write(repo, {
-      '.solo/config.toml': `[[packs]]\nsource = "${bare}"\nref = "v1.0.0"\npath = "packs"\n`,
+      '.solo/config.toml': `[[packs]]\nsource = '${bare}'\nref = "v1.0.0"\npath = "packs"\n`,
     });
     expect(packs(repo).out.packs).toHaveLength(1);
     const cache = join(repo, '.git', 'solo-packs');
@@ -413,7 +414,7 @@ describe('packs', () => {
     const { repo, tmp } = makeRepo();
     const bare = houseRepo(tmp);
     write(repo, {
-      '.solo/config.toml': `[[packs]]\nsource = "${bare}"\nref = "v1.0.0"\npath = "packs"\n`,
+      '.solo/config.toml': `[[packs]]\nsource = '${bare}'\nref = "v1.0.0"\npath = "packs"\n`,
     });
     const gone = spawnSync(process.execPath, ['-e', '']).pid;
     const cache = join(repo, '.git', 'solo-packs');
@@ -430,33 +431,38 @@ describe('packs', () => {
     expect(existsSync(lock)).toBe(false);
   });
 
-  test("a pack cache that can't be written is a skip with the next step, not a wait", () => {
-    const { repo, tmp } = makeRepo();
-    const bare = houseRepo(tmp);
-    write(repo, {
-      '.solo/config.toml': `[[packs]]\nsource = "${bare}"\nref = "v1.0.0"\npath = "packs"\n`,
-    });
-    const cache = join(repo, '.git', 'solo-packs');
-    mkdirSync(cache, { recursive: true });
-    chmodSync(cache, 0o555);
-    try {
-      const started = Date.now();
-      const run = packs(repo);
-      expect(Date.now() - started).toBeLessThan(15_000);
-      expect(run.code).toBe(0);
-      expect(run.out.skipped).toEqual([
-        expect.objectContaining({ next: expect.stringContaining(`write to ${cache}`) }),
-      ]);
-    } finally {
-      chmodSync(cache, 0o755);
-    }
-  }, 60_000);
+  // Windows ignores a folder's permission bits, so nothing here makes the cache unwritable.
+  test.skipIf(process.platform === 'win32')(
+    "a pack cache that can't be written is a skip with the next step, not a wait",
+    () => {
+      const { repo, tmp } = makeRepo();
+      const bare = houseRepo(tmp);
+      write(repo, {
+        '.solo/config.toml': `[[packs]]\nsource = '${bare}'\nref = "v1.0.0"\npath = "packs"\n`,
+      });
+      const cache = join(repo, '.git', 'solo-packs');
+      mkdirSync(cache, { recursive: true });
+      chmodSync(cache, 0o555);
+      try {
+        const started = Date.now();
+        const run = packs(repo);
+        expect(Date.now() - started).toBeLessThan(15_000);
+        expect(run.code).toBe(0);
+        expect(run.out.skipped).toEqual([
+          expect.objectContaining({ next: expect.stringContaining(`write to ${cache}`) }),
+        ]);
+      } finally {
+        chmodSync(cache, 0o755);
+      }
+    },
+    60_000,
+  );
 
   test('an old lock that is a symlink to nothing is cleared, not spun on', () => {
     const { repo, tmp } = makeRepo();
     const bare = houseRepo(tmp);
     write(repo, {
-      '.solo/config.toml': `[[packs]]\nsource = "${bare}"\nref = "v1.0.0"\npath = "packs"\n`,
+      '.solo/config.toml': `[[packs]]\nsource = '${bare}'\nref = "v1.0.0"\npath = "packs"\n`,
     });
     const cache = join(repo, '.git', 'solo-packs');
     mkdirSync(cache, { recursive: true });
@@ -478,7 +484,7 @@ describe('packs', () => {
     const { repo, tmp } = makeRepo();
     const bare = houseRepo(tmp);
     write(repo, {
-      '.solo/config.toml': `[[packs]]\nsource = "${bare}"\nref = "v1.0.0"\npath = "packs"\n`,
+      '.solo/config.toml': `[[packs]]\nsource = '${bare}'\nref = "v1.0.0"\npath = "packs"\n`,
     });
     const dir = join(
       repo,
@@ -497,7 +503,7 @@ describe('packs', () => {
     const bare = houseRepo(tmp);
     git(bare, 'symbolic-ref', 'HEAD', 'refs/heads/no-such-branch');
     write(repo, {
-      '.solo/config.toml': `[[packs]]\nsource = "${bare}"\nref = "v1.0.0"\npath = "packs"\n`,
+      '.solo/config.toml': `[[packs]]\nsource = '${bare}'\nref = "v1.0.0"\npath = "packs"\n`,
     });
     expect(packs(repo).out.packs).toHaveLength(1);
     const work = join(tmp, 'house-work');
@@ -506,7 +512,7 @@ describe('packs', () => {
     git(work, 'tag', 'v2.0.0');
     git(work, 'push', '-q', bare, 'refs/tags/v2.0.0');
     write(repo, {
-      '.solo/config.toml': `[[packs]]\nsource = "${bare}"\nref = "v2.0.0"\npath = "packs"\n`,
+      '.solo/config.toml': `[[packs]]\nsource = '${bare}'\nref = "v2.0.0"\npath = "packs"\n`,
     });
     const again = packs(repo);
     expect(again.out.skipped).toEqual([]);
@@ -565,7 +571,7 @@ describe('packs', () => {
     expect(() => packsCommand(repo, undefined, `${base}...HEAD`)).toThrow(/two dots/);
     const bare = houseRepo(tmp);
     write(repo, {
-      '.solo/config.local.toml': `[[packs]]\nsource = "${bare}"\nref = "v1.0.0"\npath = "packs"\n`,
+      '.solo/config.local.toml': `[[packs]]\nsource = '${bare}'\nref = "v1.0.0"\npath = "packs"\n`,
     });
     const offline = packs(repo, '--offline');
     expect(offline.out.warnings).toEqual([expect.stringContaining('--offline fetches nothing')]);
@@ -580,7 +586,7 @@ describe('packs from a GitHub SSH source that SSH cannot reach', () => {
   const TOKEN = 'test-token-not-a-secret';
   let server: ChildProcess | undefined;
 
-  beforeEach(() => vi.stubEnv('HOME', scratch()));
+  beforeEach(() => stubHome(scratch()));
   afterEach(() => {
     server?.kill();
     server = undefined;
@@ -598,14 +604,15 @@ describe('packs from a GitHub SSH source that SSH cannot reach', () => {
     git(tmp, 'clone', '-q', '--bare', bare, join(served, 'acme', 'house.git'));
     const bin = join(tmp, 'bin');
     const asked = join(tmp, 'gh-asked');
-    write(bin, {
-      gh: signedIn
+    write(bin, { ssh: '#!/bin/sh\necho "Host key verification failed." >&2\nexit 255\n' });
+    chmodSync(join(bin, 'ssh'), 0o755);
+    fakeCommand(
+      bin,
+      'gh',
+      signedIn
         ? `#!/bin/sh\necho "$*" >> '${asked}'\ncat > /dev/null\nprintf 'username=x-access-token\\npassword=${TOKEN}\\n'\n`
         : `#!/bin/sh\necho "$*" >> '${asked}'\necho 'You are not logged into any GitHub hosts.' >&2\nexit 1\n`,
-      ssh: '#!/bin/sh\necho "Host key verification failed." >&2\nexit 255\n',
-    });
-    chmodSync(join(bin, 'gh'), 0o755);
-    chmodSync(join(bin, 'ssh'), 0o755);
+    );
     server = spawn(
       process.execPath,
       [join(import.meta.dirname, 'git-http-server.mjs'), served, `x-access-token:${TOKEN}`],
@@ -617,8 +624,9 @@ describe('packs from a GitHub SSH source that SSH cannot reach', () => {
       server?.stdout?.once('data', (chunk: Buffer) => done(chunk.toString().trim()));
       server?.once('exit', () => fail(new Error('the test Git server stopped')));
     });
-    vi.stubEnv('PATH', `${bin}:${process.env.PATH}`);
-    vi.stubEnv('GIT_SSH_COMMAND', join(bin, 'ssh'));
+    vi.stubEnv('PATH', pathWith(bin));
+    // Git runs this through sh, which reads a Windows backslash as an escape.
+    vi.stubEnv('GIT_SSH_COMMAND', join(bin, 'ssh').replaceAll('\\', '/'));
     vi.stubEnv('GIT_CONFIG_COUNT', '1');
     vi.stubEnv('GIT_CONFIG_KEY_0', `url.http://127.0.0.1:${port}/.insteadOf`);
     vi.stubEnv('GIT_CONFIG_VALUE_0', 'https://github.com/');
@@ -643,7 +651,7 @@ describe('packs from a GitHub SSH source that SSH cannot reach', () => {
     const { asked } = await github(tmp, true);
     const source = `ssh://${GITHUB_SSH}/acme/house.git`;
     write(repo, {
-      '.solo/config.toml': `[[packs]]\nsource = "${source}"\nref = "v1.0.0"\npath = "packs"\npack = "house"\n`,
+      '.solo/config.toml': `[[packs]]\nsource = '${source}'\nref = "v1.0.0"\npath = "packs"\npack = "house"\n`,
     });
     const run = packs(repo);
     expect(run.out.warnings).toEqual([]);
@@ -690,7 +698,7 @@ describe('packs from a GitHub SSH source that SSH cannot reach', () => {
     });
     const source = `${GITHUB_SSH}:acme/house.git`;
     write(repo, {
-      '.solo/config.toml': `[[packs]]\nsource = "${source}"\nref = "v1.0.0"\npath = "packs"\npack = "house"\n`,
+      '.solo/config.toml': `[[packs]]\nsource = '${source}'\nref = "v1.0.0"\npath = "packs"\npack = "house"\n`,
     });
     expect(packs(repo).out.skipped).toEqual([
       expect.objectContaining({ id: 'house', next: expect.stringContaining('gh auth login') }),
@@ -703,7 +711,7 @@ describe('packs from a GitHub SSH source that SSH cannot reach', () => {
     write(tmp, { 'bin/ssh': '#!/bin/sh\necho "ERROR: Repository not found." >&2\nexit 1\n' });
     const source = `${GITHUB_SSH}:acme/missing.git`;
     write(repo, {
-      '.solo/config.toml': `[[packs]]\nsource = "${source}"\nref = "v1.0.0"\npath = "packs"\npack = "house"\n`,
+      '.solo/config.toml': `[[packs]]\nsource = '${source}'\nref = "v1.0.0"\npath = "packs"\npack = "house"\n`,
     });
     const run = packs(repo);
     expect(run.out.skipped).toEqual([
@@ -717,7 +725,7 @@ describe('packs from a GitHub SSH source that SSH cannot reach', () => {
     await github(tmp, false);
     const source = `${GITHUB_SSH}:acme/house.git`;
     write(repo, {
-      '.solo/config.toml': `[[packs]]\nsource = "${source}"\nref = "v1.0.0"\npath = "packs"\npack = "house"\n`,
+      '.solo/config.toml': `[[packs]]\nsource = '${source}'\nref = "v1.0.0"\npath = "packs"\npack = "house"\n`,
     });
     const run = packs(repo);
     expect(run.code).toBe(0);

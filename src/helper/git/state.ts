@@ -15,9 +15,17 @@ import {
   rmSync,
   writeSync,
 } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { commonDir, git, type Inventory, inventory, shellQuote, WorkflowError } from './git.ts';
-import { pluginRoot } from './paths.ts';
+import { basename, dirname, join, resolve } from 'node:path';
+import {
+  commonDir,
+  git,
+  gitPath,
+  type Inventory,
+  inventory,
+  shellQuote,
+  WorkflowError,
+} from './git.ts';
+import { launcher } from './paths.ts';
 
 const RECORD_DIRS = ['solo-workflow'];
 const OWNER_MARKERS = RECORD_DIRS.map((name) => `${name}-owner`);
@@ -137,7 +145,7 @@ export function liveGate(data: Task, at = Date.now()): GateAnswers | undefined {
 
 /** The Solo ownership marker in a worktree's Git folder, if it has one. Throws if Git can't read it. */
 export function ownerMarker(worktree: string): { path: string; token: string | null } {
-  const admin = git(worktree, ['rev-parse', '--path-format=absolute', '--git-dir']);
+  const admin = gitPath(worktree, ['rev-parse', '--path-format=absolute', '--git-dir']);
   const found = OWNER_MARKERS.map((name) => join(admin, name)).find((path) => existsSync(path));
   return found
     ? { path: found, token: readFileSync(found, 'ascii') }
@@ -269,7 +277,7 @@ export class Store {
 
   /** The task ID, as given to --task. */
   get name(): string {
-    return this.directory.split('/').pop() as string;
+    return basename(this.directory);
   }
 
   private acquire(): void {
@@ -432,7 +440,7 @@ export class Store {
           'task already exists, use its original --task ID and resume; otherwise run:\n' +
           [
             'sh',
-            join(pluginRoot, 'scripts', 'solo'),
+            launcher,
             '--repo',
             this.repo,
             '--task',

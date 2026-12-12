@@ -12,7 +12,7 @@
 // the record and GitHub's own PR state; it never reads shell commands.
 import { existsSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { commonDir, git, spawn, WorkflowError, worktrees } from '../git/git.ts';
+import { commonDir, gitPath, spawn, WorkflowError, worktrees } from '../git/git.ts';
 import { atomicJson, now } from '../git/state.ts';
 import type { ReviewPolicy } from '../review/review.ts';
 import {
@@ -733,7 +733,7 @@ export async function automerge(repo: string, pr: string, options: AutomergeOpti
     via,
     // Without it, handing the PR back after a failed check would use the default method.
     ...(options.label ? {} : { method: options.method }),
-    worktree: git(repo, ['rev-parse', '--show-toplevel']),
+    worktree: gitPath(repo, ['rev-parse', '--show-toplevel']),
     ...(options.publicationEffect ? { publication_effect: options.publicationEffect } : {}),
     at: now(),
     blocks: 0,
@@ -812,7 +812,7 @@ export function handOff(repo: string, pr: string, to: string, worktree?: string)
       : undefined;
     if (!found) throw new WorkflowError(`handoff: ${worktree} isn't a worktree of this repository`);
     // The same spelling `solo automerge` records and the turn guard compares.
-    moved = git(found.path, ['rev-parse', '--show-toplevel']);
+    moved = gitPath(found.path, ['rev-parse', '--show-toplevel']);
     if (!existsSync(join(moved, '.solo', 'config.toml')))
       throw new WorkflowError(
         `handoff: ${moved} has no .solo/config.toml checked out, so its turn guard would never hold PR ${number}: check out a branch with Solo's settings there first`,

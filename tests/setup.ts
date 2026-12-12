@@ -1,4 +1,5 @@
 // Loaded before every test file (vitest.config.ts).
+import { WINDOWS_SHIM } from './env.ts';
 import { quietGitEnv } from './git-env.ts';
 
 // sidecut:start git-env
@@ -9,3 +10,5 @@ for (const key of Object.keys(process.env)) if (key.startsWith('GIT_')) delete p
 
 process.env.SIDECUT_SKILL_LOG = '0';
 quietGitEnv();
+if (process.platform === 'win32')
+  process.env.NODE_OPTIONS = [process.env.NODE_OPTIONS, WINDOWS_SHIM].filter(Boolean).join(' ');

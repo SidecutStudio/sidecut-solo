@@ -15,3 +15,5 @@ function find(): string {
   }
 }
 export const pluginRoot = find();
+/** The helper launcher, with forward slashes: sh reads a backslash as an escape, and they read the same in every shell. */
+export const launcher = join(pluginRoot, 'scripts', 'solo').replaceAll('\\', '/');

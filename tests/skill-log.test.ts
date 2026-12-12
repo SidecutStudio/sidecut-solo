@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
+import { homeEnv } from './env.ts';
 
 // The plugin's own skill hook: what it may store, and when it stores nothing at all.
 const HOOK = join(
@@ -18,7 +19,7 @@ const SECRET = 'private-words-7f3a';
 function run(input: object, extra: Record<string, string> = {}) {
   const home = mkdtempSync(join(tmpdir(), 'skill-log-'));
   // A clean environment, so a CI runner's own variables don't switch the hook off.
-  const env: Record<string, string> = { PATH: process.env.PATH ?? '', HOME: home, ...extra };
+  const env: Record<string, string> = { PATH: process.env.PATH ?? '', ...homeEnv(home), ...extra };
   const done = spawnSync('node', [HOOK], { input: JSON.stringify(input), env, encoding: 'utf8' });
   const file = join(home, '.sidecut', 'skill-log.jsonl');
   return { status: done.status, file, text: existsSync(file) ? readFileSync(file, 'utf8') : '' };
@@ -91,7 +92,7 @@ test('the hook never fails the session, even on input it cannot read', () => {
   const home = mkdtempSync(join(tmpdir(), 'skill-log-'));
   const done = spawnSync('node', [HOOK], {
     input: 'not json',
-    env: { PATH: process.env.PATH ?? '', HOME: home },
+    env: { PATH: process.env.PATH ?? '', ...homeEnv(home) },
     encoding: 'utf8',
   });
   expect(done.status).toBe(0);

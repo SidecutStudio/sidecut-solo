@@ -1,8 +1,9 @@
 import {
-  chmodSync,
   cpSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   realpathSync,
   rmSync,
   writeFileSync,
@@ -12,6 +13,7 @@ import { join } from 'node:path';
 // Disposable Git repos and a scripted `gh` for helper tests.
 import { afterAll, afterEach } from 'vitest';
 import { git } from '../../src/helper/git/git.ts';
+import { fakeCommand, pathWith } from '../env.ts';
 import { runCommand } from '../process.ts';
 
 const SOLO = join(
@@ -37,6 +39,14 @@ export function scratch(): string {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'solo-test-')));
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
+}
+
+/** Points a worktree's .git file at a Git folder that no longer exists. */
+export function breakGitLink(worktree: string): void {
+  const link = join(worktree, '.git');
+  // Git for Windows hides the file, and Windows refuses to overwrite a hidden file.
+  rmSync(link);
+  writeFileSync(link, 'gitdir: /nonexistent/worktree/link\n');
 }
 
 let template: string | undefined;
@@ -96,19 +106,19 @@ export function fakeGh(rules: Rule[]): () => string[][] {
   const bin = join(dir, 'bin');
   mkdirSync(bin);
   writeFileSync(join(dir, 'rules.json'), JSON.stringify(rules));
-  writeFileSync(
-    join(bin, 'gh'),
+  fakeCommand(
+    bin,
+    'gh',
     `#!/bin/sh\nexec node ${JSON.stringify(join(import.meta.dirname, '..', 'probes', 'fake-gh.mjs'))} ${JSON.stringify(dir)} "$@"\n`,
   );
-  chmodSync(join(bin, 'gh'), 0o755);
   const previous = process.env.PATH;
-  process.env.PATH = `${bin}:${previous}`;
+  process.env.PATH = pathWith(bin, previous);
   cleanups.unshift(() => {
     process.env.PATH = previous;
   });
+  const calls = join(dir, 'calls.jsonl');
   return () =>
-    runCommand(['cat', join(dir, 'calls.jsonl')])
-      .stdout.toString()
+    (existsSync(calls) ? readFileSync(calls, 'utf8') : '')
       .split('\n')
       .filter(Boolean)
       .map((line) => JSON.parse(line));

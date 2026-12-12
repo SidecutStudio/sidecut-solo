@@ -15,7 +15,7 @@ import {
   shellQuote,
   type Worktree,
 } from '../helper/git/git.ts';
-import { pluginRoot } from '../helper/git/paths.ts';
+import { launcher } from '../helper/git/paths.ts';
 import { finished, type Task, unstartedMerge } from '../helper/git/state.ts';
 import { commitsAfter, type Review } from '../helper/review/reviews.ts';
 import { load } from '../helper/settings/config.ts';
@@ -168,7 +168,6 @@ function cleanup(
     .filter((t) => t.files && t.files.changed + t.files.untracked === 0)
     .map((t) => ({ path: t.path, branch: t.branch }));
   const deletable = proven.filter((name) => !checkedOut.has(name));
-  const helper = join(pluginRoot, 'scripts', 'solo');
   return {
     base,
     fetchedAt: fetchedAt(root),
@@ -176,7 +175,7 @@ function cleanup(
     worktrees,
     ...(skipped.length ? { notChecked: skipped } : {}),
     command: deletable.length
-      ? `sh ${shellQuote(helper)} --repo ${shellQuote(root)} delete-merged --into ${base} ${deletable.map(shellQuote).join(' ')}`
+      ? `sh ${shellQuote(launcher)} --repo ${shellQuote(root)} delete-merged --into ${base} ${deletable.map(shellQuote).join(' ')}`
       : null,
     skill: 'solo-ship',
   };

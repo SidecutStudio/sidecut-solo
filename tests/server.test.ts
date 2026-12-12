@@ -78,8 +78,11 @@ beforeAll(async () => {
   send({ method: 'notifications/initialized' });
 });
 
-afterAll(() => {
+afterAll(async () => {
+  // Windows won't delete the folder while the server still runs in it.
+  const exited = new Promise((done) => proc.once('exit', done));
   proc.kill();
+  if (proc.exitCode === null && proc.signalCode === null) await exited;
   rmSync(home, { recursive: true, force: true });
 });
 

@@ -47,7 +47,7 @@ test('a guide padded past the limit fails the check, so the check counts the gui
   })();
   expect(guide).not.toBe('');
   const padded = loadedWords(PLUGIN, (p) =>
-    p.endsWith(guide)
+    p.replaceAll('\\', '/').endsWith(guide)
       ? `${readFileSync(p, 'utf8')} ${'word '.repeat(LIMIT)}`
       : readFileSync(p, 'utf8'),
   );

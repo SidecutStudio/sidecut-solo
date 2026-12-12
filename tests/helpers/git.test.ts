@@ -12,7 +12,7 @@ import {
   mergedBranches,
 } from '../../src/helper/git/git.ts';
 import { runCommand } from '../process.ts';
-import { cli, commit, fakeGh, makeRepo, scratch } from './fixture.ts';
+import { breakGitLink, cli, commit, fakeGh, makeRepo, scratch } from './fixture.ts';
 import { branchLine, fetchFirst, runRestore } from './restore.ts';
 
 afterEach(() => {
@@ -101,7 +101,11 @@ describe('inventory', () => {
 
   test('keeps unusual worktree paths exactly', () => {
     const { repo, tmp } = makeRepo();
-    const other = join(tmp, 'résumé with\nnewline');
+    // Windows file names can't hold a newline.
+    const other = join(
+      tmp,
+      process.platform === 'win32' ? 'résumé with space' : 'résumé with\nnewline',
+    );
     git(repo, ['worktree', 'add', '-b', 'unusual', other]);
     writeFileSync(join(other, 'valuable.txt'), 'preserve me\n');
     const row = inventory(repo).worktrees.find((item) => item.branch === 'unusual');
@@ -185,12 +189,16 @@ describe('older Git without worktree list -z', () => {
     'a\nworktree /b',
     'a\n\nworktree /c',
   ]) {
-    test(`refuses an ambiguous newline path ${JSON.stringify(name)}`, () => {
-      const { repo, tmp } = makeRepo();
-      git(repo, ['worktree', 'add', '--detach', join(tmp, name)]);
-      forceGitVersion([2, 34]);
-      expect(() => inventory(repo)).toThrow('contains a newline');
-    });
+    // Windows file names can't hold a newline.
+    test.skipIf(process.platform === 'win32')(
+      `refuses an ambiguous newline path ${JSON.stringify(name)}`,
+      () => {
+        const { repo, tmp } = makeRepo();
+        git(repo, ['worktree', 'add', '--detach', join(tmp, name)]);
+        forceGitVersion([2, 34]);
+        expect(() => inventory(repo)).toThrow('contains a newline');
+      },
+    );
   }
 
   const quoting: [string, string][] = [
@@ -827,9 +835,11 @@ describe('remote-state', () => {
 
   test('the version path must stay inside the repo', () => {
     const repo = withRemote();
-    expect(
-      cli(['--repo', repo, 'remote-state', '--version-path', '../plugin.json']).stderr,
-    ).toContain('relative');
+    // Windows reads a backslash as a folder separator, so '..\\' leaves the repo there too.
+    for (const path of ['../plugin.json', '..\\plugin.json', 'a\\..\\..\\plugin.json'])
+      expect(cli(['--repo', repo, 'remote-state', '--version-path', path]).stderr).toContain(
+        'relative',
+      );
   });
 });
 
@@ -883,22 +893,26 @@ describe('cli', () => {
     expect(ran.stdout).toContain('--task x');
   });
 
-  test('an explicit --repo works from a deleted working directory', () => {
-    const { repo } = makeRepo();
-    const gone = join(scratch(), 'gone');
-    mkdirSync(gone);
-    const script = `cd ${JSON.stringify(gone)} && rmdir ${JSON.stringify(gone)} && exec node ${JSON.stringify(join(import.meta.dirname, '..', '..', 'src/helper/solo.ts'))}`;
-    const withRepo = runCommand(
-      ['sh', '-c', `${script} --repo ${JSON.stringify(repo)} inventory`],
-      { env: process.env },
-    );
-    expect(withRepo.status).toBe(0);
-    expect(JSON.parse(withRepo.stdout.toString()).root).toBe(repo);
-    mkdirSync(gone);
-    const without = runCommand(['sh', '-c', `${script} inventory`], { env: process.env });
-    expect(without.status).toBe(2);
-    expect(without.stderr.toString().startsWith('Blocked:')).toBe(true);
-  });
+  // Windows refuses to delete a folder that a process is working in.
+  test.skipIf(process.platform === 'win32')(
+    'an explicit --repo works from a deleted working directory',
+    () => {
+      const { repo } = makeRepo();
+      const gone = join(scratch(), 'gone');
+      mkdirSync(gone);
+      const script = `cd ${JSON.stringify(gone)} && rmdir ${JSON.stringify(gone)} && exec node ${JSON.stringify(join(import.meta.dirname, '..', '..', 'src/helper/solo.ts'))}`;
+      const withRepo = runCommand(
+        ['sh', '-c', `${script} --repo ${JSON.stringify(repo)} inventory`],
+        { env: process.env },
+      );
+      expect(withRepo.status).toBe(0);
+      expect(JSON.parse(withRepo.stdout.toString()).root).toBe(repo);
+      mkdirSync(gone);
+      const without = runCommand(['sh', '-c', `${script} inventory`], { env: process.env });
+      expect(without.status).toBe(2);
+      expect(without.stderr.toString().startsWith('Blocked:')).toBe(true);
+    },
+  );
 
   test('unknown options and missing arguments are refused', () => {
     const { repo } = makeRepo();
@@ -914,7 +928,7 @@ describe('cli', () => {
     const { repo } = makeRepo();
     const sibling = join(scratch(), 'broken-wt');
     git(repo, ['worktree', 'add', '-b', 'broken-branch', sibling]);
-    writeFileSync(join(sibling, '.git'), 'gitdir: /nonexistent/worktree/link\n');
+    breakGitLink(sibling);
     const result = cli(['--repo', repo, 'inventory']);
     expect(result.code).toBe(0);
     const data = JSON.parse(result.stdout);

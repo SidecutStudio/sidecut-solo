@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { KEY_ARRIVALS, KEYS, load, TEMPLATE_VERSION } from '../../src/helper/settings/config.ts';
@@ -13,6 +13,7 @@ import {
   TIER_TABLE,
 } from '../../src/helper/settings/models.ts';
 import { templatePath } from '../../src/helper/settings/settings-file.ts';
+import { fakeCommand, pathWith, stubHome } from '../env.ts';
 import { cli, commit, makeRepo, scratch } from './fixture.ts';
 
 // Recorded host output: never the network.
@@ -41,9 +42,8 @@ function fakeHosts() {
     ['agy', 'agy-models.txt'],
   ];
   for (const [name, file] of hosts)
-    write(bin, { [name]: `#!/bin/sh\ncat ${JSON.stringify(join(FIXTURES, file))}\n` });
-  for (const name of ['codex', 'agy']) chmodSync(join(bin, name), 0o755);
-  vi.stubEnv('PATH', `${bin}:${process.env.PATH}`);
+    fakeCommand(bin, name, `#!/bin/sh\ncat ${JSON.stringify(join(FIXTURES, file))}\n`);
+  vi.stubEnv('PATH', pathWith(bin));
 }
 
 function run(repo: string, ...args: string[]) {
@@ -53,7 +53,7 @@ function run(repo: string, ...args: string[]) {
 }
 
 describe('reviewer models', () => {
-  beforeEach(() => vi.stubEnv('HOME', scratch()));
+  beforeEach(() => stubHome(scratch()));
   afterEach(() => vi.unstubAllEnvs());
 
   test('each tier resolves to the newest listed model of its family on every host', () => {
@@ -201,7 +201,7 @@ describe('reviewer models', () => {
 });
 
 describe('new settings', () => {
-  beforeEach(() => vi.stubEnv('HOME', scratch()));
+  beforeEach(() => stubHome(scratch()));
   afterEach(() => vi.unstubAllEnvs());
 
   test('every key records when it arrived, and the template names the newest version', () => {

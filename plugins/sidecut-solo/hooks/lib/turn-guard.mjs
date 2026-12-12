@@ -34,7 +34,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const PLUGIN_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -69,7 +69,8 @@ const git = (dir, args) => run('git', ['-C', dir, ...args], undefined, 1500);
 /** `dir`'s worktree and where its repo keeps handoff records, when it carries Solo settings. */
 function place(dir) {
   try {
-    const top = git(dir, ['rev-parse', '--show-toplevel']);
+    // Git prints C:/ paths on Windows; handoff records hold the platform's own form.
+    const top = resolve(git(dir, ['rev-parse', '--show-toplevel']));
     // An unmoved solo-workflow.toml (before 0.49.0) still marks a Solo repo, so the guard holds.
     if (!['.solo/config.toml', 'solo-workflow.toml'].some((file) => existsSync(join(top, file))))
       return undefined;
@@ -503,8 +504,13 @@ export function loadedSkill(input) {
   }
   const command = [input.tool_input?.command ?? ''].flat().join(' ');
   for (const part of command.split(/[;&|\n]+/)) {
-    if (!/^\s*(?:\S*\/)?(cat|sed|head|tail|less|more|bat|nl)\b/.test(part)) continue;
-    const skill = /\/sidecut-solo\/(?:[^/\s'"]+\/)?skills\/([a-z0-9-]+)\/SKILL\.md/.exec(part)?.[1];
+    // Either slash, and PowerShell's readers too: Codex on Windows runs its shell commands there.
+    if (!/^\s*(?:\S*[\\/])?(cat|sed|head|tail|less|more|bat|nl|get-content|gc|type)\b/i.test(part))
+      continue;
+    const skill =
+      /[\\/]sidecut-solo[\\/](?:[^\\/\s'"]+[\\/])?skills[\\/]([a-z0-9-]+)[\\/]SKILL\.md/.exec(
+        part,
+      )?.[1];
     if (skill) return skill;
   }
   return undefined;

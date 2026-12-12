@@ -131,6 +131,10 @@ Use `solo-update-context` to record rules your agent should read for particular 
 
 Solo is an installed plugin, not a hosted coding agent. The helper performs the Git and GitHub operations the workflow authorizes; the hooks are mistake guards, not a security boundary. Review may use other agents on your host and their plan or API limits. The optional local skill log records skill names and timing, not prompts or output. Turn it off with `SIDECUT_SKILL_LOG=0` or `DO_NOT_TRACK=1`.
 
+### Windows
+
+Solo supports native Windows in Claude Code (desktop app or CLI) and Codex, without WSL. Its full check runs there too: the Windows workflow, started by hand, runs it on GitHub-hosted Windows. The hooks and MCP server run on Node.js as on macOS and Linux, and skills start the helper with `sh`, which comes with Git for Windows. Claude Code runs its shell commands through Git Bash, so installing Git for Windows is enough. Codex runs them in PowerShell, so also add Git's `bin` folder (usually `C:\Program Files\Git\bin`) to your `PATH`.
+
 ## Develop
 
 See [repository guidance](https://github.com/SidecutStudio/sidecut-solo/blob/main/AGENTS.md), the [product specification](https://github.com/SidecutStudio/sidecut-solo/blob/main/docs/specification.md), and [contributing](https://github.com/SidecutStudio/sidecut-solo/blob/main/.github/CONTRIBUTING.md). Run `npm ci` followed by `npm run check` in a clone to verify the source and package.

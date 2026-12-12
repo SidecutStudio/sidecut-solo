@@ -73,6 +73,14 @@ fake_gh() {
 JSON
   printf '#!/bin/sh\nexec node "%s" "%s" "$@"\n' "$here/fake-gh.mjs" "$state" >"$state/bin/gh"
   chmod +x "$state/bin/gh"
+  # Windows: Node starts only .exe files from PATH. gh.exe is node.exe under gh's name, and the
+  # tests' windows-shim.cjs (in NODE_OPTIONS) runs the script above when it starts that way.
+  case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*)
+    node_exe=$(node -p process.execPath)
+    ln "$node_exe" "$state/bin/gh.exe" 2>/dev/null || cp "$node_exe" "$state/bin/gh.exe"
+    printf '{"script":"%s"}\n' "$(cygpath -m "$state/bin/gh")" >"$state/bin/gh.fake.json"
+    ;;
+  esac
   PATH="$state/bin:$PATH"
 }
 

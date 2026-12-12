@@ -2,5 +2,6 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": ["src/helper/solo.ts", "scripts/*.ts", "tests/**/*.test.ts", "src/server/index.ts"],
   "project": ["src/**/*.ts", "plugins/**/*.{ts,js}", "scripts/**/*.ts", "tests/**/*.ts"],
-  "ignore": ["plugins/sidecut-solo/scripts/workflows/*.js"]
+  "ignore": ["plugins/sidecut-solo/scripts/workflows/*.js"],
+  "ignoreBinaries": ["where"]
 }

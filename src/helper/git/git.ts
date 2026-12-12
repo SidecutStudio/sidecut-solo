@@ -14,7 +14,7 @@ import {
   rmSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { isAbsolute, join, normalize, resolve } from 'node:path';
+import { isAbsolute, join, posix, resolve } from 'node:path';
 
 export class WorkflowError extends Error {}
 
@@ -52,6 +52,11 @@ export function git(repo: string, args: string[], strip = true): string {
   if (result.code) throw new WorkflowError(`git ${args.join(' ')}: ${result.stderr.trim()}`);
   // Porcelain -z output is positional: stripping would eat the leading space of " M path".
   return strip ? result.stdout.trim() : result.stdout;
+}
+
+/** A path Git prints (C:/ on Windows) in the platform's own form, as Node and the records hold it. */
+export function gitPath(repo: string, args: string[]): string {
+  return resolve(git(repo, args));
 }
 
 function countStatus(raw: string) {
@@ -138,7 +143,7 @@ export function cUnquote(value: string): string {
 }
 
 export function commonDir(repo: string): string {
-  return git(repo, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
+  return gitPath(repo, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
 }
 
 /**
@@ -215,7 +220,10 @@ export type Worktree = {
 export function worktrees(root: string): Worktree[] {
   const rows: Worktree[] = [];
   for (const lines of worktreeBlocks(root)) {
-    const entry: Worktree = { path: (lines[0] as string).slice('worktree '.length), branch: null };
+    const entry: Worktree = {
+      path: resolve((lines[0] as string).slice('worktree '.length)),
+      branch: null,
+    };
     for (const line of lines.slice(1)) {
       const space = line.indexOf(' ');
       const key = space < 0 ? line : line.slice(0, space);
@@ -517,7 +525,8 @@ export function freshRemoteState(repo: string, remote = 'origin', versionPaths: 
     if (versionPaths.length) {
       // Every path is read and compared before any collision is reported, so one run names them all.
       const versions = versionPaths.map((versionPath) => {
-        const relativePath = normalize(versionPath);
+        // Forward slashes, as Git names the file at HEAD; a Windows backslash would hide a '..'.
+        const relativePath = posix.normalize(versionPath.replaceAll('\\', '/'));
         if (!versionPath || isAbsolute(versionPath) || relativePath.split('/').includes('..')) {
           throw new WorkflowError('version path must stay relative to the repository');
         }

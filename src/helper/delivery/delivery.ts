@@ -1729,7 +1729,8 @@ export function createWorktree(store: Store, destination: string, ref: string): 
     data.owned_worktrees.push(record);
     store.save(data);
     git(store.repo, ['worktree', 'add', '--detach', path, oid]);
-    record.path = realpathSync(path);
+    // .native, as Git does, writes the drive letter and folder names in their real case on Windows.
+    record.path = realpathSync.native(path);
     const admin = git(record.path, ['rev-parse', '--path-format=absolute', '--git-dir']);
     writeFileSync(join(admin, 'solo-workflow-owner'), record.creation_token, 'ascii');
     record.status = 'created';
@@ -1793,7 +1794,7 @@ export function cleanupWorktree(
   preservedRef: string,
   task?: string,
 ): OwnedWorktree {
-  const path = existsSync(destination) ? realpathSync(destination) : resolve(destination);
+  const path = existsSync(destination) ? realpathSync.native(destination) : resolve(destination);
   const adopt = soloCommand(['worktree', '--adopt', path], task);
   return store.writer(() => {
     const data = store.load();
@@ -1889,7 +1890,7 @@ export function adoptWorktree(store: Store, destination: string): OwnedWorktree 
   if (lstatSync(given, { throwIfNoEntry: false })?.isSymbolicLink())
     throw new WorkflowError(`${given} is a symlink; adopt the worktree by its real path`);
   if (!existsSync(given)) throw new WorkflowError(`No worktree at ${given}`);
-  const path = realpathSync(given);
+  const path = realpathSync.native(given);
   if (path === store.root()) {
     throw new WorkflowError(
       `Run adopt from the checkout that will clean up ${path}, not from inside it`,
@@ -1904,7 +1905,9 @@ export function adoptWorktree(store: Store, destination: string): OwnedWorktree 
           item.status = 'superseded';
     };
     const rows = worktrees(store.repo);
-    const at = rows.findIndex((row) => existsSync(row.path) && realpathSync(row.path) === path);
+    const at = rows.findIndex(
+      (row) => existsSync(row.path) && realpathSync.native(row.path) === path,
+    );
     const row = rows[at];
     if (!row) throw new WorkflowError(`${path} isn't a worktree of this repository`);
     if (at === 0 || row.bare)

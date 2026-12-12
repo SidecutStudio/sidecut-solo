@@ -1,6 +1,8 @@
 // Bounded commands with intent recorded before execution and no blind replay.
-import { spawn } from 'node:child_process';
+import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { existsSync, statSync } from 'node:fs';
+import { delimiter, extname, join, resolve } from 'node:path';
 import { inventory, WorkflowError } from './git.ts';
 import { type Action, now, type Store } from './state.ts';
 
@@ -12,15 +14,91 @@ function tail(chunks: Buffer[]): string {
 
 type Outcome = { code: number | null; stdout: string; stderr: string; timedOut: boolean };
 
+const WINDOWS = process.platform === 'win32';
+
+/** Stops a command and every process it started. */
+function stopTree(child: ChildProcess): void {
+  try {
+    if (!WINDOWS) process.kill(-(child.pid as number), 'SIGKILL');
+    // Windows has no process groups; taskkill /T follows the tree of processes the command started.
+    // Only while the command runs: Windows reuses an ended process's id for an unrelated one.
+    else if (child.exitCode === null && child.signalCode === null)
+      spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
+        stdio: 'ignore',
+        timeout: 10_000,
+      });
+  } catch {}
+}
+
+/** The file Windows would start for a command: a path as given, or a name on PATH, with PATHEXT. */
+function findOnWindows(command: string, cwd: string): string | undefined {
+  // Like Windows itself: a name with an extension is the file; one without tries each of PATHEXT, so
+  // npm finds npm.cmd and not the sh script npm ships beside it.
+  const exts = extname(command) ? [''] : (process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD').split(';');
+  const dirs = /[\\/]/.test(command) ? [''] : (process.env.PATH ?? '').split(delimiter);
+  for (const dir of dirs)
+    for (const ext of exts) {
+      // A path is looked up where the command runs, not where the helper started.
+      const path = dir ? join(dir, command + ext) : resolve(cwd, command + ext);
+      try {
+        if (existsSync(path) && statSync(path).isFile()) return path;
+      } catch {}
+    }
+  return undefined;
+}
+
 /**
- * Runs argv in its own process group so a timeout stops every descendant before effects are
- * snapshotted. Pipes inherited by descendants keep the command pending until they close.
+ * Quotes one word for cmd.exe and the program's own parser: quotes doubled, and backslashes before a
+ * quote or at the end doubled so they stay backslashes. Words cmd.exe would change are refused first.
+ */
+const cmdQuote = (word: string) =>
+  /^[\w./:\\=@,+-]+$/.test(word)
+    ? word
+    : `"${word.replace(/(\\*)"/g, '$1$1""').replace(/(\\+)$/, '$1$1')}"`;
+
+/**
+ * cmd.exe expands %NAME% even in quotes and ends the command at a line break, so those can't pass, in an argument
+ * or in the path of the .cmd file itself.
+ */
+function cmdSafe(argv: string[], cwd: string) {
+  const found = WINDOWS ? findOnWindows(argv[0] ?? '', cwd) : undefined;
+  if (
+    found &&
+    /\.(?:cmd|bat)$/i.test(found) &&
+    [found, ...argv].some((word) => /[%\r\n]/.test(word))
+  )
+    throw new WorkflowError(
+      `${argv[0]} runs through cmd.exe on Windows, which can't pass %, or a line break, in an argument or in the path of ${found} unchanged`,
+    );
+}
+
+/**
+ * How to start argv. On Windows, npm, npx and other .cmd or .bat shims only start through cmd.exe,
+ * so those go through it; everything else starts directly, as on macOS and Linux.
+ */
+function startable(argv: string[], cwd: string): { file: string; args: string[]; shell: boolean } {
+  const [command = '', ...args] = argv;
+  if (!WINDOWS) return { file: command, args, shell: false };
+  const found = findOnWindows(command, cwd);
+  if (found && /\.(?:cmd|bat)$/i.test(found))
+    return { file: [found, ...args].map(cmdQuote).join(' '), args: [], shell: true };
+  return { file: command, args, shell: false };
+}
+
+/**
+ * Runs argv in its own process group (on Windows, its own process tree) so a timeout stops every
+ * descendant before effects are snapshotted. Pipes inherited by descendants keep the command
+ * pending until they close.
  */
 function execute(argv: string[], cwd: string, timeoutMs: number): Promise<Outcome> {
   return new Promise((done, fail) => {
-    const child = spawn(argv[0] as string, argv.slice(1), {
+    const { file, args, shell } = startable(argv, cwd);
+    const child = spawn(file, args, {
       cwd,
-      detached: true,
+      shell,
+      // Detached on Windows would open a console window instead of making a group.
+      detached: !WINDOWS,
+      windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     const out: Buffer[] = [];
@@ -41,9 +119,7 @@ function execute(argv: string[], cwd: string, timeoutMs: number): Promise<Outcom
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = true;
-      try {
-        process.kill(-(child.pid as number), 'SIGKILL');
-      } catch {}
+      stopTree(child);
       // A descendant that left the process group may still hold the pipes; stop waiting on them.
       child.stdout.destroy();
       child.stderr.destroy();
@@ -65,6 +141,7 @@ export async function run(store: Store, key: string, argv: string[], timeout = 1
   if (!argv.length || !(timeout >= 1 && timeout <= 900) || !key.trim()) {
     throw new WorkflowError('Command, action key and timeout of 1–900 seconds required');
   }
+  cmdSafe(argv, store.repo);
   const signature = createHash('sha256').update(JSON.stringify(argv)).digest('hex');
   return store.writerAsync(async () => {
     const data = store.load();

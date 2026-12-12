@@ -6,7 +6,8 @@ export default defineConfig({
     include: ['tests/**/*.test.ts'],
     exclude: ['**/node_modules/**', '.claude/**'],
     setupFiles: ['./tests/setup.ts'],
-    testTimeout: 30000,
-    hookTimeout: 30000,
+    // Starting a process costs several times more on Windows, and most tests start Git many times.
+    testTimeout: process.platform === 'win32' ? 120000 : 30000,
+    hookTimeout: process.platform === 'win32' ? 120000 : 30000,
   },
 });
