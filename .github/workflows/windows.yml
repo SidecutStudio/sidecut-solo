@@ -26,7 +26,7 @@ jobs:
           cache: npm
       # Solo needs Git for Windows' sh on PATH, as the README says; the image has it installed.
       - run: Add-Content -Path $env:GITHUB_PATH -Value 'C:\Program Files\Git\bin'
-      # The image's TEMP is spelled with the short name C:\Users\RUNNER~1\..., which Node keeps and Git writes in
+      # The image spells TEMP with the 8.3 short name of the runner's user folder, which Node keeps and Git writes in
       # full, so TEMP gets the full spelling of the same folder. It stays on C:, beside node.exe, which the tests
       # hard-link.
       - run: |
