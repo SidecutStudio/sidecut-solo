@@ -68,7 +68,7 @@ function cmdSafe(argv: string[], cwd: string) {
     [found, ...argv].some((word) => /[%\r\n]/.test(word))
   )
     throw new WorkflowError(
-      `${argv[0]} runs through cmd.exe on Windows, which can't pass %, or a line break, in an argument unchanged`,
+      `${argv[0]} runs through cmd.exe on Windows, which can't pass %, or a line break, in an argument or in the path of ${found} unchanged`,
     );
 }
 

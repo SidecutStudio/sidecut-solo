@@ -70,7 +70,7 @@ describe('run', () => {
   test.runIf(process.platform === 'win32')(
     'a .cmd command gets each argument whole, spaces and quotes included',
     async () => {
-      const { repo } = makeRepo();
+      const { repo, tmp } = makeRepo();
       writeFileSync(
         join(repo, 'args.js'),
         'process.stdout.write(JSON.stringify(process.argv.slice(2)))',
@@ -90,9 +90,12 @@ describe('run', () => {
         );
       expect(store.load().actions?.['refused-10']).toBeUndefined();
       // The same goes for a .cmd file found in a folder whose name holds %NAME%.
-      const odd = join(repo, 'p%OS%q');
+      const odd = join(tmp, 'p%OS%q');
       mkdirSync(odd);
-      writeFileSync(join(odd, 'odd.cmd'), `@"${process.execPath}" "%~dp0..\\args.js" %*\r\n`);
+      writeFileSync(
+        join(odd, 'odd.cmd'),
+        `@"${process.execPath}" "${join(repo, 'args.js')}" %*\r\n`,
+      );
       vi.stubEnv('PATH', `${odd}${delimiter}${process.env.PATH}`);
       try {
         await expect(run(store, 'odd', ['odd', 'plain'], 60)).rejects.toThrow(/can't pass %/);
