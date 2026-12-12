@@ -3,7 +3,7 @@ import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
 import { delimiter, extname, join, resolve } from 'node:path';
-import { inventory, WorkflowError } from './git.ts';
+import { inventory, WorkflowError } from '../git/git.ts';
 import { type Action, now, type Store } from './state.ts';
 
 const KEEP = 20_000;

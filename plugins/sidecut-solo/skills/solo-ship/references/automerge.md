@@ -1,0 +1,13 @@
+# Hand a PR to automerge
+
+Read this when a merge label or GitHub auto-merge does the merge, when `solo automerge` or `solo wait-merge` returns, or when another session takes over the wait.
+
+A merge label or GitHub auto-merge that a repository uses goes through solo automerge PR (--label NAME for a label workflow), never set by hand: solo automerge --label adds the label itself. It refuses until the head has a clean saved review and permission holds, makes the handoff, records it and waits for the merge. It cannot replace the provider-enforced required checks. GitHub sets auto-merge only through GraphQL (`gh pr merge --auto`), which some hosts refuse, such as Claude Code on the web: there, use the repository's merge label or `solo merge`.
+
+Run it straight after solo checks --reviewed-head. A job that needs other jobs, such as a gate, shows as missing until they finish. Run automerge anyway, with a --timeout long enough for the whole run: while a workflow run on the head is unfinished it waits for the check to be created, then hands off. When GitHub started no workflow run for the head 3 minutes after the push, the PR's opening and its own first look, it closes and reopens the PR once to start them and keeps waiting; if none starts, it stops with the commands to do it by hand, and if its timeout runs out first, run it again. solo checks and solo merge name the same commands as their next step. Don't poll for it yourself or ask the user to say merge again. When it returns ready-to-merge, run solo merge straight away on the same permission. It returns when the PR merges, closes or fails a required check, or at its timeout; then run solo wait-merge PR to keep waiting. A timeout's `next` names the checks still running, or says every check passed and GitHub hasn't merged it: then look at the PR on GitHub before waiting again. If solo merge finds the PR already merged at the reviewed head, it records the merge and merges nothing. Where the host wakes the session when a background command exits, run it in the background with a long --timeout and carry on with independent work. A CI watcher such as Auto-fix speaks up only on failures, so it never stands in for the wait.
+
+When another session takes over waiting on the merge, run solo handoff PR --to SESSION (with --worktree PATH for that session's worktree of this repo): the turn guard here lets go, and only that session runs solo wait-merge PR.
+
+A label or auto-merge set any other way is caught at the end of the turn from GitHub's view of the branch's PR, and sent back to solo automerge.
+
+When solo automerge or solo wait-merge returns `check-failed`, follow [repair-check.md](repair-check.md).

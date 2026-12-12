@@ -27,8 +27,9 @@ import {
   worktreeStart,
 } from './delivery/delivery.ts';
 import { automerge, handOff, waitMerge } from './delivery/handoff.ts';
+import { inferPublication } from './delivery/publication.ts';
 import { notePublishing, waitRuns } from './delivery/publish.ts';
-import { run } from './git/execution.ts';
+import { parseRequiredTag, requiredTagProblems } from './delivery/requires.ts';
 import {
   freshRemoteState,
   gitRun,
@@ -38,7 +39,11 @@ import {
   worktreeWarnings,
 } from './git/git.ts';
 import { launcher, pluginRoot } from './git/paths.ts';
-import { defaultTask, type GateAnswers, liveGate, Store, type Task } from './git/state.ts';
+import { docsCheck } from './project/docs.ts';
+import { explainSettings } from './project/explain.ts';
+import { cachedLister, HOSTS, models, stalePins, TIERS } from './project/models.ts';
+import { retiredNames } from './project/names.ts';
+import { packsCommand } from './project/packs.ts';
 import { textReport } from './review/present.ts';
 import { qaCommand } from './review/qa.ts';
 import type { ReviewPolicy } from './review/review.ts';
@@ -55,11 +60,6 @@ import {
 } from './review/reviews.ts';
 import { userFacing } from './review/surface.ts';
 import { DEFAULTS, KEYS, load, MERGE_METHODS } from './settings/config.ts';
-import { docsCheck } from './settings/docs.ts';
-import { explainSettings } from './settings/explain.ts';
-import { cachedLister, HOSTS, models, stalePins, TIERS } from './settings/models.ts';
-import { retiredNames } from './settings/names.ts';
-import { packsCommand } from './settings/packs.ts';
 import {
   apply as applySettings,
   diffOf,
@@ -68,6 +68,8 @@ import {
   planMigrate,
   planRefresh,
 } from './settings/settings-file.ts';
+import { run } from './task/execution.ts';
+import { defaultTask, type GateAnswers, liveGate, Store, type Task } from './task/state.ts';
 
 type Option = {
   kind: 'string' | 'flag' | 'list';
@@ -91,6 +93,13 @@ const AUTHORIZATION: Record<string, Option> = {
   'host-scope': { kind: 'string', choices: HOST_SCOPES },
 };
 const REQUIRE: Record<string, Option> = { 'require-check': { kind: 'list' } };
+const REQUIRES_TAG: Record<string, Option> = {
+  'requires-tag': {
+    kind: 'list',
+    about:
+      "OWNER/REPO@TAG another repository must have published first, read from GitHub's REST API (repeat it)",
+  },
+};
 
 const COMMANDS: Record<string, Spec> = {
   config: {
@@ -202,7 +211,12 @@ const COMMANDS: Record<string, Spec> = {
     options: { constraint: { kind: 'list' }, budget: { kind: 'string' }, ...AUTHORIZATION },
     positionals: ['goal'],
   },
-  resume: { help: 'Compare a task record with the current state' },
+  resume: {
+    help: 'Compare a task record with the current state',
+    options: {
+      peek: { kind: 'flag', about: 'compare without saving: no lock, no folder, record unchanged' },
+    },
+  },
   reconcile: {
     help: 'Record what is actually present now',
     options: {
@@ -244,6 +258,7 @@ const COMMANDS: Record<string, Spec> = {
       checks: { kind: 'string', required: true },
       review: { kind: 'string', required: true },
       ...AUTHORIZATION,
+      ...REQUIRES_TAG,
     },
   },
   review: {
@@ -300,6 +315,7 @@ const COMMANDS: Record<string, Spec> = {
       method: { kind: 'string', choices: MERGE_METHODS },
       ...AUTHORIZATION,
       ...REQUIRE,
+      ...REQUIRES_TAG,
     },
     positionals: ['pr'],
   },
@@ -324,6 +340,7 @@ const COMMANDS: Record<string, Spec> = {
       },
       ...AUTHORIZATION,
       ...REQUIRE,
+      ...REQUIRES_TAG,
     },
     positionals: ['pr'],
   },
@@ -398,6 +415,7 @@ const COMMANDS: Record<string, Spec> = {
     options: {
       scenario: { kind: 'string', about: 'the scenario JSON file' },
       run: { kind: 'string', about: 'the run JSON file' },
+      json: { kind: 'flag', about: 'print { consistent, problems, notes } as JSON' },
     },
     positionals: ['[scenario]', '[run]'],
   },
@@ -821,6 +839,11 @@ async function main(argv: string[]): Promise<number> {
     });
     return Object.keys(from).length ? { ...resolved, answered_by: from } : resolved;
   };
+  const requiredTags = (args['requires-tag'] as string[] | undefined) ?? [];
+  // Checked before anything else, so a malformed value is refused at once.
+  for (const value of requiredTags) parseRequiredTag(value);
+  /** Each tag another repository must have published before this merge, still missing. */
+  const tagProblems = () => (requiredTags.length ? requiredTagProblems(repo, requiredTags) : []);
   /** What still stops a merge the user asked for; one refusal names them all. */
   const mergeProblems = (resolved: ReturnType<typeof permission>) => {
     if (resolved.merge_vetoed)
@@ -838,6 +861,7 @@ async function main(argv: string[]): Promise<number> {
       problems.push(
         `host permission scope is ${resolved.host_scope.replace('_', ' ')}; use the native tool approval flow (--host-scope)`,
       );
+    problems.push(...tagProblems());
     return problems;
   };
   const positional = (index: number) => args._[index] as string;
@@ -990,9 +1014,17 @@ async function main(argv: string[]): Promise<number> {
       );
       break;
     }
-    case 'authorization':
-      result = permission();
+    case 'authorization': {
+      const branch =
+        settings.base_branch ||
+        gitRun(repo, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'])
+          .stdout.trim()
+          .replace(/^origin\//, '') ||
+        undefined;
+      // Evidence beside the answer, never in place of it.
+      result = { ...permission(), publication_inference: inferPublication(repo, branch) };
       break;
+    }
     case 'merged':
       result = listMerged(repo, args.into as string, args._);
       break;
@@ -1026,7 +1058,7 @@ async function main(argv: string[]): Promise<number> {
         throw new WorkflowError(
           'qa-check: expects <scenario> <run>, or --scenario <file> --run <file>',
         );
-      return qaCommand(command, [scenario, run]);
+      return qaCommand(command, [scenario, run], Boolean(args.json));
     }
     case 'qa-compare':
       return qaCommand(command, [positional(0), positional(1), positional(2)]);
@@ -1122,13 +1154,22 @@ async function main(argv: string[]): Promise<number> {
     }
     case 'gate': {
       const resolved = permission();
+      const judged = gate(
+        inventory(repo).head,
+        json(args.checks as string),
+        resolved.ready,
+        json(args.review as string) as object,
+      );
+      const waiting = tagProblems();
       result = {
-        ...gate(
-          inventory(repo).head,
-          json(args.checks as string),
-          resolved.ready,
-          json(args.review as string) as object,
-        ),
+        ...judged,
+        ...(waiting.length
+          ? {
+              allowed: false,
+              reasons: [...judged.reasons, ...waiting],
+              next: waiting.join('; '),
+            }
+          : {}),
         authorization: resolved,
       };
       break;
@@ -1179,7 +1220,7 @@ async function main(argv: string[]): Promise<number> {
           'started',
           store.name,
         );
-      } else if (command === 'resume') result = store.resume();
+      } else if (command === 'resume') result = args.peek ? store.peek() : store.resume();
       else if (command === 'reconcile')
         result = summary(store.reconcile(args.found as string), 'reconciled', store.name);
       else if (command === 'checkpoint') {

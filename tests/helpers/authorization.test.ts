@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { resolveAuthorization } from '../../src/helper/delivery/authorization.ts';
@@ -175,5 +175,116 @@ describe('authorization', () => {
     );
     expect(expired.ready).toBe(false);
     expect(expired.answered_by).toBeUndefined();
+  });
+});
+
+describe('what the workflows say merging publishes', () => {
+  const workflows = (files: Record<string, string>) => {
+    const { repo } = makeRepo();
+    writeFileSync(settingsPath(repo), 'base_branch = "main"\nmerge = "when-green"\n');
+    mkdirSync(join(repo, '.github', 'workflows'), { recursive: true });
+    for (const [name, text] of Object.entries(files))
+      writeFileSync(join(repo, '.github', 'workflows', name), text);
+    return repo;
+  };
+  const release = [
+    'name: Release',
+    'on:',
+    '  push:',
+    '    branches: [main]',
+    'jobs:',
+    '  release:',
+    '    runs-on: ubuntu-latest',
+    '    steps:',
+    '      - uses: actions/checkout@v4',
+    '      - run: npm publish',
+    '      - run: gh release create "v$VERSION"',
+    '',
+  ].join('\n');
+  const afterChecks = [
+    'on:',
+    '  workflow_run:',
+    '    workflows: [Check]',
+    '    types: [completed]',
+    '    branches: [main]',
+    'jobs:',
+    '  tag:',
+    '    runs-on: ubuntu-latest',
+    '    steps:',
+    '      - run: git tag v1 && git push origin --tags',
+    '',
+  ].join('\n');
+  const checks = [
+    'on:',
+    '  pull_request:',
+    '  push:',
+    '    branches: [main]',
+    'jobs:',
+    '  test:',
+    '    runs-on: ubuntu-latest',
+    '    steps:',
+    '      - run: npm test',
+    '',
+  ].join('\n');
+
+  test('a push to the base branch, or a run after its checks, that releases is likely automatic', () => {
+    const repo = workflows({
+      'release.yml': release,
+      'tag.yaml': afterChecks,
+      'check.yml': checks,
+    });
+    const out = JSON.parse(cli(['--repo', repo, 'authorization']).stdout);
+    expect(out.publication_inference).toMatchObject({
+      likely: 'automatic',
+      evidence: [
+        {
+          workflow: '.github/workflows/release.yml',
+          trigger: 'push to main',
+          publishes: ['publishes a package', 'makes a release'],
+        },
+        {
+          workflow: '.github/workflows/tag.yaml',
+          trigger: 'workflow_run after Check on main',
+          publishes: ['pushes a tag'],
+        },
+      ],
+    });
+    // Evidence only: the answer and the permission are untouched.
+    expect(out.publication_effect).toBe('unknown');
+    expect(out.publication_authorized).toBe(false);
+    expect(out.ready).toBe(false);
+    expect(out.publication_inference.note).toContain('never grants publication');
+  });
+
+  test('releases on tags, by hand or on other branches, and plain checks are unknown, not none', () => {
+    const repo = workflows({
+      'check.yml': checks,
+      'tags.yml': release.replace('    branches: [main]', '    tags: ["v*"]'),
+      'manual.yml': release.replace(
+        /on:\n {2}push:\n {4}branches: \[main\]/,
+        'on: workflow_dispatch',
+      ),
+      'other.yml': release.replace('[main]', '["release/**", "!main"]'),
+    });
+    const out = JSON.parse(cli(['--repo', repo, 'authorization']).stdout);
+    expect(out.publication_inference).toMatchObject({ likely: 'unknown', evidence: [] });
+    // What it can't see may still publish, and the note says so.
+    for (const unseen of ['reusable workflows', 'scripts', 'Vercel, Netlify'])
+      expect(out.publication_inference.note).toContain(unseen);
+  });
+
+  test('a branch glob matches the base branch, and no workflows folder says unknown', () => {
+    const repo = workflows({
+      'deploy.yml': release
+        .replace('[main]', '["**"]')
+        .replace('npm publish', 'npx wrangler deploy'),
+    });
+    expect(
+      JSON.parse(cli(['--repo', repo, 'authorization']).stdout).publication_inference.likely,
+    ).toBe('automatic');
+    const { repo: bare } = makeRepo();
+    expect(
+      JSON.parse(cli(['--repo', bare, 'authorization']).stdout).publication_inference.likely,
+    ).toBe('unknown');
   });
 });

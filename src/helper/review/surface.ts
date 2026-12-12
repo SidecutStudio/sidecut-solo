@@ -3,8 +3,14 @@
 // visual change can't pass as code-only because nobody looked at its file list.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { git } from '../git/git.ts';
-import { type ReviewPolicy, reviewLevel, SCAN_SKIP_OPTION } from './review.ts';
+import { git, gitRun } from '../git/git.ts';
+import {
+  type ReviewPolicy,
+  reviewLevel,
+  SCAN_SKIP_OPTION,
+  SETTINGS_FILE,
+  type SettingsPair,
+} from './review.ts';
 
 // The deep-review workflow keeps a copy of these patterns (it can't import); a test keeps them equal.
 /** Paths that never reach a person: tests, CI, dependencies, build output, prose docs. */
@@ -13,6 +19,9 @@ const NOT_SEEN = [
   /^(dist|build|out)\//,
   /\.(test|spec)\.[^/]+$/i,
   /^docs\/(?!(.*\/)?DESIGN\.md$).*\.(md|rst|txt|png|jpe?g|gif|svg|webp)$/i,
+  // Markdown nothing renders: agent instructions, pack rules, READMEs and docs, in assets/ or a
+  // component folder too. DESIGN.md, and Markdown in folders a site or email renders, still count.
+  /^(?!(.*\/)?(pages|public|static|content|copy|emails?|templates|locales?|i18n|translations|lang|messages|blog|posts)\/)(.*\/)?(?!DESIGN\.md$)[^/]+\.(md|rst)$/i,
   // Code generators' templates for code, settings or Markdown, such as a plugin scaffold's
   // README.md.tmpl or .gitignore.tmpl, outside folders people see; markup templates still count.
   /^(?!(.*\/)?(emails?|public|static|assets|content|copy|locales?|i18n|translations|lang|messages)\/)(.*\/)?[^/]*\.(md|ya?ml|json|toml|[cm]?[jt]s|sh)\.tmpl$/i,
@@ -104,44 +113,69 @@ export function userFacing(
   const baseSha = git(repo, ['rev-parse', '--verify', `${base}^{commit}`]);
   const lines = (out: string) => out.split('\0').filter(Boolean);
   // Added plus deleted lines.
+  let binary = false;
   const changedLines = (range: string) =>
     git(repo, ['diff', '--numstat', '--no-renames', range], false)
       .split('\n')
       .reduce((sum, row) => {
         const [added, deleted] = row.split('\t');
-        // numstat prints '-' for a binary file; count it as a mid-sized change, not as nothing.
-        if (added === '-') return sum + BINARY_LINES;
+        // numstat prints '-' for a binary file; count it as a mid-sized change, not as nothing,
+        // and never as a small one.
+        if (added === '-') {
+          binary = true;
+          return sum + BINARY_LINES;
+        }
         return sum + (Number(added) || 0) + (Number(deleted) || 0);
       }, 0);
+  /** A file's text at a commit, or null where it doesn't exist there. */
+  const at = (rev: string, path: string) => {
+    const out = gitRun(repo, ['show', `${rev}:${path}`]);
+    return out.code ? null : out.stdout;
+  };
+  /** Each changed Solo settings file's text before and after, read for which keys it changes. */
+  const settingsOf = (
+    changed: string[],
+    before: string,
+    after: (path: string) => string | null,
+  ): Record<string, SettingsPair> =>
+    Object.fromEntries(
+      changed.filter((p) => SETTINGS_FILE.test(p)).map((p) => [p, [at(before, p), after(p)]]),
+    );
   // Only files whose changed lines set an exclude option, with enough context to see which tool
   // the line belongs to; the whole diff of a large change could overflow the spawn buffer.
-  const diffText = (range: string) => {
-    const files = lines(
-      git(
-        repo,
-        ['diff', '-z', '--name-only', '--no-renames', '-G', SCAN_SKIP_OPTION, range],
-        false,
+  const diffOf = (range: string, files: string[], context: string) =>
+    files.length
+      ? git(
+          repo,
+          [
+            'diff',
+            context,
+            '--no-renames',
+            '--no-color',
+            range,
+            '--',
+            ...files.map((f) => `:(literal)${f}`),
+          ],
+          false,
+        )
+      : '';
+  const diffText = (range: string) =>
+    diffOf(
+      range,
+      lines(
+        git(
+          repo,
+          ['diff', '-z', '--name-only', '--no-renames', '-G', SCAN_SKIP_OPTION, range],
+          false,
+        ),
       ),
+      '-U10',
     );
-    if (!files.length) return '';
-    return git(
-      repo,
-      [
-        'diff',
-        '-U10',
-        '--no-renames',
-        '--no-color',
-        range,
-        '--',
-        ...files.map((f) => `:(literal)${f}`),
-      ],
-      false,
-    );
-  };
   let headLabel: string;
   let paths: string[];
   let changed: number;
   let diff: string;
+  let settings: Record<string, SettingsPair>;
   if (head) {
     headLabel = git(repo, ['rev-parse', '--verify', `${head}^{commit}`]);
     // From the merge base, as a pull request shows it; `direct` compares base's tree itself.
@@ -149,6 +183,9 @@ export function userFacing(
     paths = lines(git(repo, ['diff', '--name-only', '--no-renames', '-z', range], false));
     changed = changedLines(range);
     diff = diffText(range);
+    const from = direct ? baseSha : git(repo, ['merge-base', baseSha, headLabel]);
+    const tip = headLabel;
+    settings = settingsOf(paths, from, (p) => at(tip, p));
   } else {
     headLabel = 'working tree';
     const from = git(repo, ['merge-base', baseSha, 'HEAD']);
@@ -171,6 +208,13 @@ export function userFacing(
         0,
       );
     // Untracked files read as all-added sections of the same diff.
+    settings = settingsOf(paths, from, (p) => {
+      try {
+        return readFileSync(join(repo, p), 'utf8');
+      } catch {
+        return null;
+      }
+    });
     diff = [
       diffText(from),
       ...untrackedText.map(
@@ -182,6 +226,6 @@ export function userFacing(
     base: baseSha,
     head: headLabel,
     ...classify(paths),
-    review: reviewLevel(paths, changed, policy, diff),
+    review: reviewLevel(paths, changed, policy, diff, { settings, binary }),
   };
 }

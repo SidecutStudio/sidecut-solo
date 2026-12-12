@@ -13,7 +13,6 @@
 import { existsSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { commonDir, gitPath, spawn, WorkflowError, worktrees } from '../git/git.ts';
-import { atomicJson, now } from '../git/state.ts';
 import type { ReviewPolicy } from '../review/review.ts';
 import {
   lastReviewedBefore,
@@ -22,6 +21,7 @@ import {
   savedLevelProblems,
   unreviewedCommits,
 } from '../review/reviews.ts';
+import { atomicJson, now } from '../task/state.ts';
 import {
   collectChecks,
   draftReason,

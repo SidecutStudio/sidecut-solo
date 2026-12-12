@@ -2,9 +2,9 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, test } from 'vitest';
-import { run } from '../../src/helper/git/execution.ts';
 import { commonDir, git, inventory } from '../../src/helper/git/git.ts';
-import { atomicJson, Store, type Task } from '../../src/helper/git/state.ts';
+import { run } from '../../src/helper/task/execution.ts';
+import { atomicJson, Store, type Task } from '../../src/helper/task/state.ts';
 import { runCommand } from '../process.ts';
 import { cli, makeRepo, scratch } from './fixture.ts';
 
@@ -37,11 +37,30 @@ describe('task records', () => {
     expect(readFileSync(join(repo, 'notes.private'), 'utf8')).toBe('unique untracked notes');
   });
 
+  test('peek compares like resume but writes nothing', () => {
+    const { repo } = makeRepo();
+    const missing = new Store(repo, 'absent');
+    expect(() => missing.peek()).toThrow('No task record');
+    expect(existsSync(missing.directory)).toBe(false);
+    const store = new Store(repo, 'peeked');
+    store.start('Look only', []);
+    const before = readFileSync(store.path, 'utf8');
+    git(repo, ['commit', '--allow-empty', '-qm', 'moved on']);
+    const peeked = store.peek();
+    expect(peeked.reconciliation.stale).toBe(true);
+    expect(peeked.needs_reconciliation).toBe(true);
+    expect(peeked.task.end_state).toBe('in_progress');
+    expect(readFileSync(store.path, 'utf8')).toBe(before);
+    expect(existsSync(store.lock)).toBe(false);
+    // The drift is still there for a deliberate resume to record.
+    expect(store.resume().task.end_state).toBe('needs_reconciliation');
+  });
+
   test('a process killed after recording intent leaves an uncertain action', () => {
     const { repo } = makeRepo();
     const store = new Store(repo, 'interrupted');
     store.start('Survive stop', []);
-    const lib = join(import.meta.dirname, '..', '..', 'src/helper/git/state.ts');
+    const lib = join(import.meta.dirname, '..', '..', 'src/helper/task/state.ts');
     const script = `
       import { Store, atomicJson } from ${JSON.stringify(pathToFileURL(lib).href)};
       const s = new Store(process.argv[2], 'interrupted');

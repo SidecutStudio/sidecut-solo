@@ -145,6 +145,23 @@ describe('retired-names', () => {
     expect(found.filter((row) => row.file === 'CLAUDE.md')).toEqual([]);
   });
 
+  test('reports every retired helper path, and not the current launcher or bundle', () => {
+    const { repo } = makeRepo();
+    write(
+      repo,
+      'docs/helper.md',
+      'Run server/data/helper/solo.mjs first.\n' +
+        'Then sh scripts/solo inventory.\n' +
+        'Or scripts/solo.\n' +
+        'The bundle is scripts/solo.mjs.\n' +
+        'A project folder scripts/solo/build.sh is its own.\n',
+    );
+    const found = findings(repo)
+      .filter((row) => row.file === 'docs/helper.md')
+      .map((row) => [row.line, row.found]);
+    expect(found).toEqual([[1, 'server/data/helper/solo']]);
+  });
+
   test('reports the settings files before .solo/ with their new names', () => {
     const { repo } = makeRepo();
     write(

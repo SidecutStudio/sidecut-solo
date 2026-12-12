@@ -105,6 +105,25 @@ describe('session start', () => {
     expect(line).toContain('asks once');
   });
 
+  test('names unanswered settings once per repository, not at every session start', () => {
+    const { repo } = makeRepo();
+    writeFileSync(settingsPath(repo), 'merge = "when-green"\n');
+    expect(context(repo, scratch(), 'startup', 's1')).toContain('new setting');
+    // Another session, a resume and a summary don't repeat it: the skill that needs one asks.
+    expect(context(repo, scratch(), 'startup', 's2')).toBe('');
+    expect(context(repo, scratch(), 'resume', 's1')).toBe('');
+    // A key the notice never named brings the line back once, with the others still open.
+    const named = join(repo, '.git', 'solo-settings-named.json');
+    const keys = JSON.parse(readFileSync(named, 'utf8')).keys as string[];
+    expect(keys).toContain('review_tier');
+    writeFileSync(named, JSON.stringify({ keys: keys.filter((key) => key !== 'review_tier') }));
+    const again = context(repo, scratch(), 'startup', 's3');
+    expect(again).toContain('`review_tier`');
+    const other = keys.find((key) => key !== 'review_tier');
+    if (other) expect(again).toContain(`\`${other}\``);
+    expect(context(repo, scratch(), 'startup', 's4')).toBe('');
+  });
+
   test('still reads the settings when the hook starts slowly', () => {
     const { repo } = makeRepo();
     writeFileSync(settingsPath(repo), 'merge = "when-green"\n');
@@ -335,6 +354,8 @@ describe('across a summary', () => {
     writeFileSync(stray, '');
     const path = transcript(scratch(), [
       `sh "${LAUNCHER}" checks 3 --repo ${repo}`,
+      // Another program called solo, run as a launcher would be, isn't Solo's helper.
+      `${stray} status`,
       `cat ${stray}`,
       `git diff --stat -- ${stray}`,
       `git commit -m "docs: mention --repo ${other} in the guide"`,

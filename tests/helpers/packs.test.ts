@@ -13,7 +13,7 @@ import {
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { frontmatter, githubHttps, packsCommand } from '../../src/helper/settings/packs.ts';
+import { frontmatter, githubHttps, packsCommand } from '../../src/helper/project/packs.ts';
 import { fakeCommand, pathWith, stubHome } from '../env.ts';
 import { cli, makeRepo, scratch } from './fixture.ts';
 

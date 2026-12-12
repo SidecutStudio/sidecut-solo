@@ -160,3 +160,67 @@ test('a changed exclude on a secret scan step raises the suggested review to dee
   writeFileSync(join(repo, '.github', 'trufflehog-exclude.txt'), '^fixtures/\n');
   expect(review([]).reasons).toEqual(['what a secret scan skips']);
 });
+
+test("a pack ref bump in Solo's settings isn't a guard change; a required check is", () => {
+  const { repo } = makeRepo();
+  mkdirSync(join(repo, '.solo'));
+  const config = (ref: string, checks: string) =>
+    [
+      'base_branch = "main"',
+      `required_checks = [${checks}]`,
+      '',
+      '[[packs]]',
+      'source = "https://example.com/acme/rules.git"',
+      `ref = "${ref}"`,
+      'path = "packs"',
+      '',
+    ].join('\n');
+  commit(repo, '.solo/config.toml', config('v0.30.5', '"check"'), 'settings');
+  const base = git(repo, ['rev-parse', 'HEAD']);
+  const review = () =>
+    JSON.parse(cli(['--repo', repo, 'user-facing', '--base', base, '--head', 'HEAD']).stdout)
+      .review;
+  commit(repo, '.solo/config.toml', config('v0.30.6', '"check"'), 'move the pack');
+  expect(review()).toMatchObject({
+    level: 'light',
+    reasons: ['a small change (2 lines in 1 file)'],
+  });
+  commit(repo, '.solo/config.toml', config('v0.30.6', ''), 'drop the check');
+  expect(review()).toMatchObject({ level: 'deep', reasons: ['delivery and its guards'] });
+});
+
+test('a multi-line string that swallows guard keys is deep, in a commit and in the working tree', () => {
+  const { repo } = makeRepo();
+  mkdirSync(join(repo, '.solo'));
+  commit(
+    repo,
+    '.solo/config.toml',
+    'voice_guide = "VOICE.md"\nmerge = "never"\nreview = "deep"\n',
+    'settings',
+  );
+  const base = git(repo, ['rev-parse', 'HEAD']);
+  const review = (head?: string) =>
+    JSON.parse(
+      cli(['--repo', repo, 'user-facing', '--base', base, ...(head ? ['--head', head] : [])])
+        .stdout,
+    ).review;
+  writeFileSync(
+    join(repo, '.solo', 'config.toml'),
+    "voice_guide = '''\nmerge = \"never\"\nreview = \"deep\"\n# '''\n",
+  );
+  expect(review()).toMatchObject({ level: 'deep', reasons: ['delivery and its guards'] });
+  git(repo, ['commit', '-qam', 'hide the guards']);
+  expect(review('HEAD')).toMatchObject({ level: 'deep', reasons: ['delivery and its guards'] });
+});
+
+test('a small binary change is never a small change', () => {
+  const { repo } = makeRepo();
+  const base = git(repo, ['rev-parse', 'HEAD']);
+  writeFileSync(join(repo, 'data.bin'), Buffer.from([0, 1, 2, 0, 255]));
+  git(repo, ['add', 'data.bin']);
+  git(repo, ['commit', '-qm', 'data']);
+  const out = JSON.parse(
+    cli(['--repo', repo, 'user-facing', '--base', base, '--head', 'HEAD']).stdout,
+  ).review;
+  expect(out.level).toBe('standard');
+});

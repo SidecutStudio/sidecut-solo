@@ -26,6 +26,19 @@ describe('package', () => {
     expect(await packageErrors(PLUGIN)).toEqual([]);
   });
 
+  // sidecut-version moves the Claude Code, Codex and Antigravity manifests; these two follow by hand.
+  test('the neutral and Cursor manifests match the Claude Code manifest', async () => {
+    const read = async (host: string) =>
+      JSON.parse(await readFile(join(PLUGIN, host, 'plugin.json'), 'utf8'));
+    const claude = await read('.claude-plugin');
+    expect(await read('.plugin')).toEqual(claude);
+    expect(await read('.cursor-plugin')).toEqual({
+      ...claude,
+      logo: 'assets/icon.png',
+      skills: 'skills',
+    });
+  });
+
   test('test preload forces SIDECUT_SKILL_LOG off', () => {
     expect(process.env.SIDECUT_SKILL_LOG).toBe('0');
   });

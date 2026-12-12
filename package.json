@@ -27,7 +27,7 @@
     "yaml": "2.9.1",
     "zod": "4.6.7"
   },
-  "version": "0.66.33",
+  "version": "0.66.34",
   "sidecut": {
     "links": {
       "ui.shadcn.com": "solo-build checks shadcn/ui registry items against the framework's docs.",
@@ -40,7 +40,9 @@
       ".claude": "Project Claude Code settings: the session-start hook that installs dependencies in cloud sessions.",
       "dogfood": "Scrubbed example records; the saved runs are in the private sidecut-solo-dogfood repo.",
       "REPO_SYNC scripts/release.ts": "The pinned Sidecut Agentskills workflow supplies the shared release publisher.",
-      "ANTIGRAVITY_SYNC plugins/sidecut-solo/mcp_config.json": "Antigravity loads get_settings, get_work_state and get_pr_checks eagerly; sidecut-sync doesn't carry a tools list yet."
+      "ANTIGRAVITY_SYNC plugins/sidecut-solo/mcp_config.json": "Antigravity loads get_settings, get_work_state and get_pr_checks eagerly; sidecut-sync doesn't carry a tools list yet.",
+      "PLUGIN_ENTRY_UNEXPECTED plugins/sidecut-solo/.plugin": "Neutral plugin manifest, as vercel/vercel-plugin ships beside its host manifests.",
+      "PLUGIN_ENTRY_UNEXPECTED plugins/sidecut-solo/.cursor-plugin": "Cursor plugin manifest, as vercel/vercel-plugin ships. Cursor gets the skills only."
     }
   },
   "engines": {

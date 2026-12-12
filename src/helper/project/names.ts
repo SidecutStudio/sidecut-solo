@@ -5,7 +5,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { git } from '../git/git.ts';
 import { pluginRoot } from '../git/paths.ts';
-import { load, repoRoot } from './config.ts';
+import { load, repoRoot } from '../settings/config.ts';
 
 /** Current Solo skills (0.64.0). */
 const SOLO_SKILLS = [

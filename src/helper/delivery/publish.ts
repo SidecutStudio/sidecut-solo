@@ -11,7 +11,7 @@
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { commonDir, gitPath, spawn, WorkflowError } from '../git/git.ts';
-import { atomicJson, now } from '../git/state.ts';
+import { atomicJson, now } from '../task/state.ts';
 import { githubRepo } from './delivery.ts';
 
 const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;

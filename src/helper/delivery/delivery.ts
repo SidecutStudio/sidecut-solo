@@ -17,6 +17,15 @@ import {
   worktrees,
   worktreeWarnings,
 } from '../git/git.ts';
+import { safeText } from '../review/present.ts';
+import {
+  commitsAfter,
+  type Review,
+  reviewProblems,
+  saveReview,
+  unreviewedCommits,
+} from '../review/reviews.ts';
+import { MERGE_METHODS } from '../settings/config.ts';
 import {
   finished,
   type MergeIntent,
@@ -27,16 +36,7 @@ import {
   type Store,
   type Task,
   unstartedMerge,
-} from '../git/state.ts';
-import { safeText } from '../review/present.ts';
-import {
-  commitsAfter,
-  type Review,
-  reviewProblems,
-  saveReview,
-  unreviewedCommits,
-} from '../review/reviews.ts';
-import { MERGE_METHODS } from '../settings/config.ts';
+} from '../task/state.ts';
 
 // `merged` statuses a delete accepts. All but `in-merged-pr` prove the branch's content is in the
 // target. `in-merged-pr` proves only that the tip, or a commit with the same files, is kept in a
@@ -1664,7 +1664,10 @@ export function push(
     const tail = (text: string) =>
       safeText(text.trim()).split('\n').slice(-20).join('\n').slice(-1000);
     const detail = [pushed.stdout, pushed.stderr].map(tail).filter(Boolean).join('\n');
-    throw new WorkflowError(`Push refused (exit ${pushed.code}):\n${detail}`);
+    const blocked = proxyRefusal(`${pushed.stdout}\n${pushed.stderr}`);
+    throw new WorkflowError(
+      `Push refused (exit ${pushed.code}):\n${detail}${blocked ? `\nnext: ${blocked}` : ''}`,
+    );
   }
   const after = tip();
   if (after !== head) {
@@ -1673,6 +1676,35 @@ export function push(
     );
   }
   return { ...result, after, status: 'pushed', upstream_set: setUpstream };
+}
+
+/** Signs that a session's network proxy, not the host itself, refused a request. */
+const PROXY_REFUSAL = [
+  /host not in allowlist/i,
+  /agent[- ]proxy/i,
+  /no rule or network setting allows/i,
+  /ERR_PROXY_TUNNEL/,
+  /proxy refused/i,
+  /CONNECT tunnel failed, response 40[37]/i,
+  /\bproxy\b[^\n]{0,80}\b40[37]\b|\b40[37]\b[^\n]{0,80}\bproxy\b/i,
+];
+
+/**
+ * The next step when a hook or push failed because the session's network policy refused a host,
+ * naming the hosts the output mentions, or undefined when nothing points at the proxy. A hook
+ * that needs a blocked host is fixed by allowing the host, never by skipping the hook.
+ */
+export function proxyRefusal(output: string): string | undefined {
+  if (!PROXY_REFUSAL.some((re) => re.test(output))) return undefined;
+  const hosts = [
+    ...new Set(
+      [...output.matchAll(/\bhttps?:\/\/([a-z0-9.-]+\.[a-z]{2,})(?=[:/\s'"]|$)/gi)]
+        .map((match) => (match[1] ?? '').toLowerCase())
+        .filter((host) => !['127.0.0.1', 'localhost'].includes(host)),
+    ),
+  ].slice(0, 5);
+  const named = hosts.length ? ` (${hosts.join(', ')})` : '';
+  return `the output shows the session's network proxy refusing a host${named}, so a hook or the push couldn't reach it. Allow that host in the session's network settings (or ask the user to), then run solo push again; never skip or turn off the hook.`;
 }
 
 /** The commit a worktree starts from; a ref that isn't one names the remote's default branch. */

@@ -167,6 +167,12 @@ describe('QA records', () => {
     expect(checked.stdout).toContain('not a behavioral pass');
     expect(cli(['qa-compare', scenario, run, run]).stderr).toContain('comparison block');
     expect(cli(['qa-check', '--scenario', scenario, '--run', run]).code).toBe(0);
+    const json = cli(['qa-check', '--json', scenario, run]);
+    expect(json.code).toBe(0);
+    expect(JSON.parse(json.stdout)).toMatchObject({ consistent: true, problems: [] });
+    const broken = cli(['qa-check', '--json', join(QA, 'scenario.template.json'), run]);
+    expect(broken.code).toBe(1);
+    expect(JSON.parse(broken.stdout).problems.length).toBeGreaterThan(0);
     const half = cli(['qa-check', '--scenario', scenario]);
     expect(half.code).toBe(2);
     expect(half.stderr).toContain('expects <scenario> <run>, or --scenario <file> --run <file>');

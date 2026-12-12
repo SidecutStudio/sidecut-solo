@@ -906,6 +906,61 @@ describe('the level and reviewer a diff calls for', () => {
     expect(save(repo, 'independent', 'standard').code).toBe(0);
   });
 
+  test('a deep review says its deep areas were covered at deep, and user-facing lists the areas', () => {
+    const { repo } = makeRepo();
+    git(repo, ['checkout', '-q', '-b', 'feature']);
+    code(repo, 3);
+    mkdirSync(join(repo, '.husky'), { recursive: true });
+    commit(repo, '.husky/pre-push', 'bun run check\n', 'hook');
+    commit(repo, 'notes.md', 'Some words.\n', 'notes');
+    const facing = cli(['--repo', repo, 'user-facing', '--base', 'main', '--head', 'HEAD']);
+    const { review } = JSON.parse(facing.stdout);
+    expect(review.level).toBe('deep');
+    expect(review.areas.map((a: { level: string }) => a.level)).toEqual([
+      'deep',
+      'standard',
+      'light',
+    ]);
+    expect(review.areas[0].files).toEqual([
+      { path: '.husky/pre-push', reason: 'delivery and its guards' },
+    ]);
+    const vague = save(repo, 'independent', 'deep');
+    expect(vague.code).not.toBe(0);
+    expect(vague.stderr).toContain('every deep area was covered at deep');
+    expect(vague.stderr).toContain('.husky/pre-push (delivery and its guards)');
+    const named = cli([
+      ...['--repo', repo, 'review', '--reviewed-head', inventory(repo).head],
+      ...['--reviewer', 'independent', '--level', 'deep', '--blocking-findings', '0'],
+      ...[
+        '--review-notes',
+        '.husky/pre-push covered at deep; the parts at standard; notes.md light',
+      ],
+    ]);
+    expect(named.code).toBe(0);
+  }, 30_000);
+
+  test("merge relies on a deep record as saved, without asking its notes for 'at deep' again", () => {
+    const { repo } = makeRepo();
+    git(repo, ['checkout', '-q', '-b', 'feature']);
+    mkdirSync(join(repo, '.husky'), { recursive: true });
+    commit(repo, '.husky/pre-push', 'bun run check\n', 'hook');
+    const head = inventory(repo).head;
+    const saved = cli([
+      ...['--repo', repo, 'review', '--reviewed-head', head, '--reviewer', 'independent'],
+      ...['--level', 'deep', '--blocking-findings', '0', '--review-notes', 'Hook read at deep'],
+    ]);
+    expect(saved.code).toBe(0);
+    // A record saved before the rule, whose notes don't say it.
+    const path = JSON.parse(saved.stdout).path as string;
+    const record = JSON.parse(readFileSync(path, 'utf8'));
+    writeFileSync(path, JSON.stringify({ ...record, notes: 'Read the hook and its callers' }));
+    fakeGh(provider(head));
+    const flags = ['--authorized', '--publication-effect', 'none', '--host-scope', 'allowed'];
+    const merged = cli(['--repo', repo, 'merge', '1', '--reviewed-head', head, ...flags]);
+    expect(merged.stderr).not.toContain('at deep');
+    expect(JSON.parse(merged.stdout).state).toBe('MERGED');
+  }, 30_000);
+
   test('an independent review below the level the change calls for is refused', () => {
     const { repo } = makeRepo();
     git(repo, ['checkout', '-q', '-b', 'feature']);
@@ -1007,8 +1062,10 @@ describe('the level and reviewer a diff calls for', () => {
     git(repo, ['checkout', '-q', '-b', 'feature']);
     commit(repo, 'a.ts', '1\n', 'a');
     expect(save(repo, 'same-agent', 'light').code).toBe(0);
-    // b.ts alone would be a light fix diff; with a.ts, which no independent reviewer read, it isn't.
+    // b.ts and c.ts alone would be a light fix diff; with a.ts, which no independent reviewer read,
+    // it isn't.
     commit(repo, 'b.ts', '1\n', 'b');
+    commit(repo, 'c.ts', '1\n', 'c');
     const chained = save(repo, 'same-agent', 'light', ['--scope', 'fix-diff']);
     expect(chained.stderr).toContain('needs an independent reviewer');
     expect(save(repo, 'independent', 'standard', ['--scope', 'fix-diff']).code).toBe(0);

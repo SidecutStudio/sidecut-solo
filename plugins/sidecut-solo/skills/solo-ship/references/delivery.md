@@ -28,7 +28,7 @@ Missing, queued, skipped, cancelled, pending or failed required checks block mer
 
 ## Permission
 
-Inspect workflows to determine publication-effect: none, automatic or unknown. When merges may publish, the repo's publication_effect = "automatic" says so and solo authorization uses it without the flag. "none" is never a standing answer: a PR can add publishing, so check each one and pass --publication-effect none on that merge.
+Inspect workflows to determine publication-effect: none, automatic or unknown. solo authorization reads `.github/workflows/` for you and reports `publication_inference`: a likely effect, with each workflow that runs on a push to the base branch, or after a workflow on it, and tags, releases, publishes or deploys. It is evidence to check, not the answer: it never sets the effect or grants publication. Finding nothing reads `unknown`, never `none`: it can't see reusable workflows, scripts or a host's Git deploys (Vercel, Netlify). When merges may publish, the repo's publication_effect = "automatic" says so and solo authorization uses it without the flag. "none" is never a standing answer: a PR can add publishing, so check each one and pass --publication-effect none on that merge.
 
 A draft release alone is distinct from published output. Classify actual triggered effects and requested outputs.
 
@@ -62,6 +62,8 @@ Alternatively pass --review FILE containing head, reviewer, blocking_findings an
 
 Keep review files outside the worktree so they cannot change its fingerprint.
 
+One independent review can cover PRs in several repositories, as solo-review-code's record rules say: save one record per repository and head, from that repository's checkout, with the full head SHA the reviewer's report names for that PR.
+
 Count unresolved blocker, major and Critical design findings, plus minor findings made blocking by the user or repository.
 
 State whether rendered design was reviewed. Name only reviewers that actually ran on that head.
@@ -78,27 +80,13 @@ It rechecks working-state freshness, permission, exact head and CI before mergin
 
 Merge method follows --method, then merge_method, then squash.
 
-After a timeout or failure, inspect the provider and reconcile before retrying. A failed merge call reads the PR once: merged at the checked head counts as the merge, an empty reply with the PR still open is retried once, and otherwise the refusal names the PR's state and the exact `resume` and `reconcile --found` calls. Never merge it another way.
+When a PR can merge only after another repository publishes a tag, such as a pin moved to a release that isn't out yet, add `--requires-tag OWNER/REPO@TAG` to solo merge or solo automerge (repeat it for each). It reads the tag over REST and refuses, naming the wait, until GitHub has it; give the same flag again once it exists.
 
-The merge guard refuses any gh merge in the shell, the admin override included. A merge label or GitHub auto-merge that a repository uses goes through solo automerge PR (--label NAME for a label workflow): it refuses until the head has a clean saved review and permission holds, makes the handoff, records it and waits for the merge. It cannot replace the provider-enforced required checks.
+After a timeout or failure, inspect the provider and reconcile before retrying. A failed merge call reads the PR once: merged at the checked head counts as the merge, an empty reply with the PR still open is retried once, and otherwise the refusal names the PR's state and the exact `resume` and `reconcile --found` calls: run them as [recover-work.md](recover-work.md) says. Never merge it another way.
 
-Run it straight after solo checks --reviewed-head. A job that needs other jobs, such as a gate, shows as missing until they finish. Run automerge anyway, with a --timeout long enough for the whole run: while a workflow run on the head is unfinished it waits for the check to be created, then hands off. When GitHub started no workflow run for the head 3 minutes after the push, the PR's opening and its own first look, it closes and reopens the PR once to start them and keeps waiting; if none starts, it stops with the commands to do it by hand, and if its timeout runs out first, run it again. solo checks and solo merge name the same commands as their next step. Don't poll for it yourself or ask the user to say merge again. When it returns ready-to-merge, run solo merge straight away on the same permission. It returns when the PR merges, closes or fails a required check, or at its timeout; then run solo wait-merge PR to keep waiting. A timeout's `next` names the checks still running, or says every check passed and GitHub hasn't merged it: then look at the PR on GitHub before waiting again. If solo merge finds the PR already merged at the reviewed head, it records the merge and merges nothing. Where the host wakes the session when a background command exits, run it in the background with a long --timeout and carry on with independent work. A CI watcher such as Auto-fix speaks up only on failures, so it never stands in for the wait.
-
-When another session takes over waiting on the merge, run solo handoff PR --to SESSION (with --worktree PATH for that session's worktree of this repo): the turn guard here lets go, and only that session runs solo wait-merge PR.
-
-A label or auto-merge set any other way is caught at the end of the turn from GitHub's view of the branch's PR, and sent back to solo automerge.
+The merge guard refuses any gh merge in the shell, the admin override included. A merge label or GitHub auto-merge that a repository uses goes through `solo automerge PR`, as [automerge.md](automerge.md) says.
 
 Recheck the reviewed head after confirmation. Any new push needs fresh review and checks, and may require removing the trigger.
-
-## Stacked PRs
-
-Merge a stack bottom up, one PR at a time. solo merge refuses a PR whose base is another open PR's branch, and after a merge lists the PRs stacked on it with the retarget command.
-
-1. Commit or set aside your own uncommitted edits first; never merge or check out over them.
-2. Retarget the next PR to the base branch with the listed command.
-3. Merge the base branch into its branch. Never rebase and force-push a shared branch.
-4. Review the new head and save it with solo review. A merge of the base without conflicts needs only a check that it changed nothing else; a resolved conflict needs a real review.
-5. Wait for its required checks on that head, then solo merge it.
 
 ## Confirm outputs
 
@@ -108,6 +96,8 @@ If another head merged, identify that another session or tool pushed it; shared 
 
 Use repository release scripts and CI. Verify requested tags, releases, assets, packages, deployments and installed updates independently.
 
-Name the repository in every provider command, such as `gh release view TAG --repo OWNER/REPO` or a `repos/OWNER/REPO/` path in `gh api`; without it, `gh` uses whichever checkout it runs in. A release or tag counts only when its repository, version and commit all match the merged head. The same version in another repository, or on another commit, is not this release.
+Name the repository in every provider command, such as a `repos/OWNER/REPO/` path in `gh api` (`gh api repos/OWNER/REPO/releases/tags/TAG` for a release, `gh api repos/OWNER/REPO/git/ref/tags/TAG` for a tag); without it, `gh` uses whichever checkout it runs in. A release or tag counts only when its repository, version and commit all match the merged head. The same version in another repository, or on another commit, is not this release.
+
+Read them over REST with `gh api`: GraphQL, and the `gh pr` and `gh release` commands built on it, are refused in some hosts, such as Claude Code on the web.
 
 Report each output as observed or still unverified.
