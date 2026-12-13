@@ -2,7 +2,6 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { KEY_ARRIVALS, KEYS, load, TEMPLATE_VERSION } from '../../src/helper/settings/config.ts';
 import {
   cachedLister,
   type HostList,
@@ -11,7 +10,8 @@ import {
   parseCodexModels,
   stalePins,
   TIER_TABLE,
-} from '../../src/helper/settings/models.ts';
+} from '../../src/helper/project/models.ts';
+import { KEY_ARRIVALS, KEYS, load, TEMPLATE_VERSION } from '../../src/helper/settings/config.ts';
 import { templatePath } from '../../src/helper/settings/settings-file.ts';
 import { fakeCommand, pathWith, stubHome } from '../env.ts';
 import { cli, commit, makeRepo, scratch } from './fixture.ts';

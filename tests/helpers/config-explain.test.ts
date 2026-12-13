@@ -1,8 +1,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { meanings } from '../../src/helper/project/explain.ts';
 import { KEYS } from '../../src/helper/settings/config.ts';
-import { meanings } from '../../src/helper/settings/explain.ts';
 import { templatePath } from '../../src/helper/settings/settings-file.ts';
 import { stubHome } from '../env.ts';
 import { cli, makeRepo, scratch } from './fixture.ts';

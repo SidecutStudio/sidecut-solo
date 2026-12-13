@@ -16,6 +16,9 @@ import * as z from 'zod/v4';
 import { PORT, servePage } from './page.ts';
 
 const helper = fileURLToPath(new URL('./solo', import.meta.url));
+// On Windows, Git and cmd.exe would run a same-named program in the working folder before the one
+// on PATH; the helper and `--serve`'s own Git calls both inherit this.
+process.env.NoDefaultCurrentDirectoryInExePath = '1';
 const manifest = JSON.parse(
   readFileSync(new URL('../.claude-plugin/plugin.json', import.meta.url), 'utf8'),
 ) as { version: string };
@@ -388,6 +391,142 @@ server.registerTool(
   async ({ repo }) => {
     const root = project(repo);
     return typeof root === 'string' ? helperJson(root, ['retired-names']) : root;
+  },
+);
+
+server.registerTool(
+  'get_review_models',
+  {
+    title: 'Get review models',
+    description:
+      "Use this before a review to see which reviewer model each host will use; same data as the helper's `solo models`. Returns the model and effort for each host from review_tier, deep_review_tier and the pins, and flags a pin the host no longer lists, changing nothing.",
+    inputSchema: z.object({
+      repo: repoInput,
+      host: z.enum(['claude', 'codex', 'agy']).optional().describe('Only this host'),
+      tier: z
+        .enum(['fast', 'standard', 'deep'])
+        .optional()
+        .describe('Resolve this tier alone, without pins'),
+    }),
+    outputSchema: resultOutput,
+    annotations: local,
+  },
+  async ({ repo, host, tier }) => {
+    const root = project(repo);
+    if (typeof root !== 'string') return root;
+    return helperJson(root, [
+      'models',
+      ...(host ? [`--host=${host}`] : []),
+      ...(tier ? [`--tier=${tier}`] : []),
+    ]);
+  },
+);
+
+const taskInput = z
+  .string()
+  .regex(/^[^-\s][^\n\0]*$/, 'task must be one line, not starting with "-"')
+  .describe('Task id the helper printed when it started the task');
+
+server.registerTool(
+  'get_task_state',
+  {
+    title: 'Get task state',
+    description:
+      "Use this to pick up a task after a break or a compaction; same data as the helper's `solo resume`. Returns the saved task record compared with what Git holds now, without saving anything, so you can see what changed while you were away; it refuses when the task has no record.",
+    inputSchema: z.object({ repo: repoInput, task: taskInput.optional() }),
+    outputSchema: resultOutput,
+    annotations: local,
+  },
+  async ({ repo, task }) => {
+    const root = project(repo);
+    if (typeof root !== 'string') return root;
+    return helperJson(root, ['resume', '--peek', ...(task ? [`--task=${task}`] : [])]);
+  },
+);
+
+server.registerTool(
+  'get_task_authorization',
+  {
+    title: 'Get task authorization',
+    description:
+      "Use this to see what a task may do, such as merge or publish, before doing it; same data as the helper's `solo authorization`. Returns the permissions that hold, the ones still missing from the user, and what is unresolved, granting and writing nothing.",
+    inputSchema: z.object({
+      repo: repoInput,
+      task: taskInput.optional(),
+      authorized: z.boolean().optional().describe('The user authorized merging this work'),
+      publicationAuthorized: z
+        .boolean()
+        .optional()
+        .describe('The user authorized publishing what merging triggers'),
+      publicationEffect: z
+        .enum(['none', 'automatic', 'unknown'])
+        .optional()
+        .describe('What merging triggers: nothing, an automatic publication, or not known'),
+      hostScope: z
+        .enum(['allowed', 'approval_required', 'unknown'])
+        .optional()
+        .describe("What this host's permission settings allow"),
+    }),
+    outputSchema: resultOutput,
+    annotations: local,
+  },
+  async ({ repo, task, authorized, publicationAuthorized, publicationEffect, hostScope }) => {
+    const root = project(repo);
+    if (typeof root !== 'string') return root;
+    return helperJson(root, [
+      'authorization',
+      ...(task ? [`--task=${task}`] : []),
+      ...(authorized ? ['--authorized'] : []),
+      ...(publicationAuthorized ? ['--publication-authorized'] : []),
+      ...(publicationEffect ? [`--publication-effect=${publicationEffect}`] : []),
+      ...(hostScope ? [`--host-scope=${hostScope}`] : []),
+    ]);
+  },
+);
+
+server.registerTool(
+  'get_qa_run_problems',
+  {
+    title: 'Get QA run problems',
+    description:
+      "Use this to check a QA run against its scenario before reporting it; same data as the helper's `solo qa-check`. Returns each way the run breaks the scenario's rules, or that it passes, reading the two JSON files and changing nothing.",
+    inputSchema: z.object({
+      repo: repoInput,
+      scenario: pathInput.describe('The scenario JSON file, such as qa/login.scenario.json'),
+      run: pathInput.describe('The run JSON file, such as qa/login.run.json'),
+    }),
+    outputSchema: resultOutput,
+    annotations: local,
+  },
+  async ({ repo, scenario, run }) => {
+    const root = project(repo);
+    if (typeof root !== 'string') return root;
+    return helperJson(
+      root,
+      ['qa-check', '--json', `--scenario=${scenario}`, `--run=${run}`],
+      undefined,
+      { findings: true },
+    );
+  },
+);
+
+server.registerTool(
+  'get_subagent_brief',
+  {
+    title: 'Get sub-agent brief',
+    description:
+      "Use this before handing Solo build or delivery work to a sub-agent; same data as the helper's `solo brief`. Returns the paragraph to paste into the sub-agent's brief so its delivery goes through the helper and never a raw merge, changing nothing.",
+    inputSchema: z.object({ repo: repoInput }),
+    outputSchema: resultOutput,
+    annotations: local,
+  },
+  async ({ repo }) => {
+    const root = project(repo);
+    if (typeof root !== 'string') return root;
+    const ran = await helperRun(root, ['brief']);
+    return ran.ok
+      ? success({ result: { brief: ran.out.trim() } })
+      : failure(refusal(ran.err, 'brief'));
   },
 );
 

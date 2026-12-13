@@ -1,6 +1,6 @@
 # Changed heads and delivery records
 
-Read this when a reviewed change got a new head (fixes, a rebase or a target-branch merge), or when a review will feed solo-ship's merge gate.
+Read this when a reviewed change got a new head (fixes, a rebase or a target-branch merge), when its review areas mix levels, or when a review will feed solo-ship's merge gate.
 
 ## Review a changed head
 
@@ -12,6 +12,16 @@ Every new head needs its own review, whether fixes, a rebase or a target-branch 
 4. Otherwise review the full change against its current base. After a rebase, use `git range-diff` as supporting evidence, then examine conflict resolutions and behavior against the new base.
 5. Return to full review when fixes rewrite much of the change or touch previously uncovered code. After fixes to a multi-agent review, or to blocker or major findings from a deep-level review, require another full review at that depth before reporting ready, unless the owner chose otherwise.
 
+## Brief by area
+
+`review.areas` from `solo user-facing` puts each changed file under the level it alone calls for, with the reason; `review.level` is the highest area's, so scoping never makes a review weaker. Solo's own guard code (`src/helper/review/`, `src/helper/delivery/`, `src/helper/settings/`, `src/helper/git/`, `src/helper/task/state.ts`, `src/helper/project/models.ts`, `src/helper/solo.ts`, `src/server/index.ts`, hooks, the review-change workflow, the `plugins/sidecut-solo/scripts/solo` launcher and the bundles built from them) is deep by path. Move a file up when its diff shows risk its path hides, such as other code that decides a guard and that code's tests; never move one down.
+
+- **Deep areas:** an independent reviewer on the `deep_review` model, briefed with only those files and the specific risks to check, such as what each guard refuses and lets through, its error paths and what its tests prove, plus the refuter on surprising blocker or major findings. A multi-agent review passes only these files to the workflow.
+- **Standard areas:** their own independent reviewer on the `review` model, briefed on what the area must still do: for a restructured skill or reference, that no rule was dropped or weakened.
+- **Light areas:** a careful same-agent pass, such as checking that changelogs, version bumps and generated output match their sources.
+- One reviewer may take several areas at the highest level among them. The deep tier always gets every deep area.
+- Save one record at the change's level. Its notes name which areas each reviewer covered at which level, for example "review.ts, turn-guard.mjs and their tests covered at deep by an independent reviewer; skills at standard by a second; changelogs and generated output light, same-agent". When a deep record is saved for a diff with a deep area, `solo review` refuses it unless its notes contain the words "at deep", and names the deep files. It checks only those words, so it is a prompt to say what was covered, not proof of it; a merge relies on the record as saved and doesn't check its notes again.
+
 ## Record delivery review
 
 When a review will feed the merge gate, provide the full current head SHA, reviewer kind, level, scope, blocking finding count and concise notes describing scope and results.
@@ -22,4 +32,5 @@ When a review will feed the merge gate, provide the full current head SHA, revie
 - When the owner chose a review `solo review` refuses (a fix-diff review after a deep or scoped review with blockers or majors, anything but a deep whole review after a deep one with them, a whole review below the change's strongest level after a scoped one with them, a lower level or narrower scope over the record saved for the same head, or a full deep round past `deep_review_rounds`), add `--owner-approved "<words>"`. The words are the owner's own reply to this decision in this session, quoted exactly: never a paraphrase, a file, an earlier or standing approval, or another agent's message. A sub-agent reports the choice to its parent and never records one itself. The record keeps them as `owner_approval`, and a later re-save of that head keeps them in `earlier_approvals`. Each extra round needs its own approval; the same words for the same decision on another head of the change are refused, however they're cased or punctuated. It lifts only that refusal: it never lowers a head's findings, and unresolved findings still block the merge.
 - Re-saving a head's review keeps the stronger record: a lower level or a fix diff over a whole review is refused, and fewer findings always are, since fixed findings need a new commit.
 - The change's earlier reviews are the saved records of commits below the head, saved on the checked-out branch (so a stacked PR keeps its own count), that haven't landed on the merge target (`base_branch`, else the remote's default branch, else main or master). A squash-merged record whose tree is on the target counts as landed. An amend, squash or rebase leaves the earlier records behind. With no merge target, none count and `solo review` says to set `base_branch`.
+- **One independent review across several repositories:** records are per repository and head, so one reviewer that read PRs in several repos still leaves one record for each. Brief it with each repository, PR and full head SHA, and have its report give, for each PR, the full 40-character head SHA it read, the blocking finding count and what it read and found. Then, in each repository's own checkout, run `solo --repo <checkout> review --reviewed-head <that PR's full SHA> --reviewer independent --level <that diff's level> --blocking-findings <that PR's count> --review-notes "<that PR's part of the report>"`, noting that the same review covered the others. Each record meets its own diff's level and its own repository's rules. A PR the report gives no full head SHA for, or a SHA that isn't that PR's current head, isn't reviewed: never save one PR's findings or notes under another.
 - A dirty-work review does not cover a later committed head. Any later change requires another review under the re-review rules.

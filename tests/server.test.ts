@@ -117,6 +117,11 @@ test('each read tool says when to use it and which helper command it stands in f
     list_pack_rules: 'packs',
     list_retired_names: 'retired-names',
     get_user_facing_changes: 'user-facing',
+    get_review_models: 'models',
+    get_task_state: 'resume',
+    get_task_authorization: 'authorization',
+    get_qa_run_problems: 'qa-check',
+    get_subagent_brief: 'brief',
   };
   for (const [name, command] of Object.entries(helper)) {
     const description = tools.find((tool) => tool.name === name)?.description ?? '';
@@ -173,7 +178,12 @@ test('the get_ and list_ tools are read-only, and the tools that change refs say
     'fetch_remote',
     'get_docs_problems',
     'get_pr_checks',
+    'get_qa_run_problems',
+    'get_review_models',
     'get_settings',
+    'get_subagent_brief',
+    'get_task_authorization',
+    'get_task_state',
     'get_user_facing_changes',
     'get_work_state',
     'list_merged_branches',
@@ -218,6 +228,41 @@ async function checkReports() {
   const dashed = await call('list_pack_rules', { repo, files: ['--offline'] });
   expect(dashed.isError).toBe(true);
 }
+
+test('get_qa_run_problems returns its report, passing or not', async () => {
+  const qa = join(import.meta.dirname, '..', 'plugins', 'sidecut-solo', 'assets', 'qa');
+  const run = join(qa, 'known-bad-cli.run.json');
+  const passing = await call('get_qa_run_problems', {
+    repo,
+    scenario: join(qa, 'known-bad-cli.scenario.json'),
+    run,
+  });
+  expect(passing.isError).toBeFalsy();
+  expect(passing.structuredContent).toMatchObject({ result: { consistent: true, problems: [] } });
+  const failing = await call('get_qa_run_problems', {
+    repo,
+    scenario: join(qa, 'scenario.template.json'),
+    run,
+  });
+  const result = failing.structuredContent?.result as { consistent: boolean; problems: string[] };
+  expect(result.consistent).toBe(false);
+  expect(result.problems.length).toBeGreaterThan(0);
+});
+
+test('get_task_state reads a task without saving, and refuses one with no record', async () => {
+  const missing = await call('get_task_state', { repo, task: 'no-such-task' });
+  expect(missing.isError).toBe(true);
+  const dashed = await call('get_task_state', { repo, task: '--peek' });
+  expect(dashed.isError).toBe(true);
+});
+
+test('get_subagent_brief returns the paragraph for a sub-agent', async () => {
+  const brief = await call('get_subagent_brief', { repo });
+  expect(brief.isError).toBeFalsy();
+  expect(brief.structuredContent).toMatchObject({
+    result: { brief: expect.stringContaining('solo') },
+  });
+});
 
 test('push_branch pushes a branch and refuses the base branch', async () => {
   const git = (...args: string[]) => runCommand(['git', '-C', repo, ...args]);

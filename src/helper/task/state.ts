@@ -24,8 +24,8 @@ import {
   inventory,
   shellQuote,
   WorkflowError,
-} from './git.ts';
-import { launcher } from './paths.ts';
+} from '../git/git.ts';
+import { launcher } from '../git/paths.ts';
 
 const RECORD_DIRS = ['solo-workflow'];
 const OWNER_MARKERS = RECORD_DIRS.map((name) => `${name}-owner`);
@@ -553,35 +553,48 @@ export class Store {
     });
   }
 
+  /** What `resume` would record, worked out from the saved record without changing it. */
+  private compare(data: Task) {
+    const actual = inventory(this.repo);
+    const stale = actual.fingerprint !== data.snapshot.fingerprint;
+    const pending = Object.entries(data.actions)
+      .filter(([, action]) => OPEN.has(action.status))
+      .map(([key]) => key);
+    const intent = data.merge_intent;
+    const uncertainMerge = Boolean(intent && OPEN.has(intent.status));
+    const reconciliation = {
+      at: now(),
+      prior_end_state: data.end_state,
+      stale,
+      uncertain_actions: pending,
+      uncertain_merge: uncertainMerge ? { ...intent } : null,
+      prior_head: data.snapshot.head,
+      actual_head: actual.head,
+      ci: 'unknown; re-check CI',
+    };
+    const needs =
+      stale || pending.length > 0 || uncertainMerge || data.end_state === 'needs_reconciliation';
+    return { actual, reconciliation, needs };
+  }
+
   resume() {
     return this.writer(() => {
       const data = this.load();
-      const actual = inventory(this.repo);
-      const stale = actual.fingerprint !== data.snapshot.fingerprint;
-      const pending = Object.entries(data.actions)
-        .filter(([, action]) => OPEN.has(action.status))
-        .map(([key]) => key);
-      const intent = data.merge_intent;
-      const uncertainMerge = Boolean(intent && OPEN.has(intent.status));
-      const reconciliation = {
-        at: now(),
-        prior_end_state: data.end_state,
-        stale,
-        uncertain_actions: pending,
-        uncertain_merge: uncertainMerge ? { ...intent } : null,
-        prior_head: data.snapshot.head,
-        actual_head: actual.head,
-        ci: 'unknown; re-check CI',
-      };
+      const { actual, reconciliation, needs } = this.compare(data);
       data.reconciliations.push(reconciliation);
       data.snapshot = actual;
       data.updated_at = now();
-      if (stale || pending.length || uncertainMerge || data.end_state === 'needs_reconciliation') {
-        data.end_state = 'needs_reconciliation';
-      }
+      if (needs) data.end_state = 'needs_reconciliation';
       this.save(data);
       return { reconciliation, task: data };
     });
+  }
+
+  /** `resume` without saving: takes no lock, creates no folder and leaves the record as it is. */
+  peek() {
+    const data = this.load();
+    const { reconciliation, needs } = this.compare(data);
+    return { reconciliation, task: data, saved: false, needs_reconciliation: needs };
   }
 
   reconcile(evidence: string): Task {

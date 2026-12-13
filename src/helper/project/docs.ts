@@ -5,7 +5,7 @@
 import { type Dirent, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { git, gitRun } from '../git/git.ts';
-import { load, repoRoot } from './config.ts';
+import { load, repoRoot } from '../settings/config.ts';
 import { retiredNames } from './names.ts';
 
 type DocsProblem = {

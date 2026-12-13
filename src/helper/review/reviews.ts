@@ -7,8 +7,8 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { commonDir, git, gitRun, WorkflowError } from '../git/git.ts';
-import { atomicJson, now } from '../git/state.ts';
-import type { ReviewPolicy } from './review.ts';
+import { atomicJson, now } from '../task/state.ts';
+import type { ReviewArea, ReviewPolicy } from './review.ts';
 import { userFacing } from './surface.ts';
 
 const REVIEWERS = ['same-agent', 'independent', 'user'];
@@ -104,6 +104,7 @@ function levelRefusals(
   target: string | undefined,
   records: Saved[],
   policy?: ReviewPolicy,
+  saving = false,
 ): Refusal[] {
   if (!target) return [];
   const fix = review.scope === 'fix-diff';
@@ -111,7 +112,7 @@ function levelRefusals(
     ? (records.filter((item) => item.head !== head && item.review.reviewer !== 'same-agent').at(-1)
         ?.head ?? target)
     : target;
-  let needed: { level: string; reasons: string[] };
+  let needed: { level: string; reasons: string[]; areas: ReviewArea[] };
   try {
     const whole = userFacing(repo, target, head, policy).review;
     const part = from === target ? whole : fixDiffLevel(repo, from, target, head, policy);
@@ -135,6 +136,18 @@ function levelRefusals(
       reason: `this ${scope} calls for a ${needed.level} review (${why}), so a ${stated} one doesn't cover it: review it at --level ${needed.level}. ${APPROVE}`,
       overrode: `a ${stated} review where the ${scope} calls for ${needed.level}`,
     });
+  // A deep review may brief its deep tier on only the deep areas, so the notes it is saved with say
+  // they got it: they must contain "at deep". A prompt to the agent, not proof, and only at save:
+  // a merge relies on the record as it was saved.
+  const deepArea = needed.areas.find((area) => area.level === 'deep');
+  if (saving && stated === 'deep' && deepArea && !/\bat deep\b/i.test(review.notes ?? '')) {
+    const named = deepArea.files.map((file) => `${file.path} (${file.reason})`);
+    const list = named.length > 5 ? [...named.slice(0, 5), `${named.length - 5} more`] : named;
+    out.push({
+      reason: `a deep review's notes say which areas each reviewer covered at which level, and that every deep area was covered at deep: ${list.join(', ')}. Save it again with notes such as "<files> covered at deep by <reviewer>; <files> at standard by <reviewer>". ${APPROVE}`,
+      overrode: `a deep review whose notes don't say its deep areas were covered at deep`,
+    });
+  }
   const level = Math.max(RANK[stated] ?? 0, RANK[needed.level] ?? 0);
   if (level >= (RANK.standard ?? 2) && review.reviewer === 'same-agent') {
     const name = Object.keys(RANK).find((key) => RANK[key] === level) ?? 'standard';
@@ -193,6 +206,7 @@ function judge(
   cap: number,
   base?: string,
   policy?: ReviewPolicy,
+  saving = false,
 ) {
   const scope = review.scope ?? 'whole';
   const level = review.level;
@@ -242,7 +256,7 @@ function judge(
         overrode: `a ${level ?? 'unlevelled'} review of the whole change, after the fix-diff review of ${short(latest.head)} ${left(latest)}`,
       });
   }
-  refusals.push(...levelRefusals(repo, head, review, target, linked, policy));
+  refusals.push(...levelRefusals(repo, head, review, target, linked, policy, saving));
   let round: number | undefined;
   if (level === 'deep' && scope === 'whole') {
     const done = linked.filter(
@@ -351,7 +365,7 @@ export function saveReview(
     const kept = loadReview(repo, head);
     if (kept) return { path, review: kept };
   }
-  const judged = asked ? judge(repo, head, review, cap, base, policy) : undefined;
+  const judged = asked ? judge(repo, head, review, cap, base, policy, true) : undefined;
   if (judged?.fatal.length) throw new WorkflowError(`review: ${judged.fatal.join('; ')}`);
   const refusals = judged?.refusals ?? [];
   if (refusals.length && !words)

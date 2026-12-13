@@ -25,4 +25,5 @@ if (reply.stdout !== undefined)
     typeof reply.stdout === 'string' ? reply.stdout : JSON.stringify(reply.stdout),
   );
 if (reply.stderr) process.stderr.write(reply.stderr);
-process.exit(reply.code ?? 0);
+// exitCode, not exit(): a long reply to a pipe is still being written.
+process.exitCode = reply.code ?? 0;

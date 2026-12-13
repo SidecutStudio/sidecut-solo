@@ -12,6 +12,11 @@ Each need has a Solo tool and the helper command it runs. Call the tool; where t
 | Doc paths, links and names that no longer match | `get_docs_problems` | `solo docs-check` |
 | Pack rules a set of files or a diff touches | `list_pack_rules` | `solo packs --offline` |
 | Mentions of retired Solo names | `list_retired_names` | `solo retired-names` |
+| Which reviewer model each host uses | `get_review_models` | `solo models` |
+| What a saved task record says against Git now, saving nothing | `get_task_state` | `solo resume --peek` |
+| What a task may do: merge, publish | `get_task_authorization` | `solo authorization` |
+| How a QA run breaks its scenario | `get_qa_run_problems` | `solo qa-check` |
+| The helper paragraph to paste into a sub-agent's prompt | `get_subagent_brief` | `solo brief` |
 | Push the branch | `push_branch` | `solo push` |
 | Fetch the remote | `fetch_remote` | `solo fetch` |
 | Delete local branches proven merged | `delete_merged_branches` | `solo delete-merged --into REF BRANCHES` |

@@ -4,7 +4,7 @@ Read this when the user requests a deep, thorough or multi-agent review.
 
 1. Resolve exact base and head SHAs and list changed files. Identify risky behavior beyond filenames, including shell execution, permissions, money and data deletion.
 2. Mark agent instructions, prompts and design rules as behavior_docs. Review them as behavior rather than skipping them as documentation.
-3. Group files into runtime, prompts, UI, configuration and high-risk areas. Keep tests with their consumers. Usually use three to six area reviewers.
+3. Group files into runtime, prompts, UI, configuration and high-risk areas. Keep tests with their consumers. Usually use three to six area reviewers. When `review.areas` from `solo user-facing` mixes levels, give this review only the deep areas' files and cover the rest as Brief by area in [heads-and-records.md](heads-and-records.md) says.
 4. Split areas above eight files when capacity permits. Use an available cheaper model for ordinary areas and the strongest permitted model for high-risk areas.
 5. Require each area reviewer to identify existing consumers, saved formats, version handling, caches, checks, uploads and cleanup affected by new output.
 6. Add an interactions reviewer using the strongest permitted model. It reads the whole change and unchanged consumers where areas meet.

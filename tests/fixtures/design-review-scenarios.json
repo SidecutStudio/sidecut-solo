@@ -245,6 +245,37 @@
         "design_review": "needed",
         "includes": ["plugins/sidecut-solo/assets/settings/config.template.toml"]
       }
+    },
+    {
+      "id": "markdown-read-by-agents",
+      "files": [
+        "plugins/sidecut-home/assets/packs/house-rules/README.md",
+        "plugins/sidecut-home/assets/packs/house-rules/rules/commit-style.md",
+        "plugins/sidecut-solo/skills/solo-ship/SKILL.md",
+        "src/components/README.md",
+        "AGENTS.md"
+      ],
+      "expected": {
+        "design_review": "not needed"
+      }
+    },
+    {
+      "id": "rendered-markdown-still-counts",
+      "files": [
+        "plugins/sidecut-home/assets/brand/DESIGN.md",
+        "content/blog/launch.md",
+        "src/pages/about.md",
+        "public/changelog.md"
+      ],
+      "expected": {
+        "design_review": "needed",
+        "includes": [
+          "plugins/sidecut-home/assets/brand/DESIGN.md",
+          "content/blog/launch.md",
+          "src/pages/about.md",
+          "public/changelog.md"
+        ]
+      }
     }
   ]
 }

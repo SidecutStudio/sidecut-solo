@@ -16,10 +16,10 @@ import {
   type Worktree,
 } from '../helper/git/git.ts';
 import { launcher } from '../helper/git/paths.ts';
-import { finished, type Task, unstartedMerge } from '../helper/git/state.ts';
+import { retiredNames } from '../helper/project/names.ts';
 import { commitsAfter, type Review } from '../helper/review/reviews.ts';
 import { load } from '../helper/settings/config.ts';
-import { retiredNames } from '../helper/settings/names.ts';
+import { finished, type Task, unstartedMerge } from '../helper/task/state.ts';
 
 export const PORT = 8780; // Reserved in Sidecut Home's local-services/ports.toml.
 const RECENT_DAYS = 14;

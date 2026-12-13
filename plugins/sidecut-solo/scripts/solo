@@ -4,4 +4,7 @@ if ! command -v node >/dev/null 2>&1; then
   echo 'Solo needs Node.js 24 or later on PATH. Install Node.js and retry.' >&2
   exit 127
 fi
+# On Windows, git, codex and agy then run from PATH, never a same-named program in the project.
+NoDefaultCurrentDirectoryInExePath=1
+export NoDefaultCurrentDirectoryInExePath
 exec node "$(dirname "$0")/solo.mjs" "$@"

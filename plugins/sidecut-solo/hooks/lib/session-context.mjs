@@ -2,7 +2,7 @@
 // The hook scripts beside this folder call into it:
 //
 // - SessionStart: in a checkout with Solo settings, one line when there's something to act on:
-//   settings nobody has answered (`new_settings`), a pinned model its host no longer lists
+//   settings nobody has answered (`new_settings`, named once per repository), a pinned model its host no longer lists
 //   (`stale_settings`), settings still in the old file, or an unfinished Solo task. Silent otherwise.
 //   After a summary (source `compact`), the saved task state is added, with the skills to reload.
 // - PreCompact: saves the session's Solo task state (checkout, task, branch, PR, last reviewed head,
@@ -34,6 +34,8 @@ const PLUGIN_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const LAUNCHER = join(PLUGIN_DIR, 'scripts', 'solo');
 const BUNDLE = join(PLUGIN_DIR, 'scripts', 'solo.mjs');
 const SAVED = 'solo-saved-task';
+/** The new settings a session start has already named, in the Git common directory. */
+const ANNOUNCED = 'solo-settings-named.json';
 const DAY = 24 * 3600 * 1000;
 /** A task record untouched for longer than this isn't brought up at session start. */
 const TASK_AGE = 14 * DAY;
@@ -263,15 +265,15 @@ function commands(text) {
 const LAUNCHER_AT =
   /^(?:\w+=\S*\s+)*(?:(?:sh|bash|exec|node)\s+)?(?:"((?:~|\$\{?HOME\}?|\/|[A-Za-z]:[\\/])[^"\n]*[\\/](?:bin|scripts)[\\/]solo)"|'((?:~|\$\{?HOME\}?|\/|[A-Za-z]:[\\/])[^'\n]*[\\/](?:bin|scripts)[\\/]solo)'|((?:~|\$\{?HOME\}?|\/|[A-Za-z]:[\\/])[^\s"';&|()]*[\\/](?:bin|scripts)[\\/]solo))(?=\s|$)/;
 /**
- * A Solo launcher, not another `solo` a session ran: `bin/solo` counts only beside Solo's bundled
- * helper, since hosts install plugins under folder names of their own.
+ * A Solo launcher, not another `solo` a session ran: `scripts/solo` counts only beside Solo's
+ * bundled helper, and `bin/solo` only with it in `../scripts/`, since hosts install plugins under
+ * folder names of their own.
  */
 function soloLauncher(path) {
   if (!existsSync(path)) return false;
-  return (
-    /[\\/]scripts[\\/]solo$/.test(path) ||
-    existsSync(join(dirname(path), '..', 'scripts', 'solo.mjs'))
-  );
+  return /[\\/]scripts[\\/]solo$/.test(path)
+    ? existsSync(join(dirname(path), 'solo.mjs'))
+    : existsSync(join(dirname(path), '..', 'scripts', 'solo.mjs'));
 }
 const REPO_ARG = /--repo(?:=|\s+)(?:"([^"\n]+)"|'([^'\n]+)'|([^\s"';&|()]+))/g;
 
@@ -477,6 +479,23 @@ function settings(co) {
   }
 }
 
+/**
+ * The new settings not yet named at a session start in this repository, noted as named now. Each
+ * is named once: the skill that uses one asks about it then, so repeating it every session only
+ * adds noise. A newly added key is named again with the rest still open.
+ */
+function unannounced(co, keys) {
+  if (!keys.length) return [];
+  const path = join(co.common, ANNOUNCED);
+  const seen = readJson(path, {});
+  const before = new Set(Array.isArray(seen?.keys) ? seen.keys.map(String) : []);
+  if (keys.every((key) => before.has(key))) return [];
+  try {
+    writeJson(path, { keys: [...new Set([...before, ...keys])].sort() });
+  } catch {}
+  return keys;
+}
+
 /** One line about this checkout's Solo settings and unfinished task, or '' when there's nothing. */
 export function startLine(co) {
   if (!co?.solo) return '';
@@ -487,7 +506,10 @@ export function startLine(co) {
     parts.push(
       'its settings are still in solo-workflow.toml (before 0.49.0), so none apply until `solo config --migrate` moves them',
     );
-  const added = (config?.new_settings ?? []).map((item) => `\`${item.key}\``);
+  const added = unannounced(
+    co,
+    (config?.new_settings ?? []).map((item) => String(item.key)),
+  ).map((key) => `\`${key}\``);
   if (added.length)
     parts.push(
       `${added.length} new setting${added.length > 1 ? 's' : ''} nobody has answered (${added.join(', ')}): the next Solo skill that uses one asks once`,

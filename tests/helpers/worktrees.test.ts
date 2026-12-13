@@ -9,15 +9,15 @@ import {
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { cleanupWorktree, createWorktree } from '../../src/helper/delivery/delivery.ts';
-import { run } from '../../src/helper/git/execution.ts';
 import { git, shellQuote } from '../../src/helper/git/git.ts';
+import { run } from '../../src/helper/task/execution.ts';
 import {
   defaultTask,
   type OwnedWorktree,
   owns,
   Store,
   type Task,
-} from '../../src/helper/git/state.ts';
+} from '../../src/helper/task/state.ts';
 import { runCommand } from '../process.ts';
 import { breakGitLink, cli, makeRepo } from './fixture.ts';
 

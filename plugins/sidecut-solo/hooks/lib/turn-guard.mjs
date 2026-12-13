@@ -61,6 +61,8 @@ function run(command, args, cwd, timeout) {
     stdio: ['ignore', 'pipe', 'ignore'],
     timeout,
     env: ENV,
+    // Room for a long answer; a read past it fails, and an empty catch would hide that.
+    maxBuffer: 8 * 1024 * 1024,
   }).trim();
 }
 
@@ -172,6 +174,25 @@ export function watched(record, at = Date.now()) {
  */
 const BRANCH_PR_TTL_MS = 60_000;
 
+/** The REST path of the newest PR from `owner`'s `branch`, in the repository gh resolves for the
+ * checkout; a fork's PR lives there too, under the fork's owner. */
+export const branchPrPath = (branch, owner) =>
+  `repos/{owner}/{repo}/pulls?head=${encodeURIComponent(owner)}:${encodeURIComponent(branch)}&state=all&per_page=1`;
+/** The REST path of the repository's newest PRs, matched by `head.ref` when the owner is unknown. */
+export const recentPrsPath = 'repos/{owner}/{repo}/pulls?state=all&per_page=100';
+/** Keeps only what the guard reads from each PR, so 100 PRs stay a few kilobytes: the whole list
+ * runs to megabytes, past what a read holds. */
+export const PR_FIELDS =
+  '[.[] | {number, state, labels: [(.labels // [])[] | {name}], auto_merge: (.auto_merge != null), head: {ref: .head.ref, sha: .head.sha}}]';
+
+/** The owner in a GitHub-style remote URL (https, ssh:// or scp-style), or undefined. */
+export function remoteOwner(url) {
+  const match =
+    /^(?:https?|ssh|git):\/\/(?:[^@/]+@)?[^/]+\/([^/]+)\/[^/]+?(?:\.git)?\/?$/.exec(url) ??
+    /^[^@/:]+@[^:/]+:([^/]+)\/[^/]+?(?:\.git)?$/.exec(url);
+  return match?.[1];
+}
+
 /**
  * GitHub's view of this branch's PR: { number, open, handedOff, label }, or undefined when the
  * branch was never pushed, has no PR or gh can't say. Only a pushed branch can have one, so local
@@ -179,11 +200,26 @@ const BRANCH_PR_TTL_MS = 60_000;
  * head, and only used while `tracked(number)` says a record already holds that PR.
  */
 function branchPr(dir, cacheFile, tracked) {
+  let remoteBranch;
+  let owner;
+  let tip;
   try {
     git(dir, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']);
+    tip = git(dir, ['rev-parse', '@{u}']);
+    const local = git(dir, ['symbolic-ref', '--short', 'HEAD']);
+    remoteBranch = git(dir, ['config', '--get', `branch.${local}.merge`]).replace(
+      /^refs\/heads\//,
+      '',
+    );
+    // The upstream remote's owner, which for a fork or a second remote isn't gh's default repo's.
+    try {
+      const remote = git(dir, ['config', '--get', `branch.${local}.remote`]);
+      owner = remoteOwner(git(dir, ['remote', 'get-url', remote]));
+    } catch {}
   } catch {
     return undefined;
   }
+  if (!remoteBranch) return undefined;
   let key;
   try {
     key = `${git(dir, ['rev-parse', '--abbrev-ref', 'HEAD'])}@${git(dir, ['rev-parse', 'HEAD'])}`;
@@ -220,15 +256,27 @@ function branchPr(dir, cacheFile, tracked) {
     return hit.pr;
   let pr;
   try {
-    const view = JSON.parse(
-      run('gh', ['pr', 'view', '--json', 'number,state,labels,autoMergeRequest'], dir, 2500),
-    );
-    if (Number.isInteger(view.number)) {
+    // REST, not `gh pr view`: GraphQL is refused in some hosts, such as Claude Code on the web.
+    // By the upstream's owner. Only when the remote names none (a local path, or a proxy URL),
+    // the newest PRs whose head branch has this name and whose head is the pushed upstream tip,
+    // so another fork's branch of the same name never matches. An API error answers nothing.
+    let view;
+    if (owner)
+      [view] = JSON.parse(
+        run('gh', ['api', branchPrPath(remoteBranch, owner), '--jq', PR_FIELDS], dir, 2500),
+      );
+    else {
+      const recent = JSON.parse(run('gh', ['api', recentPrsPath, '--jq', PR_FIELDS], dir, 2500));
+      view = Array.isArray(recent)
+        ? recent.find((p) => p?.head?.ref === remoteBranch && p?.head?.sha === tip)
+        : undefined;
+    }
+    if (Number.isInteger(view?.number)) {
       const label = (view.labels ?? []).map((l) => l.name ?? '').find((n) => MERGE_LABEL.test(n));
       pr = {
         number: view.number,
-        open: view.state === 'OPEN',
-        handedOff: Boolean(view.autoMergeRequest) || Boolean(label),
+        open: view.state === 'open',
+        handedOff: Boolean(view.auto_merge) || Boolean(label),
         label,
       };
     }

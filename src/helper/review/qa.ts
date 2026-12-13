@@ -253,13 +253,24 @@ export function comparePair(withRun: Json, withoutRun: Json): string[] {
 
 /**
  * `qa-check <scenario> <run>` or `qa-compare <scenario> <with> <without>` on saved files: prints
- * the result and returns the exit code. The bundled helper runs it on Node.js.
+ * the result, as JSON for `qa-check --json`, and returns the exit code. The bundled helper runs it on Node.js.
  */
-export function qaCommand(command: string, paths: string[]): number {
+export function qaCommand(command: string, paths: string[], json = false): number {
   const [scenario, ...runs] = paths.map((path) => JSON.parse(readFileSync(path, 'utf8')));
   const [first, second] = runs;
   const compare = command === 'qa-compare';
   const found = compare ? pairProblems(scenario, first, second) : runProblems(scenario, first);
+  if (json && !compare) {
+    // For the MCP server: every problem on stdout, exit 1 when there are any.
+    console.log(
+      JSON.stringify({
+        consistent: !found.length,
+        problems: found,
+        notes: found.length ? [] : runNotes(first),
+      }),
+    );
+    return found.length ? 1 : 0;
+  }
   for (const error of found) console.error(error);
   if (found.length) return 1;
   if (compare) {

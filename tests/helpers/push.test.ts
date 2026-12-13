@@ -1,7 +1,7 @@
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { push } from '../../src/helper/delivery/delivery.ts';
+import { proxyRefusal, push } from '../../src/helper/delivery/delivery.ts';
 import { git, gitRun } from '../../src/helper/git/git.ts';
 import { cli, commit, makeRepo } from './fixture.ts';
 
@@ -140,7 +140,54 @@ describe('push', () => {
     expect(result.stderr).toContain('failed to push some refs');
     expect(result.stderr).not.toContain('AAAA');
     expect(result.stderr).toContain('[redacted]');
+    // Nothing in it points at a network proxy, so no proxy hint.
+    expect(result.stderr).not.toContain('network proxy');
     expect(remoteTip(remote, 'feature')).toBeNull();
+  });
+
+  test("a hook the session's proxy blocked says to allow the host, never to skip the hook", () => {
+    const { repo, remote } = withRemote();
+    git(repo, ['switch', '-c', 'feature']);
+    commit(repo, 'feature.txt', 'one\n', 'one');
+    const hooks = join(repo, '.git', 'hooks');
+    git(repo, ['config', 'core.hooksPath', hooks]);
+    const hook = join(hooks, 'pre-push');
+    writeFileSync(
+      hook,
+      [
+        '#!/bin/sh',
+        'echo "npm error request to https://ui.shadcn.com/r/styles/new-york/button.json failed" >&2',
+        'echo "npm error 403 Forbidden (agent proxy: Host not in allowlist)" >&2',
+        'exit 1',
+        '',
+      ].join('\n'),
+    );
+    chmodSync(hook, 0o755);
+    const result = cli(['--repo', repo, 'push']);
+    expect(result.code).not.toBe(0);
+    expect(result.stderr).toContain('Push refused (exit 1)');
+    expect(result.stderr).toContain(
+      "next: the output shows the session's network proxy refusing a host (ui.shadcn.com)",
+    );
+    expect(result.stderr).toContain("Allow that host in the session's network settings");
+    expect(result.stderr).toContain('never skip or turn off the hook');
+    expect(remoteTip(remote, 'feature')).toBeNull();
+  });
+
+  test('proxy signs: an allowlist refusal, the agent proxy, a 403 from a proxy; not a plain 403', () => {
+    for (const output of [
+      'Host not in allowlist: registry.example.dev',
+      '[agent-proxy] refused npm.pkg.github.com',
+      'Proxy refused to open a tunnel: 403 Forbidden (no rule or network setting allows this host)',
+      'curl: (56) CONNECT tunnel failed, response 403',
+      'fetch failed: proxy answered 403 for https://npm.example.dev/pkg',
+    ])
+      expect(proxyRefusal(output)).toContain('network proxy');
+    expect(proxyRefusal('remote: Permission to o/r.git denied (HTTP 403)')).toBeUndefined();
+    expect(proxyRefusal('3 tests failed')).toBeUndefined();
+    expect(
+      proxyRefusal('GET https://a.example.com/x and https://b.example.org: 403 via agent-proxy'),
+    ).toContain('(a.example.com, b.example.org)');
   });
 
   test('says pushed only when the remote tip reads back as HEAD', () => {

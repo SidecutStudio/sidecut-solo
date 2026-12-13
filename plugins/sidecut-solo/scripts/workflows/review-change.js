@@ -81,6 +81,9 @@ const NOT_SEEN_FILES = [
   /^(dist|build|out)\//,
   /\.(test|spec)\.[^/]+$/i,
   /^docs\/(?!(.*\/)?DESIGN\.md$).*\.(md|rst|txt|png|jpe?g|gif|svg|webp)$/i,
+  // Markdown nothing renders: agent instructions, pack rules, READMEs and docs, in assets/ or a
+  // component folder too. DESIGN.md, and Markdown in folders a site or email renders, still count.
+  /^(?!(.*\/)?(pages|public|static|content|copy|emails?|templates|locales?|i18n|translations|lang|messages|blog|posts)\/)(.*\/)?(?!DESIGN\.md$)[^/]+\.(md|rst)$/i,
   // Code generators' templates for code, settings or Markdown, such as a plugin scaffold's
   // README.md.tmpl or .gitignore.tmpl, outside folders people see; markup templates still count.
   /^(?!(.*\/)?(emails?|public|static|assets|content|copy|locales?|i18n|translations|lang|messages)\/)(.*\/)?[^/]*\.(md|ya?ml|json|toml|[cm]?[jt]s|sh)\.tmpl$/i,

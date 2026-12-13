@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.66.34] - 2026-12-12
+
+Reviews fit the change: small edits get a light pass, mixed changes are reviewed area by area, and Solo's own guards always get a deep one. Delivery works better in cloud sessions, and five new MCP tools read reviewer models, task state, permission, QA runs and sub-agent briefs.
+
+### Added
+
+- Five MCP read tools, each standing in for one read-only helper command: `get_review_models` (`solo models`), `get_task_state` (`solo resume --peek`), `get_task_authorization` (`solo authorization`), `get_qa_run_problems` (`solo qa-check --json`) and `get_subagent_brief` (`solo brief`). `references/tools.md` lists them.
+- `solo resume --peek` compares a task record with Git without a lock, a folder or a save, so reading a task never marks it for reconciliation. `solo qa-check --json` prints `{ consistent, problems, notes }`.
+- `solo user-facing` lists review areas: each changed file under the level it alone calls for, with the reason. The change's level stays the highest area's, so nothing gets a weaker review. `solo-review-code` briefs the deep tier on the deep areas only and gives standard and light areas their own pass, and `solo review` refuses a deep review whose notes don't say a deep area was covered at deep.
+- `solo gate`, `solo merge` and `solo automerge` take `--requires-tag OWNER/REPO@TAG`, repeatable, for a merge that waits on another repository's release. Each tag is read over REST, and a missing or unreadable one refuses with the wait as the next step.
+- `solo authorization` reports `publication_inference`: the workflows in `.github/workflows/` that run after a merge into the base branch and tag, release, publish or deploy. It is evidence, never the answer, and says `unknown` rather than `none` when it finds nothing, since it can't see reusable workflows, scripts or a host's own Git deploys.
+- A neutral `.plugin/plugin.json` and a `.cursor-plugin/plugin.json` sit beside the host manifests. Cursor gets the skills only; its hooks and MCP handling aren't checked.
+
+### Changed
+
+- Review levels fit small changes. Prose, docs, lockfiles and images are light, and so is a change of 10 lines or fewer in one or two files. Instruction files (AGENTS.md, CLAUDE.md, GEMINI.md), a pack's rules, plugin commands, skills, agent prompts, the references skills read, specifications, SECURITY.md and a `package.json` edit without a lockfile stay standard at any size, and a binary file is never a small change.
+- A `.solo/config.toml` change is judged by parsing the file before and after with smol-toml, the parser Solo reads it with. Moving only a pack `ref`, an integration or a writing setting is no longer deep; any guard key, a multi-line string or moved header that hides one, or a side that doesn't parse still is.
+- Solo's own guard code is deep by path: `src/helper/review/`, `src/helper/delivery/`, `src/helper/settings/`, `src/helper/git/`, the task record (`src/helper/task/state.ts`), the reviewer-model table (`src/helper/project/models.ts`), `src/helper/solo.ts`, the MCP server (`src/server/index.ts`), hooks, the review-change workflow, the launcher, the bundles, and a tracked `.solo/config.local.toml`.
+- `solo user-facing` no longer asks for a design review of Markdown nothing renders, such as agent instructions, pack rules, READMEs and docs. DESIGN.md and Markdown in pages, public, content, email, template, blog and locale folders still count.
+- The turn guard reads a branch's PR over REST instead of `gh pr view`, so it sees auto-merge set outside Solo where GraphQL is refused, as in Claude Code on the web. It finds a fork's PR by the upstream remote's owner; when the remote names no owner, it matches a recent PR by head branch only when that PR's head is the branch's pushed tip. It asks only for the PR fields it reads, so a long list of recent PRs still fits in one read.
+- The session-start notice names unanswered new settings once per repository instead of at every session start.
+- `solo-ship` is shorter for a plain merge. Recovering interrupted work, repairing a failed check, automerge, stacked PRs and cleanup each moved into a reference the skill opens when that case comes up.
+
+### Fixed
+
+- A refused `solo push` whose output shows the session's network proxy refusing a host ends with a `next` naming the hosts: allow them in the session's network settings, never skip the hook.
+- After a compaction, the session context takes a `scripts/solo` launcher only when Solo's bundled helper sits beside it, so another program called `solo` isn't taken for Solo's.
+- On Windows, the MCP server and the launcher set `NoDefaultCurrentDirectoryInExePath`, so Git and the host CLIs run from PATH, never a same-named program in the project being read.
+
 ## [0.66.33] - 2026-12-11
 
 ### Added

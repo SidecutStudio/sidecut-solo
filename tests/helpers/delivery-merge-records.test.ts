@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { merge } from '../../src/helper/delivery/delivery.ts';
 import { git, inventory } from '../../src/helper/git/git.ts';
-import { atomicJson, defaultTask, Store } from '../../src/helper/git/state.ts';
+import { atomicJson, defaultTask, Store } from '../../src/helper/task/state.ts';
 import { cleanReview, cli, commit, fakeGh, makeRepo, type Rule, settingsPath } from './fixture.ts';
 import { provider } from './gh-replies.ts';
 

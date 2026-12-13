@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import { git } from '../src/helper/git/git.ts';
-import { Store } from '../src/helper/git/state.ts';
+import { Store } from '../src/helper/task/state.ts';
 import { homeEnv } from './env.ts';
 import {
   cli,
@@ -27,6 +27,8 @@ const SCRIPT: Record<string, string> = {
   Stop: 'stop-turn-guard.mjs',
 };
 
+/** The upstream tip of the last pushed repo soloRepo made: a matched PR's head must be it. */
+let pushedTip = '';
 function soloRepo({ pushed = false } = {}) {
   const { repo } = makeRepo();
   writeFileSync(settingsPath(repo), 'merge = "when-green"\n');
@@ -36,6 +38,7 @@ function soloRepo({ pushed = false } = {}) {
     git(repo, ['remote', 'add', 'origin', join(repo, 'nowhere')]);
     git(repo, ['update-ref', 'refs/remotes/origin/feature', 'HEAD']);
     git(repo, ['branch', '-q', '--set-upstream-to', 'origin/feature']);
+    pushedTip = git(repo, ['rev-parse', 'HEAD']);
   }
   return repo;
 }
@@ -77,17 +80,34 @@ const recorded = (repo: string, extra: Record<string, unknown> = {}) => {
   );
 };
 
-/** GitHub's answer for this branch's PR, as `gh pr view` gives it. */
-const branchView = (state: string, labels: string[], auto: boolean): Rule => ({
-  args: ['pr', 'view', '--json', 'number,state,labels,autoMergeRequest'],
+/** GitHub's answer for this branch's PR, as the REST pulls list gives it. The test remotes are
+ * local paths, which name no owner, so the guard lists recent PRs and matches the head branch. */
+const BRANCH_PULLS = ['api', 'repos/{owner}/{repo}/pulls?state=all&per_page=100'];
+const branchView = (
+  state: string,
+  labels: string[],
+  auto: boolean,
+  args = BRANCH_PULLS,
+  ref = 'feature',
+  sha = pushedTip,
+): Rule => ({
+  args,
   replies: [
     {
-      stdout: {
-        number: 461,
-        state,
-        labels: labels.map((name) => ({ name })),
-        autoMergeRequest: auto ? { mergeMethod: 'SQUASH' } : null,
-      },
+      stdout: [
+        // In the recent list, another branch's PR comes first.
+        ...(args === BRANCH_PULLS
+          ? [{ number: 9, state: 'open', head: { ref: 'other', sha }, labels: [], auto_merge: {} }]
+          : []),
+        {
+          number: 461,
+          head: { ref, sha },
+          state: state === 'OPEN' ? 'open' : 'closed',
+          merged_at: state === 'MERGED' ? '2026-12-01T00:00:00Z' : null,
+          labels: labels.map((name) => ({ name })),
+          auto_merge: auto ? { merge_method: 'squash' } : null,
+        },
+      ],
     },
   ],
 });
@@ -215,6 +235,60 @@ describe('automerge handoff', () => {
     expect(record(repo)).toMatchObject({ ref: '461', worktree: repo, outside_solo: true });
   });
 
+  test("a fork's or second remote's PR is asked for by the upstream's owner", () => {
+    const repo = soloRepo({ pushed: true });
+    const home = scratch();
+    git(repo, ['remote', 'set-url', 'origin', 'https://github.com/fork-owner/app.git']);
+    const byOwner = [
+      'api',
+      'repos/{owner}/{repo}/pulls?head=fork-owner:feature&state=all&per_page=1',
+    ];
+    const calls = fakeGh([branchView('OPEN', [], true, byOwner)]);
+    expect(hook(stop(repo), home)?.reason).toContain('`solo automerge 461`');
+    expect(calls().some((call) => call[1] === BRANCH_PULLS[1])).toBe(false);
+    // An owner whose query finds nothing has no PR: the recent list is never asked.
+    const none = fakeGh([
+      { args: byOwner, replies: [{ stdout: [] }] },
+      branchView('OPEN', [], true),
+    ]);
+    const other = soloRepo({ pushed: true });
+    git(other, ['remote', 'set-url', 'origin', 'https://github.com/fork-owner/app.git']);
+    expect(hook(stop(other), home)).toBeNull();
+    expect(none().some((call) => call[1] === BRANCH_PULLS[1])).toBe(false);
+  });
+
+  test('with no owner it matches the head branch, and an API error answers nothing', () => {
+    const repo = soloRepo({ pushed: true });
+    const home = scratch();
+    // Only another branch's PR is handed off: nothing to catch here.
+    fakeGh([branchView('OPEN', [], true, BRANCH_PULLS, 'elsewhere')]);
+    expect(hook(stop(repo), home)).toBeNull();
+    // A same-named branch on another fork has another head: not this branch's PR.
+    fakeGh([branchView('OPEN', [], true, BRANCH_PULLS, 'feature', '0'.repeat(40))]);
+    expect(hook(stop(repo), home)).toBeNull();
+    fakeGh([{ args: BRANCH_PULLS, replies: [{ stderr: 'HTTP 502', code: 1 }] }]);
+    expect(hook(stop(repo), home)).toBeNull();
+  });
+
+  test('the PR lists are projected to the fields the guard reads, and a long answer still fits', () => {
+    const repo = soloRepo({ pushed: true });
+    const home = scratch();
+    // Over 1 MiB, as an unprojected list of 100 PRs is: still read whole.
+    const rule = branchView('OPEN', [], true);
+    const replies = rule.replies as { stdout: Record<string, unknown>[] }[];
+    const big = replies[0] as { stdout: Record<string, unknown>[] };
+    big.stdout = [
+      { number: 1, state: 'open', head: { ref: 'x', sha: 'y' }, body: 'z'.repeat(1_200_000) },
+      ...big.stdout,
+    ];
+    const calls = fakeGh([rule]);
+    expect(hook(stop(repo), home)?.reason).toContain('`solo automerge 461`');
+    const asked = calls().find((call) => call[1] === BRANCH_PULLS[1]);
+    expect(asked?.[2]).toBe('--jq');
+    for (const field of ['number', 'state', '{name}', 'auto_merge', '.head.ref', '.head.sha'])
+      expect(asked?.[3]).toContain(field);
+  });
+
   test('a merge label set outside Solo names the label to pass', () => {
     const repo = soloRepo({ pushed: true });
     const home = scratch();
@@ -242,7 +316,7 @@ describe('automerge handoff', () => {
     const home = scratch();
     recorded(repo);
     const calls = fakeGh([branchView('OPEN', [], true)]);
-    const asked = () => calls().filter((call) => call[0] === 'pr').length;
+    const asked = () => calls().filter((call) => call[1] === BRANCH_PULLS[1]).length;
     hook(stop(repo), home);
     hook(stop(repo), home);
     hook(stop(repo), home);
@@ -326,7 +400,7 @@ describe('automerge handoff', () => {
   test('a GitHub that cannot answer lets the session carry on', () => {
     const repo = soloRepo({ pushed: true });
     const home = scratch();
-    fakeGh([{ args: ['pr'], replies: [{ code: 1, stderr: 'offline' }] }]);
+    fakeGh([{ args: ['api'], replies: [{ code: 1, stderr: 'offline' }] }]);
     expect(hook(stop(repo), home)).toBeNull();
   });
 

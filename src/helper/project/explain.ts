@@ -2,8 +2,15 @@
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { acceptedValues, DEFAULTS, KEYS, LAYERS, type Loaded, PERSONAL_FILE } from './config.ts';
-import { templatePath } from './settings-file.ts';
+import {
+  acceptedValues,
+  DEFAULTS,
+  KEYS,
+  LAYERS,
+  type Loaded,
+  PERSONAL_FILE,
+} from '../settings/config.ts';
+import { templatePath } from '../settings/settings-file.ts';
 
 /** Where a setting's value comes from, lowest layer first. */
 type Source = 'personal' | 'repo' | 'local' | 'default' | 'unset';
