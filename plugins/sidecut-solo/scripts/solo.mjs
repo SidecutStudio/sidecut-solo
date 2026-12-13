@@ -9043,7 +9043,11 @@ var DEEP = [
       /(^|\/)CODEOWNERS$/,
       // Solo's own guard code and the bundles built from it.
       /^src\/helper\/(review|delivery)\//,
-      /^src\/helper\/(solo\.ts|settings\/)/,
+      /^src\/helper\/(solo\.ts|settings\/|git\/)/,
+      // The task record keeps merge permission (liveGate), models.ts picks the reviewer model, and
+      // the MCP server holds the tools that change Git.
+      /^src\/helper\/(task\/state|project\/models)\.ts$/,
+      /^src\/server\/index\.ts$/,
       /^plugins\/sidecut-solo\/scripts\/(workflows\/review-change\.js|solo)$/,
       /^plugins\/sidecut-solo\/scripts\/(solo|server)\.mjs$/,
       /(^|\/)(lefthook\.ya?ml|vercel\.json|wrangler\.(toml|jsonc?)|netlify\.toml|fly\.toml|Dockerfile)$/i

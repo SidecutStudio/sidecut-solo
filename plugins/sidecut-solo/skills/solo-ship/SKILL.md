@@ -50,6 +50,8 @@ A plain merge of a reviewed PR needs only these steps and [delivery.md](referenc
 
 Push only with `solo push`, never `git push`. Where your shell can't reach the remote, as in Cowork's sandbox, call the `push_branch` tool instead: it runs `solo push` on the user's computer. Give the clone a remote with the repository's own URL first (`git remote add github URL`) and pass `remote`. Merge only with `solo merge` or `solo automerge`, never `gh pr merge`, a GitHub API call or the web merge button: they skip the reviewed-head and required-check proof.
 
+Delete branches only with `solo delete-merged` or `solo delete-remote-merged`; never `git branch -d`, `-D` or `git update-ref -d`.
+
 Reuse permission already given. Ask only when delivery or publication permission remains missing, after preparing the concrete result. In a hands-off task under `merge = "ask"`, the merge answer recorded at its start (`references/hands-off.md`) is the merge permission. Follow `references/user-input.md` from the loaded plugin root.
 
 Never skip a required check or a Git hook (`--no-verify`, a changed `core.hooksPath`), whatever permission is given. A failing hook is a failing check. Never overwrite a branch on GitHub or rewrite shared history without explicit permission covering the effect and possible loss.

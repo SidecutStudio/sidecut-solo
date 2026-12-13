@@ -376,6 +376,11 @@ describe('review level', () => {
       for (const path of [
         'src/helper/solo.ts',
         'src/helper/settings/settings-file.ts',
+        'src/helper/git/git.ts',
+        'src/helper/git/paths.ts',
+        'src/helper/task/state.ts',
+        'src/helper/project/models.ts',
+        'src/server/index.ts',
         'plugins/sidecut-solo/scripts/workflows/review-change.js',
         'plugins/sidecut-solo/scripts/solo',
         '.solo/config.local.toml',
@@ -388,6 +393,16 @@ describe('review level', () => {
           { level: 'deep', files: [{ path, reason: 'delivery and its guards' }] },
         ]);
       }
+    });
+
+    test('the rest of the helper and server is code, not a deep area', () => {
+      for (const path of [
+        'src/helper/task/execution.ts',
+        'src/helper/project/packs.ts',
+        'src/helper/project/docs.ts',
+        'src/server/page.ts',
+      ])
+        expect(reviewLevel([path, 'src/b.ts'], 60).level).toBe('standard');
     });
 
     test('the setting, a small change and a large one move files between areas', () => {

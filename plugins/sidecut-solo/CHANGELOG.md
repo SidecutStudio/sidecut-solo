@@ -2,7 +2,7 @@
 
 ## [0.66.34] - 2026-12-12
 
-Brings Sidecut Solo Bun Lab's behaviour from 0.66.35 to 0.66.42 to production, still on Node.js and npm with Solo's own MCP server.
+Reviews fit the change: small edits get a light pass, mixed changes are reviewed area by area, and Solo's own guards always get a deep one. Delivery works better in cloud sessions, and five new MCP tools read reviewer models, task state, permission, QA runs and sub-agent briefs.
 
 ### Added
 
@@ -15,14 +15,13 @@ Brings Sidecut Solo Bun Lab's behaviour from 0.66.35 to 0.66.42 to production, s
 
 ### Changed
 
-- Review levels fit small changes. Prose, docs, lockfiles and images are light, and so is a change of 10 lines or fewer in one or two files. Instruction files (AGENTS.md, CLAUDE.md, GEMINI.md), a pack's rules, plugin commands, skills, agent prompts, the references skills read, specifications, SECURITY.md and a `package.json` edit stay standard at any size, and a binary file is never a small change.
+- Review levels fit small changes. Prose, docs, lockfiles and images are light, and so is a change of 10 lines or fewer in one or two files. Instruction files (AGENTS.md, CLAUDE.md, GEMINI.md), a pack's rules, plugin commands, skills, agent prompts, the references skills read, specifications, SECURITY.md and a `package.json` edit without a lockfile stay standard at any size, and a binary file is never a small change.
 - A `.solo/config.toml` change is judged by parsing the file before and after with smol-toml, the parser Solo reads it with. Moving only a pack `ref`, an integration or a writing setting is no longer deep; any guard key, a multi-line string or moved header that hides one, or a side that doesn't parse still is.
-- Solo's own guard code is deep by path: `src/helper/review/`, `src/helper/delivery/`, `src/helper/settings/`, `src/helper/solo.ts`, hooks, the review-change workflow, the `scripts/solo` launcher, the bundles, and a tracked `.solo/config.local.toml`.
+- Solo's own guard code is deep by path: `src/helper/review/`, `src/helper/delivery/`, `src/helper/settings/`, `src/helper/git/`, the task record (`src/helper/task/state.ts`), the reviewer-model table (`src/helper/project/models.ts`), `src/helper/solo.ts`, the MCP server (`src/server/index.ts`), hooks, the review-change workflow, the launcher, the bundles, and a tracked `.solo/config.local.toml`.
 - `solo user-facing` no longer asks for a design review of Markdown nothing renders, such as agent instructions, pack rules, READMEs and docs. DESIGN.md and Markdown in pages, public, content, email, template, blog and locale folders still count.
-- The turn guard reads a branch's PR over REST instead of `gh pr view`, so it sees auto-merge set outside Solo where GraphQL is refused, as in Claude Code on the web. It finds a fork's PR by the upstream remote's owner; when the remote names no owner, it matches a recent PR by head branch only when that PR's head is the branch's pushed tip.
+- The turn guard reads a branch's PR over REST instead of `gh pr view`, so it sees auto-merge set outside Solo where GraphQL is refused, as in Claude Code on the web. It finds a fork's PR by the upstream remote's owner; when the remote names no owner, it matches a recent PR by head branch only when that PR's head is the branch's pushed tip. It asks only for the PR fields it reads, so a long list of recent PRs still fits in one read.
 - The session-start notice names unanswered new settings once per repository instead of at every session start.
-- `solo-ship` is shorter for a plain merge. Recovering interrupted work, repairing a failed check, automerge, stacked PRs and cleanup each moved, unchanged, into a reference the skill opens when that case comes up.
-- The helper's source is grouped by context: `src/helper/task/` holds the task record and command runner, and `src/helper/project/` holds docs checks, retired names, reviewer models, context packs and settings explanations.
+- `solo-ship` is shorter for a plain merge. Recovering interrupted work, repairing a failed check, automerge, stacked PRs and cleanup each moved into a reference the skill opens when that case comes up.
 
 ### Fixed
 

@@ -61,6 +61,8 @@ function run(command, args, cwd, timeout) {
     stdio: ['ignore', 'pipe', 'ignore'],
     timeout,
     env: ENV,
+    // Room for a long answer; a read past it fails, and an empty catch would hide that.
+    maxBuffer: 8 * 1024 * 1024,
   }).trim();
 }
 
@@ -178,6 +180,10 @@ export const branchPrPath = (branch, owner) =>
   `repos/{owner}/{repo}/pulls?head=${encodeURIComponent(owner)}:${encodeURIComponent(branch)}&state=all&per_page=1`;
 /** The REST path of the repository's newest PRs, matched by `head.ref` when the owner is unknown. */
 export const recentPrsPath = 'repos/{owner}/{repo}/pulls?state=all&per_page=100';
+/** Keeps only what the guard reads from each PR, so 100 PRs stay a few kilobytes: the whole list
+ * runs to megabytes, past what a read holds. */
+export const PR_FIELDS =
+  '[.[] | {number, state, labels: [(.labels // [])[] | {name}], auto_merge: (.auto_merge != null), head: {ref: .head.ref, sha: .head.sha}}]';
 
 /** The owner in a GitHub-style remote URL (https, ssh:// or scp-style), or undefined. */
 export function remoteOwner(url) {
@@ -256,9 +262,11 @@ function branchPr(dir, cacheFile, tracked) {
     // so another fork's branch of the same name never matches. An API error answers nothing.
     let view;
     if (owner)
-      [view] = JSON.parse(run('gh', ['api', branchPrPath(remoteBranch, owner)], dir, 2500));
+      [view] = JSON.parse(
+        run('gh', ['api', branchPrPath(remoteBranch, owner), '--jq', PR_FIELDS], dir, 2500),
+      );
     else {
-      const recent = JSON.parse(run('gh', ['api', recentPrsPath], dir, 2500));
+      const recent = JSON.parse(run('gh', ['api', recentPrsPath, '--jq', PR_FIELDS], dir, 2500));
       view = Array.isArray(recent)
         ? recent.find((p) => p?.head?.ref === remoteBranch && p?.head?.sha === tip)
         : undefined;

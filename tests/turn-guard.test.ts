@@ -270,6 +270,25 @@ describe('automerge handoff', () => {
     expect(hook(stop(repo), home)).toBeNull();
   });
 
+  test('the PR lists are projected to the fields the guard reads, and a long answer still fits', () => {
+    const repo = soloRepo({ pushed: true });
+    const home = scratch();
+    // Over 1 MiB, as an unprojected list of 100 PRs is: still read whole.
+    const rule = branchView('OPEN', [], true);
+    const replies = rule.replies as { stdout: Record<string, unknown>[] }[];
+    const big = replies[0] as { stdout: Record<string, unknown>[] };
+    big.stdout = [
+      { number: 1, state: 'open', head: { ref: 'x', sha: 'y' }, body: 'z'.repeat(1_200_000) },
+      ...big.stdout,
+    ];
+    const calls = fakeGh([rule]);
+    expect(hook(stop(repo), home)?.reason).toContain('`solo automerge 461`');
+    const asked = calls().find((call) => call[1] === BRANCH_PULLS[1]);
+    expect(asked?.[2]).toBe('--jq');
+    for (const field of ['number', 'state', '{name}', 'auto_merge', '.head.ref', '.head.sha'])
+      expect(asked?.[3]).toContain(field);
+  });
+
   test('a merge label set outside Solo names the label to pass', () => {
     const repo = soloRepo({ pushed: true });
     const home = scratch();
