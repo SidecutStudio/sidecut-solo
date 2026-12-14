@@ -11,6 +11,6 @@ jobs:
     permissions:
       contents: write
       checks: read
-    uses: SidecutStudio/sidecut-agentskills/.github/workflows/publish-plugin.yml@b4868cdbc435ca6522ad77f90552d558925dddc8 # v2.35.1
+    uses: SidecutStudio/sidecut-agentskills/.github/workflows/publish-plugin.yml@016a60276d5bc2506e43011fd97caa00fef6e87a # v3.0.2
     with:
       checked-sha: ${{ github.event.workflow_run.head_sha }}
