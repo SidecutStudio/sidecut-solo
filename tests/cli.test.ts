@@ -12,13 +12,18 @@ const stage = join(home, 'cli install');
 const cli = join(stage, process.platform === 'win32' ? 'solo.cmd' : 'solo');
 const env = { ...process.env, HOME: home, USERPROFILE: home };
 
+const quoteCmd = (arg: string) => `"${arg.replaceAll('"', '""')}"`;
+
 function run(args: string[], extra: Record<string, string> = {}, cwd = home) {
-  const result = spawnSync(cli, args, {
-    cwd,
-    env: { ...env, ...extra },
-    encoding: 'utf8',
-    shell: process.platform === 'win32',
-  });
+  const result =
+    process.platform === 'win32'
+      ? spawnSync('cmd.exe', ['/d', '/s', '/c', `"${[cli, ...args].map(quoteCmd).join(' ')}"`], {
+          cwd,
+          env: { ...env, ...extra },
+          encoding: 'utf8',
+          windowsVerbatimArguments: true,
+        })
+      : spawnSync(cli, args, { cwd, env: { ...env, ...extra }, encoding: 'utf8' });
   if (result.error) throw result.error;
   return result;
 }
