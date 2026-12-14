@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.66.36] - 2026-12-14
+
+`solo-write` and `solo-review-screens` now guide and verify visual READMEs with custom color-coded SVGs and mobile-safe layouts.
+
+### Added
+
+- `solo-write` documents visual README SVG sizing (`<=880px`), 2×2/vertical mobile-safe layouts, symmetrical pill padding, wrapped lists over wide tables, and browser verification.
+- `solo-review-screens` checks visual READMEs and SVGs for cramped pill padding, overlapping boxes, wide horizontal diagram shrinking, and mobile table clipping across light and dark themes.
+
 ## [0.66.35] - 2026-12-14
 
 `solo docs-check` skips package-script checks on lines that name another repository (`other-repo's \`npm run ...\``), matching its existing path rule.
