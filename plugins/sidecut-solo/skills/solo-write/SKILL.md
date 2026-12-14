@@ -51,6 +51,15 @@ Write a README or technical doc directly from the code in the repo. Skip homepag
 
 Skip overview tables of skills or features at the top; put commands, real examples and exact behaviour first so a reader can run the tool without guessing.
 
+### Visual READMEs
+
+When a README calls for diagrams or visual hierarchy, build custom color-coded SVGs (`docs/assets/*.svg`) instead of plain monochrome Mermaid boxes, following the repository's palette guidance when present:
+
+- Keep SVGs `<=880px` wide using 2×2 grids or vertical layouts so 390px phone screens keep text legible instead of shrinking wide horizontal strips.
+- Give SVG pills and badges symmetrical horizontal padding (`>=16px` clearance), center chip labels with `text-anchor="middle"`, and keep cards non-overlapping.
+- Prefer wrapped bulleted lists over wide multi-column tables containing long inline-code paths so narrow viewports never clip horizontally.
+- Verify the rendered README in a real browser across light and dark themes at desktop and phone widths (`solo-review-screens`).
+
 ## Editing checks
 
 Use these with the user's chosen voice.

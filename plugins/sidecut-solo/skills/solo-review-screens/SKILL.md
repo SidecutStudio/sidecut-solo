@@ -40,6 +40,7 @@ Use the product's design system and the user's intended task to judge what needs
 - Measure contrast against the rendered background and check touch target size and spacing. Apply the project's accessibility target and the relevant WCAG criterion ([contrast](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html), [target size](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)) rather than treating one numerical threshold as universal.
 - Check keyboard focus, names and control behavior where they affect access. Use accessibility inspection or an audit alongside direct observation. Test the actual interaction before claiming a user is blocked.
 - Compare the reference and implementation in the same viewport, theme and state. A screenshot can support a visual finding. Use a real interaction for claims about hover, focus or touch.
+- On visual READMEs and SVGs, inspect both light and dark themes at desktop and phone widths for cramped pill or badge padding, overlapping boxes, wide horizontal diagrams shrinking past legibility, and horizontal table clipping.
 
 ## Write the report
 
