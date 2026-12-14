@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.66.37] - 2026-12-14
+
+`solo-write` rewrites an existing README using only the facts already in it when a repository has no source code yet.
+
+### Fixed
+
+- Added guidance in `solo-write` to tighten an existing README from its own facts rather than refusing to edit when no source code exists yet.
+
 ## [0.66.36] - 2026-12-14
 
 `solo-write` and `solo-review-screens` now guide and verify visual READMEs with custom color-coded SVGs and mobile-safe layouts.
