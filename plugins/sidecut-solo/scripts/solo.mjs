@@ -15884,6 +15884,12 @@ function brief(repo, settings) {
   ].join(" ");
 }
 async function main(argv) {
+  if (process.env.SOLO_CLI_LOCAL === "1") {
+    const [flag, repo2, command3, ...rest2] = argv;
+    if (flag !== "--repo" || !repo2 || !command3 || !["config", "inventory", "checks"].includes(command3) || command3 === "config" && rest2.length > 0 || command3 === "inventory" && rest2.length > 0 || command3 === "checks" && (rest2.length !== 1 || !/^[1-9]\d*$/.test(rest2[0] ?? ""))) {
+      throw new WorkflowError("Read-only CLI allows only config, inventory, or checks <PR>");
+    }
+  }
   const leading = {};
   while (argv[0] === "--repo" || argv[0] === "--task") {
     const [flag, value] = argv.splice(0, 2);

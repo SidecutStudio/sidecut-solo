@@ -16,6 +16,8 @@ Start project work with `get_settings` as `references/settings.md` from the load
 
 Inspect the project's current work without changing it. Explain ownership, unfinished outcomes and cleanup risks in plain words.
 
+For terminal reads or disconnected MCP, see `references/cli.md` in the plugin root. Use `solo status --repo PATH --json` for a local summary.
+
 ## Steps
 
 1. Inventory the branch, head, worktrees, dirty and untracked files, branches, upstreams and open PRs.

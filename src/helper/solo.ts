@@ -742,6 +742,20 @@ function brief(repo: string, settings: ReturnType<typeof load>['config']): strin
 }
 
 async function main(argv: string[]): Promise<number> {
+  if (process.env.SOLO_CLI_LOCAL === '1') {
+    const [flag, repo, command, ...rest] = argv;
+    if (
+      flag !== '--repo' ||
+      !repo ||
+      !command ||
+      !['config', 'inventory', 'checks'].includes(command) ||
+      (command === 'config' && rest.length > 0) ||
+      (command === 'inventory' && rest.length > 0) ||
+      (command === 'checks' && (rest.length !== 1 || !/^[1-9]\d*$/.test(rest[0] ?? '')))
+    ) {
+      throw new WorkflowError('Read-only CLI allows only config, inventory, or checks <PR>');
+    }
+  }
   const leading: Globals = {};
   while (argv[0] === '--repo' || argv[0] === '--task') {
     const [flag, value] = argv.splice(0, 2);

@@ -22,4 +22,4 @@ Each need has a Solo tool and the helper command it runs. Call the tool; where t
 | Delete local branches proven merged | `delete_merged_branches` | `solo delete-merged --into REF BRANCHES` |
 | Delete remote branches proven merged | `delete_remote_branches` | `solo delete-remote-merged --into REF BRANCHES` |
 
-The `get_` and `list_` tools change nothing. The other four each run their one helper command, with its checks. Everything else, merging included, is a helper command only.
+The `get_` and `list_` tools change nothing. The other four each run their one helper command, with its checks. Everything else, merging included, is a helper command only. For terminal reads or disconnected MCP, see [cli.md](cli.md).

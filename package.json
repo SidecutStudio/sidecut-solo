@@ -10,6 +10,7 @@
     "package": "node scripts/package.ts",
     "check": "biome check . && tsc --noEmit && npm run style && npm test && knip && node scripts/package.ts --verify && node scripts/build-server.ts --check && node scripts/build-helper.ts --check && sidecut-version --check",
     "build": "node scripts/build-server.ts && node scripts/build-helper.ts",
+    "stage:cli": "node scripts/stage-cli.ts",
     "style": "sidecut-check",
     "eval": "node scripts/eval.mjs"
   },
@@ -27,7 +28,7 @@
     "yaml": "2.9.1",
     "zod": "4.6.7"
   },
-  "version": "0.66.36",
+  "version": "0.66.37",
   "sidecut": {
     "links": {
       "ui.shadcn.com": "solo-build checks shadcn/ui registry items against the framework's docs.",
