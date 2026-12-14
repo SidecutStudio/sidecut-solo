@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.66.35] - 2026-12-14
+
+`solo docs-check` skips package-script checks on lines that name another repository (`other-repo's \`npm run ...\``), matching its existing path rule.
+
+### Fixed
+
+- `solo docs-check` no longer reports a missing `package.json` script when the line explicitly names another repository.
+
 ## [0.66.34] - 2026-12-12
 
 Reviews fit the change: small edits get a light pass, mixed changes are reviewed area by area, and Solo's own guards always get a deep one. Delivery works better in cloud sessions, and five new MCP tools read reviewer models, task state, permission, QA runs and sub-agent briefs.
