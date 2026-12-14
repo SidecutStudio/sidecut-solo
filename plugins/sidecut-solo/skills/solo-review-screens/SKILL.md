@@ -1,6 +1,6 @@
 ---
 name: solo-review-screens
-description: "Reviews rendered screens for concrete design improvements. Use when the user asks about layout, clarity or accessibility of a screen. Not for testing behavior (use solo-test-product) or rewriting its words (use solo-write)."
+description: "Reviews rendered screens for design fixes. Use when asked about layout, labels, clarity or accessibility, even without a preview yet. Not for behavior (use solo-test-product) or copy (use solo-write)."
 argument-hint: "[URL, PR, branch or mockup]"
 allowed-tools:
   - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" config *)
