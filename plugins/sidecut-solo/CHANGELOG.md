@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.66.38] - 2026-12-14
+
+Ships the optional read-only standalone CLI (`solo`) staged on Node 24 for terminal reads and disconnected MCP.
+
+### Added
+
+- `src/cli.ts`, `src/summary.ts`, and `scripts/stage-cli.ts` (`npm run stage:cli`) stage a standalone `solo` executable (`status`, `inventory`, `config`, `doctor`, `checks PR`, `help`, `version`) restricted to read-only helper commands (`SOLO_CLI_LOCAL=1`).
+- `plugins/sidecut-solo/references/cli.md` documents the optional standalone CLI, linked from `references/tools.md` and `skills/solo-list-work/SKILL.md`.
+
 ## [0.66.37] - 2026-12-14
 
 `solo-write` rewrites an existing README using only the facts already in it when a repository has no source code yet.
