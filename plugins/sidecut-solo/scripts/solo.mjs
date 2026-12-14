@@ -13509,7 +13509,7 @@ function docsCheck(repo, options = {}) {
       for (const [, , name] of raw.matchAll(/\b(npm|pnpm|yarn|bun) run ([\w:.@/-]+)/g)) {
         const script = name.replace(/[.,;:]$/, "");
         if (!scripts || /[/]|\.\w+$/.test(script)) continue;
-        if (!scripts.has(script)) {
+        if (!scripts.has(script) && !namesOtherRepo(raw, self, owner)) {
           problems.push({
             file,
             line,
