@@ -1,4 +1,4 @@
-import { chmodSync, cpSync, existsSync, mkdirSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { build } from 'esbuild';
 
@@ -29,3 +29,4 @@ await build({
   banner: { js: '#!/usr/bin/env node' },
 });
 chmodSync(out, 0o755);
+writeFileSync(join(target, 'solo.cmd'), '@echo off\r\nnode "%~dp0solo" %*\r\n');

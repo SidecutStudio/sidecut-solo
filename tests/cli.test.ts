@@ -9,11 +9,16 @@ import { NO_STATUSES, PR, restPr, runs } from './helpers/gh-replies.ts';
 const home = realpathSync(mkdtempSync(join(tmpdir(), 'solo isolated ')));
 const repo = join(home, 'project A');
 const stage = join(home, 'cli install');
-const cli = join(stage, 'solo');
+const cli = join(stage, process.platform === 'win32' ? 'solo.cmd' : 'solo');
 const env = { ...process.env, HOME: home, USERPROFILE: home };
 
 function run(args: string[], extra: Record<string, string> = {}, cwd = home) {
-  const result = spawnSync(cli, args, { cwd, env: { ...env, ...extra }, encoding: 'utf8' });
+  const result = spawnSync(cli, args, {
+    cwd,
+    env: { ...env, ...extra },
+    encoding: 'utf8',
+    shell: process.platform === 'win32',
+  });
   if (result.error) throw result.error;
   return result;
 }
