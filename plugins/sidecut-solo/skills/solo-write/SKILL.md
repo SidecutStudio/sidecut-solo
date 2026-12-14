@@ -38,7 +38,7 @@ Skip delivering a rendered page and saving verdicts to the voice guide.
 
 ## README and technical doc shape
 
-Write a README or technical doc directly from the code in the repo. Skip homepage marketing rules, slogans and lists of guarantees. Follow this plain, runnable order from top to bottom:
+Write a README or technical doc directly from the code in the repo. When the repository has only an existing README and no source code yet, rewrite that README using only the facts already in it instead of refusing or inventing commands. Skip homepage marketing rules, slogans and lists of guarantees. Follow this plain, runnable order from top to bottom:
 
 1. **Title and one-sentence summary:** `# Name` followed by one sentence saying what it is and what you do with it.
 2. **Plain boundary note:** one short paragraph stating where it runs, what it touches or sends, and what stays local.
