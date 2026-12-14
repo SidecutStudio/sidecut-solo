@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.66.39] - 2026-12-14
+
+`solo-review-screens` triggers on rendered-screen, layout, label, and accessibility review requests even before a URL or screenshot is attached.
+
+### Fixed
+
+- Updated `solo-review-screens` description so agents load the skill and run its missing-preview handoff instead of refusing early.
+
 ## [0.66.38] - 2026-12-14
 
 Ships the optional read-only standalone CLI (`solo`) staged on Node 24 for terminal reads and disconnected MCP.
