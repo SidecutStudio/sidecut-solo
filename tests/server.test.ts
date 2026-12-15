@@ -466,3 +466,12 @@ test('read-only diagnostics work through the installed server', async () => {
     rmSync(join(repo, 'coverage.md'));
   }
 });
+
+test('a mixed-case marketplace passes host validation before the local project check', async () => {
+  const result = await call('get_delivery_status', {
+    repo: join(home, 'missing-checkout'),
+    pr: 1,
+    marketplace: { repository: 'AcmeStudio/Tools', plugin: 'demo' },
+  });
+  expect(result.content[0]?.text).toContain('No folder at');
+});

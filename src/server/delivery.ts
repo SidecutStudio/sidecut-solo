@@ -8,7 +8,7 @@ type Gate = {
   required_checks: { name: string; bucket: string; state: string }[];
 };
 type Market = { repository: string; plugin: string };
-const repository = /^[a-z0-9][a-z0-9_.-]*\/[a-z0-9][a-z0-9_.-]*$/i;
+const repository = /^[A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 
 export { repository };
 
