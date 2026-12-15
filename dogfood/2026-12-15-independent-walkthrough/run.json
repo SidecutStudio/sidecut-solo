@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "scenario_id": "independent-walkthrough",
+  "scenario_version": 1,
+  "kind": "session",
+  "subject": {
+    "name": "sidecut-solo",
+    "version": "0.66.39",
+    "revision": null,
+    "dirty": false,
+    "fingerprint": null
+  },
+  "environment": {
+    "host": "antigravity",
+    "host_version": null,
+    "requested_model": null,
+    "resolved_model": null
+  },
+  "invocation": "explicit",
+  "skills": [
+    {
+      "name": "sidecut-solo:solo-review-screens",
+      "version": "0.66.39",
+      "invocation": "explicit",
+      "helped": [
+        "An independent walkthrough caught a navigation destination that displayed an error instead of the expected screen."
+      ],
+      "skipped": []
+    },
+    {
+      "name": "sidecut-solo:solo-test-product",
+      "version": "0.66.39",
+      "invocation": "explicit",
+      "helped": [
+        "Three of ten fixture journeys passed and seven failed. Switching items reset the active tab, narrowing a suspected state leak."
+      ],
+      "skipped": []
+    }
+  ],
+  "tools": [],
+  "started_at": null,
+  "finished_at": null,
+  "status": "pass",
+  "checks": [
+    {
+      "id": "cold-look",
+      "status": "pass",
+      "observed": "An independent walkthrough caught a navigation destination that displayed an error instead of the expected screen.",
+      "evidence": [
+        "The browser showed an error response on desktop and clipped or missing tabs at smaller widths."
+      ]
+    },
+    {
+      "id": "replay",
+      "status": "pass",
+      "observed": "Three of ten fixture journeys passed and seven failed. Switching items reset the active tab, narrowing a suspected state leak.",
+      "evidence": [
+        "The tester reproduced the tab reset through ordinary navigation and recorded the difference from the static prediction."
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "id": "independent-walkthrough-observation",
+      "check_id": "cold-look",
+      "severity": "minor",
+      "kind": "observation",
+      "summary": "The browser exposed a missed navigation failure and narrowed a separate claim from the code review.",
+      "evidence": [
+        "The browser showed an error response on desktop and clipped or missing tabs at smaller widths."
+      ],
+      "reproduce": [
+        "Walk the same destination independently. Then switch between two items in the sidebar and inspect the active tab."
+      ]
+    }
+  ],
+  "interventions": [],
+  "limitations": [
+    "Scrubbed retrospective excerpt from a Solo session. Identifiers, timestamps, model details, raw captures and unrelated steps omitted. No comparison run. A pass means the review was performed, not that the product passed or that Bun Lab was tested.",
+    "Simulated services on one desktop platform. No live provider or native cross-platform validation."
+  ]
+}

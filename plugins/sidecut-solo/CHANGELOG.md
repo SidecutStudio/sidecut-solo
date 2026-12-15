@@ -2,7 +2,7 @@
 
 ## [0.67.3] - 2026-12-15
 
-Follow the waitlist spec into a full-stack plan and a screen review. See which checks catch duplicate signups, clipped addresses and a broken export.
+Follow a contact sheet app from specification through planning, delegation, screen review and release checks. A separate concert checkout example covers a late payment that arrives twice.
 
 ## [0.67.2] - 2026-12-15
 

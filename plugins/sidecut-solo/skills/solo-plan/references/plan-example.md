@@ -1,36 +1,39 @@
-# Waitlist plan
+# From empty folder to the first overnight run
 
-This example uses revision 2 of the waitlist spec from `solo-design-spec`. The paths belong to the fictional app.
+This fictional build follows revision 2 of the contact sheet spec in `solo-design-spec`. Start from an empty project. Done means a photographer can schedule a shoot, close the window, wake the laptop and open one verified sheet. A phone can check progress without gaining control.
 
-Visitors should keep their place even when a request times out. Only the owner can read or export addresses. Use the existing Postgres database so assigning a place and saving the address happen together. The owner ruled out confirmation emails. No decisions block the first step.
+Use a local service and a durable database because the window may close. A browser timer would lose work. Keep the originals on the laptop and the phone read-only. No product decisions block the first slice.
 
-## 1. Check existing addresses before changing storage
+## 1. Prove the risky part first
 
-D-4 · A-12 · Start here
+R-2.2 · A-5 and A-11 · Before building screens
 
-Run the read-only check in `db/waitlist.sql` on a copy containing both Dana@example.com and dana@example.com. Trimming and lowercasing would merge two places. Expect the migration to stop with both rows unchanged. Keep the old app serving until the owner resolves any collisions. On clean data, apply the unique key and verify the old app can still read every row.
+In `tests/publication.test.ts`, use a disposable folder and three generated photos. Let `worker/publish.ts` write a PDF, then terminate the process before it marks the run Ready. Restart against the same database. Expect one readable three-image sheet, the original digest and one Ready row. Replace the file with unrelated bytes in a separate run. Recovery must leave it untouched and show Needs attention. Stop if either check fails.
 
-## 2. Join once, even on retry
+## 2. Make one shoot work from the laptop
 
-R-1.1 and R-1.2 · A-1 through A-4 and A-8 through A-10 · After step 1
+R-1.1 and R-2.2 · A-1, A-2, A-6 · Uses the verified publisher
 
-Connect `LaunchForm.tsx` through `POST /api/waitlist` in `routes/join.ts` to `services/waitlist.ts`. Only the service touches storage. Start each check with three entries.
+Create `db/schema.sql`, `service/schedules.ts` and `desktop/Setup.tsx`. Save folder grants and a daily time. Close and reopen. Check that a repeated save returns the same schedule and an invalid output leaves the last good choice intact.
 
-- Reject an invalid address inline and retain the input. A valid signup shows place 4 and moves focus to the message. Check the stacked phone form and single desktop row.
-- Submit BEN@example.com against the seeded list. Expect “You're already on the list, #2” and exactly three rows.
-- Double-press Join, then separately race two spellings of Dana’s address. Expect one new row after restart. Both racing requests return place 4, one with 201 and one with 200. Retrying after a lost response returns that same place.
-- Force a failed insert. Expect 503 and one more failure counted without the address in logs. Restore writes and retry. Place 4 must still be available.
+Advance the test clock to the first due time. Follow one job through `worker/render.ts` to `desktop/History.tsx`. Open the PDF and compare all three thumbnails with the inputs. Delete a source before the next render. Restore it and retry twice together. One attempt starts, the other gets a conflict. The failure and retry share one history row.
 
-## 3. Open the owner list
+## 3. Survive sleep and a lost worker
 
-R-2.1 · A-5 and A-6 · After step 2 supplies saved entries
+R-2.1 and R-2.2 · A-3 to A-5, A-9 and A-12 · Needs the schedule and history contract
 
-Use the existing session guard in `routes/owner.ts` before reading through the service. In `OwnerList.tsx`, show newest first after reload, as cards on phones and a table on desktop. Check the empty message too. Sign out and verify sign-in returns to the list. A signed-in non-owner sees the missing-page screen.
+In `service/scheduler.ts`, wake two schedulers after three missed dates. Inspect storage for two skips and one job. Repeat with the clock moving forward and back. Suspend a worker until its lease expires. Start a replacement, then resume the first worker. Assert only the current attempt publishes and the next job starts.
 
-## 4. Export in position order
+Hand this slice to a builder using `solo-delegate`. Keep the database migration with one owner. The phone view can proceed in parallel against saved status responses once the fields are settled.
 
-R-2.2 · A-7 and A-11 · After step 3 supplies the guard and list
+## 4. Pair the phone and take access away
 
-Add Export CSV to `OwnerList.tsx` and guard `routes/export.ts` before reading entries. With no rows the button stays disabled. With three, inspect the downloaded file for the specified header, positions 1 to 3 and UTC times. Request the URL directly as a non-owner and expect 404 with no addresses.
+R-3.1 · A-7, A-8 and A-10 · Integrate after step 3
 
-Run the acceptance checks on a migrated fixture before rollout. If the new app fails, restore the previous build and verify it still reads every saved place.
+Connect `desktop/Devices.tsx`, `service/status.ts` and `phone/History.tsx`. Pair once, reject a reused invitation and inspect the actual response for private paths. Try retrying from the phone directly. Expect 403 and no queue change. Disconnect, revoke on the laptop and reconnect. Check both the screen and the stream for stale data after refresh.
+
+## 5. Rehearse release and recovery
+
+Run the complete journey on a fresh profile, then upgrade a profile with an interrupted job. Check the installed build with a real laptop sleep and paired device before claiming those paths work. In `tests/release.test.ts` disable new claims mid-run, drain work, reconcile outputs and reopen history. Never delete a completed sheet to undo a release.
+
+Ship only the reviewed revision after required checks pass. Verify the installed version and repeat the first shoot. If history disagrees with disk, pause scheduling and keep lookup available until the discrepancy is resolved.

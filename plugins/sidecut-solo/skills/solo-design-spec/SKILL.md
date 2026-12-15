@@ -110,4 +110,5 @@ An answer that lives only in a prompt to a builder never reaches whoever checks 
 | Read | When |
 | --- | --- |
 | [spec-template.md](references/spec-template.md) | Starting a spec |
-| [spec-example.md](references/spec-example.md) | Before writing the first requirement, to match the level of detail |
+| [spec-example.md](references/spec-example.md) | A complete contact sheet app, from scheduling through device revocation |
+| [The last seat](references/last-seat.md) | When expiry, duplicate payments and worker recovery interact |

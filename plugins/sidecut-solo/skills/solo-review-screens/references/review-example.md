@@ -1,32 +1,35 @@
-# Waitlist screen review
+# What happened to yesterday’s shoot?
 
-A fictional report for the waitlist spec from `solo-design-spec`. The observations, capture names and code locations illustrate the format. Replace them with real findings and attach the actual crops when reviewing a product.
+Fictional contact sheet report. The sample results and capture names illustrate how to present a review. Replace them with observations and actual crops from the build.
 
-## Product checks supplied by the tester
+## Product checks from the tester
 
-- Passed · A-5. Signing in returned the owner to the list.
-- Failed · A-7. Opening the downloaded CSV showed positions 3, 2, 1. The file should start with 1. The button worked. The file order was wrong.
-- Blocked · A-11. The non-owner fixture was unavailable.
-- Not run · Signup was outside this owner-page review.
+- Passed · A-5. Killing the worker after publication left one readable PDF and one Ready row after restart.
+- Passed · A-7. The phone received only the allowed fields. A direct retry returned 403 and left the queue unchanged.
+- Failed · A-8. After revocation the service refused the phone, but reopening the app restored cached shoot names underneath “Pair again”.
+- Blocked · Physical pairing required a second device. The results above used two isolated browser sessions.
+- Not run · Native sleep. The scheduler checks used a controlled clock.
 
-## What the owner sees
+## What the photographer sees
 
-The count and newest entry are easy to find. Keep the cards on phones. A long address can hide the one detail that tells two people apart.
+The laptop makes the finished sheet easy to open. The phone still shows private shoot names after access ends. Hold the release until those names disappear.
 
-**Moderate · Still open.** On a phone, two addresses with the same beginning look identical. Let each address wrap so the full ending stays visible. The desktop table already shows both.
+**Critical · Still open.** A revoked phone can read the previous shoot list after refresh. Clear it before showing “Pair again”. Keep the time of the last update visible only while the device is still paired.
 
-**Fixed.** The previously reported missing export button now sits below the count on phones and beside the title on desktop. Its pale appearance on an empty list is intentional. We confirmed it was disabled.
+**Moderate · New.** On a narrow phone a long shoot name pushes “Offline” out of view. Yesterday’s result looks current. Put connection status on its own line above the cards.
 
-Fix the file order separately from the phone layout. Keep the newest person first on screen. No Critical screen finding remains. Access for non-owners still needs a separate check.
+**Fixed.** The old report that Retry vanished on the laptop no longer reproduces. It appears on failed jobs and works by keyboard. Its absence from the phone is intentional.
+
+Fix the private history first, then the missing status. The recovery result is worth keeping. The app found the finished sheet without making a duplicate.
 
 ## Implementation handoff
 
-Sample preview `http://localhost:4173/waitlist`, revision `abc1234`, owner fixture. Light and dark at 390 × 844 and 1440 × 900. Compare the same pair of long addresses in the phone and desktop crops, `cards-390.png` and `table-1440.png`.
+Fixture preview `http://localhost:4173/history`, sample revision `abc1234`, laptop owner and paired viewer. Check 1440 × 900, 390 × 844 and 320 × 640 in both themes and reading directions. Compare empty, running, failed, ready, offline and revoked states.
 
-Cold look · Before comparing notes, the second reviewer received only the preview URL and the two prior reports about clipped addresses and missing export. They saw the same clipping in dark mode and found the button below the count.
+Cold look · The second reviewer received only the URL and prior reports about cached names and Retry. They found the offline label missing at 320 pixels before reading the first review.
 
-Challenge · We tried to reveal the full text with touch and keyboard, then compared the button across empty and filled lists.
-
-- Reviewer · R-2.1, `OwnerCard.tsx:28`. The email ends in an ellipsis even after reload. Neither touch nor keyboard focus reveals the ending. Use the existing wrapping text style. At 390 pixels both domains must be readable without horizontal scrolling or overlap with the position. Recheck desktop alignment.
-- Independent reviewer · R-2.2, `OwnerList.tsx:42`. Challenged the missing-button report with empty and filled fixtures. The control stays visible in both. It accepts focus when filled and is disabled only when empty. Loading and error states were unavailable.
-- Product tester · R-2.2, `routes/export.ts:18`. Recheck the actual CSV after fixing its order. A screenshot of the table cannot establish what the file contains.
+| Source | Observation and challenge | Completion check |
+| --- | --- | --- |
+| Reviewer, R-3.1, `phone/History.tsx:28` | In the tester’s revoked fixture, refresh restored two cached cards. A clean profile showed none. The independent verifier reproduced it in dark mode. Compare revoked-before and revoked-after crops. | Clear stored and in-memory rows on denial. Refresh and navigate back. No private text appears, even briefly or in the accessibility tree. |
+| Cold look, R-3.1, `phone/Status.tsx:42` | In offline-320 the status ends beyond the viewport. A short alias hid the defect. Repeating with a long alias in right-to-left mode reproduced it. | Use the existing full-width notice. At 320 pixels with large text, show status and time without sideways scrolling. Announce reconnect once. |
+| Reviewer, R-2.2, `desktop/History.tsx:71` | Compared failed and completed cards. Tab focus reaches Retry only on failure. The tester confirmed a single new attempt. | Preserve visible focus, keyboard activation and the disabled state while retrying. |

@@ -4,7 +4,7 @@
 
 Turns agreed work into ordered steps, each with the files it touches and a check that can fail, riskiest unknown first. Small changes get a few sentences in chat; only work that has to survive a handoff gets a saved file.
 
-See [a full-stack waitlist plan](../../plugins/sidecut-solo/skills/solo-plan/references/plan-example.md).
+See [a contact sheet app plan from setup through release](../../plugins/sidecut-solo/skills/solo-plan/references/plan-example.md).
 
 ## When to reach for it
 

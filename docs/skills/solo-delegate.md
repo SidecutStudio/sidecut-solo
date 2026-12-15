@@ -4,6 +4,8 @@
 
 Gives another agent part of a spec to build, with a prompt it can act on cold, then runs the loop: its questions and its own choices go back into the spec, and each finished slice is checked against the spec's acceptance examples plus a few it never saw.
 
+See [the worker recovery handoff](../../plugins/sidecut-solo/skills/solo-delegate/references/hand-off-example.md).
+
 ## When to reach for it
 
 - "hand off the owner list spec to another agent to build"

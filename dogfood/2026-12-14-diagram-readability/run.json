@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "scenario_id": "diagram-readability",
+  "scenario_version": 1,
+  "kind": "session",
+  "subject": {
+    "name": "sidecut-solo",
+    "version": "0.66.34",
+    "revision": null,
+    "dirty": false,
+    "fingerprint": null
+  },
+  "environment": {
+    "host": "antigravity",
+    "host_version": null,
+    "requested_model": null,
+    "resolved_model": null
+  },
+  "invocation": "explicit",
+  "skills": [
+    {
+      "name": "sidecut-solo:solo-review-screens",
+      "version": "0.66.34",
+      "invocation": "explicit",
+      "helped": [
+        "The horizontal diagram became unreadable. The replacement graphics still needed corrections for overlap and badge padding."
+      ],
+      "skipped": []
+    }
+  ],
+  "tools": [],
+  "started_at": null,
+  "finished_at": null,
+  "status": "pass",
+  "checks": [
+    {
+      "id": "phone-diagram",
+      "status": "pass",
+      "observed": "The horizontal diagram became unreadable. The replacement graphics still needed corrections for overlap and badge padding.",
+      "evidence": [
+        "The session recorded corrected artwork and table clipping fixes after inspecting desktop and phone views."
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "id": "diagram-readability-observation",
+      "check_id": "phone-diagram",
+      "severity": "major",
+      "kind": "observation",
+      "summary": "Fitting inside the viewport did not make the labels readable. The reviewer also needed to inspect the rendered artwork.",
+      "evidence": [
+        "The session recorded corrected artwork and table clipping fixes after inspecting desktop and phone views."
+      ],
+      "reproduce": [
+        "Compare a four-node horizontal diagram at 1280 and 390 pixels. Inspect the rightmost label and table edge."
+      ]
+    }
+  ],
+  "interventions": [],
+  "limitations": [
+    "Scrubbed retrospective excerpt from a Solo session. Identifiers, timestamps, model details, raw captures and unrelated steps omitted. No comparison run. A pass means the review was performed, not that the product passed or that Bun Lab was tested.",
+    "Light and dark on desktop. Only light on the phone. User screenshots also informed the changes."
+  ]
+}

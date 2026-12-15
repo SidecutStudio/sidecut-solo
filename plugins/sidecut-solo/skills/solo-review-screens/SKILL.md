@@ -63,7 +63,7 @@ In the implementation handoff, record URL, commit, account or fixture, widths, t
 
 When sharing a functional verification walk, put its pass, fail, blocked and not-run results before this report. An untried journey is not checked and fine.
 
-See [a phone and desktop review](references/review-example.md) that separates a layout finding from a failed product check.
+See [a phone and laptop review after access is revoked](references/review-example.md) that separates a layout finding from a failed product check.
 
 ## Rules
 

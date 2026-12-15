@@ -4,7 +4,7 @@
 
 Looks at a rendered screen the way the people using it will. It tells you what to improve in layout, clarity, words and accessibility, and checks each finding before reporting it. It changes nothing in the product.
 
-See [a phone and desktop review](../../plugins/sidecut-solo/skills/solo-review-screens/references/review-example.md).
+See [a phone and laptop review after access is revoked](../../plugins/sidecut-solo/skills/solo-review-screens/references/review-example.md).
 
 ## When to reach for it
 

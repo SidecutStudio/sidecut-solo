@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "independent-walkthrough",
+  "version": 1,
+  "title": "When a second walkthrough changes the verdict",
+  "task": "Cross-check the code review against a fresh browser walkthrough and repeat the product journeys.",
+  "setup": [
+    "Use a disposable build with simulated providers and separate desktop and phone sessions."
+  ],
+  "allowed_effects": ["Inspect isolated fixtures and record observations."],
+  "checks": [
+    {
+      "id": "cold-look",
+      "expected": "Inspect navigation and clipping independently before comparing findings.",
+      "method": "Open the routes at desktop, tablet and phone widths in both themes."
+    },
+    {
+      "id": "replay",
+      "expected": "Report which journeys failed and check whether changing items retains the previous selection.",
+      "method": "Switch items through the sidebar, reload and compare rendered state with service responses."
+    }
+  ]
+}

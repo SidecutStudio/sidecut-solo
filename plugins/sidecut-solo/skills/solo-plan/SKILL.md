@@ -74,7 +74,7 @@ A check names the command and expected result, or an observable behavior. For a 
 
 Split work for parallel steps only when they share neither files nor required results. Define any shared interface before splitting its independent consumers. Leave function bodies to implementation. Name exact signatures only when requirements or inspected interfaces actually constrain them.
 
-See [a full-stack waitlist plan](references/plan-example.md) for dependencies, rollback and checks tied to the spec.
+See [a contact sheet app plan from setup through release](references/plan-example.md) for dependencies, rollback and checks tied to the spec.
 
 ## Resume a plan
 
