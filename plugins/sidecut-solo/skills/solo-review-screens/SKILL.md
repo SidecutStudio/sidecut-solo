@@ -63,7 +63,7 @@ In the implementation handoff, record URL, commit, account or fixture, widths, t
 
 When sharing a functional verification walk, put its pass, fail, blocked and not-run results before this report. An untried journey is not checked and fine.
 
-An example finding, for "Does the settings page feel cramped on a phone?" on an isolated preview with sample data at 390 and 768 pixels: at 390 pixels, the section heading and preceding help text sit closer together than the labels inside that section, so the heading looks like a continuation of the previous section. Increase the space above the heading using the product's section spacing token. The form stayed readable and every control could be reached, so the finding is about clarity.
+See [a phone and desktop review](references/review-example.md) that separates a layout finding from a failed product check.
 
 ## Rules
 

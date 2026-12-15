@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.67.3] - 2026-12-15
+
+Follow the waitlist spec into a full-stack plan and a screen review. See which checks catch duplicate signups, clipped addresses and a broken export.
+
 ## [0.67.2] - 2026-12-15
 
 Design specs now trace full-stack requests through services, data and recovery. Backend-only work can skip screenshots.

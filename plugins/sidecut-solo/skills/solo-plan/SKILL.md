@@ -74,7 +74,7 @@ A check names the command and expected result, or an observable behavior. For a 
 
 Split work for parallel steps only when they share neither files nor required results. Define any shared interface before splitting its independent consumers. Leave function bodies to implementation. Name exact signatures only when requirements or inspected interfaces actually constrain them.
 
-For example, a waitlist on the existing Postgres database: confirm the database and admin guard, then plan visitor signup first, owner access second and export third. Each outcome names its files and check: duplicate signup stores one row, invalid input fails and signed-out users cannot see the owner list.
+See [a full-stack waitlist plan](references/plan-example.md) for dependencies, rollback and checks tied to the spec.
 
 ## Resume a plan
 

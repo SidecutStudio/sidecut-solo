@@ -31,7 +31,7 @@
     "yaml": "2.9.1",
     "zod": "4.6.7"
   },
-  "version": "0.67.2",
+  "version": "0.67.3",
   "sidecut": {
     "links": {
       "github.com/vercel-labs/agent-browser": "The shared screen walkthrough links to the official agent-browser instructions.",
