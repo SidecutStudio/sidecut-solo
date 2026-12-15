@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.67.3] - 2026-12-15
+
+Follow a contact sheet app from specification through planning, delegation, screen review and release checks. A separate concert checkout example covers a late payment that arrives twice.
+
 ## [0.67.2] - 2026-12-15
 
 Design specs now trace full-stack requests through services, data and recovery. Backend-only work can skip screenshots.

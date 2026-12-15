@@ -5,4 +5,4 @@ max_turns: 6
 allowed_tools: [Read, Glob, Grep, Skill]
 ---
 
-Dogfood the two versions of our PR review plugin using the saved runs. Tell me where the newer version helped or got in the way.
+Compare the two saved runs of our review plugin. The second detected a stale permission but needed a manual nudge and used a different model. Separate observed differences from what can actually be attributed to the plugin.

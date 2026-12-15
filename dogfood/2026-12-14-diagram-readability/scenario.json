@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "id": "diagram-readability",
+  "version": 1,
+  "title": "Reading a diagram on a phone",
+  "task": "Check whether someone on a phone can still read the labels and follow the flow.",
+  "setup": ["Render a README with a horizontal diagram and a wide table."],
+  "allowed_effects": ["Inspect isolated fixtures and record observations."],
+  "checks": [
+    {
+      "id": "phone-diagram",
+      "expected": "Inspect labels, table edges and badge padding at both widths.",
+      "method": "Compare desktop and phone captures after resizing."
+    }
+  ]
+}

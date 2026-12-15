@@ -5,4 +5,4 @@ max_turns: 6
 allowed_tools: [Read, Glob, Grep, Skill]
 ---
 
-I want to add a waitlist and get the checked change merged. Coordinate the work using this repository's rules.
+Coordinate this from an empty app through delivery. We need daily contact sheets on a laptop, read-only progress on a phone, recovery after sleep and a verified release. Follow the repository's approval rules.

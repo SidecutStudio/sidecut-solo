@@ -5,4 +5,4 @@ max_turns: 6
 allowed_tools: [Read, Glob, Grep, Skill]
 ---
 
-lfg: take the duplicate signup bug all the way to a merged PR, hands off.
+lfg: take ownership of the duplicate ticket fix through review and merge. Stay hands off unless the repo requires me. Do the work yourself, no other builder.

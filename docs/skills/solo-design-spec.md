@@ -4,6 +4,8 @@
 
 Traces a feature from a screen, API call or event through the services and data it touches. The spec explains who owns each part, which requests are allowed, how changes survive failures and how to verify the result. A backend-only spec needs no screenshots.
 
+See [the full contact sheet app spec](../../plugins/sidecut-solo/skills/solo-design-spec/references/spec-example.md) and [a concert checkout failure](../../plugins/sidecut-solo/skills/solo-design-spec/references/last-seat.md).
+
 ## When to reach for it
 
 - "design a webhook that handles duplicate deliveries and a database outage"

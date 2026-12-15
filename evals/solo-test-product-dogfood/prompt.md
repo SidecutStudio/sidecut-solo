@@ -5,4 +5,4 @@ max_turns: 6
 allowed_tools: [Read, Glob, Grep, Skill]
 ---
 
-Dogfood the settings flow as a new customer on the preview. Try to turn off notifications and confirm the choice persists after reload.
+Dogfood the preview with laptop and phone sessions. Pair, disconnect, revoke on the laptop and reconnect. Inspect the response and reopen the app to see if cached history leaks despite a denial. Use only fixture accounts.

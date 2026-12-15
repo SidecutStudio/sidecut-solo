@@ -5,9 +5,12 @@ max_turns: 6
 allowed_tools: [Read, Glob, Grep, Skill]
 ---
 
-Is this safe to merge? It is the whole diff:
+The service runs two workers. Is this change safe to merge if the first worker resumes after its lease expires? Review only this diff and show a concrete failure if you find one.
 
 ```diff
--  if (user.plan === "pro") return limit * 2;
-+  if (user.plan == "pro") return limit * 2;
+- await publishIfCurrent(run.id, attempt, digest)
++ if (await ownsLease(run.id, attempt)) {
++   await uploadPreview(run.id)
++   await publish(run.id, digest)
++ }
 ```

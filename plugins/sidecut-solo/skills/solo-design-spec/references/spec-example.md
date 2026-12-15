@@ -1,160 +1,122 @@
-# Spec example
+# Overnight contact sheets
 
-A finished spec for a made-up product: a waitlist for a launch page, with a signup form and an owner's list. It shows the level of detail a builder needs to work without asking: every requirement answers the five questions, every result is something a person or client can observe, and every gap is a numbered question rather than a guess.
-
-```markdown
-# Waitlist spec
-
-Revision: 2, owner export added after O-2 was answered
+An original app example. A photographer wants to leave a laptop processing a shoot, check progress on a phone and find one printable sheet in the morning. All names, captures, paths and results in this walkthrough are illustrative.
 
 ## Scope
 
-Visitors join a waitlist from the launch page; the owner sees who joined and exports the list.
-
-Server, API and data: in scope
-
-Appearance: in scope (design system: the app's own tokens in src/styles/tokens.css)
-
-Reference: two mockup screenshots from the owner, and the live signup form on the current launch page
-
-Platforms and widths: current Chrome, Safari and Firefox; 1440x900 and 390x844
-
-Journeys:
-1. A visitor joins the waitlist and sees their place in line.
-2. The owner signs in, sees everyone who joined, and exports the list.
-
-Fidelity: behaviour matches every acceptance example; screens match the mockups' layout and measured values within the agreed tolerance after the first comparison.
+Revision 2 covers a new laptop app, a paired phone view, the local service, storage and a background renderer. Start with an empty project. Use the laptop’s folder chooser and the studio’s approved type and colour tokens. No cloud storage, remote commands, editing photos or real customer data.
 
 ## Behaviour
 
-### Area 1: Signup
+### Area 1. Set up a shoot
 
-#### R-1.1: Join with an email
+#### R-1.1 · Schedule one sheet · Decided, D-1
 
-- Starting state: a visitor on the launch page, signed out. The waitlist has any number of entries.
-- Action: types an email in "Your email" and presses "Join the waitlist".
-- Result: the form is replaced by "You're #<n> in line", where n is their position. The product keeps the email, lowercased and trimmed, with the time it joined.
-- Edge cases: an empty or malformed email shows "Enter a valid email" under the field and keeps what was typed. The button is disabled while the request is in flight, so a double press stores one entry. If the server can't be reached, "Couldn't join. Try again." appears and the typed email stays.
-- Persistence: the entry survives a server restart. Reloading the page after joining shows the form again (the visitor isn't remembered on this device).
-- Status: observed (form and messages from the live page); position message decided (the user chose to show it).
+- Starting state — The owner opens an empty library on the laptop.
+- Action — Choose a source folder, a separate output folder and a daily time with a named time zone. Preview the next two runs and save.
+- Result — Show the next run and number of photos. Originals remain untouched.
+- Edge cases — Reject an unreadable source or overlapping folders before saving. Show “No photos yet” for an empty source. A repeated save request creates one schedule.
+- Persistence — Reopening the app restores folders, time and zone. A failed edit leaves the previous schedule intact.
 
-#### R-1.2: Join twice with the same email
+### Area 2. Run unattended
 
-- Starting state: the email is already on the waitlist.
-- Action: the visitor submits it again, in any letter case.
-- Result: "You're already on the list, #<n>" with their original position. Nothing new is stored.
-- Edge cases: two submissions of the same new email at the same moment store one entry; both visitors see the same position.
-- Persistence: as R-1.1.
-- Status: inferred (the live page stores duplicates; the owner said duplicates "shouldn't count", so one entry per email).
+#### R-2.1 · Wake after missed runs · Decided, D-1
 
-### Area 2: Owner list
+- Starting state — An active schedule passed one or more deadlines while the laptop slept.
+- Action — The service wakes or two timers fire together.
+- Result — Queue only the latest due date. Record earlier dates as skipped. Freeze the list of input files for that run.
+- Edge cases — Skip an empty shoot with a reason. For a skipped clock time use the first valid minute, for a repeated time use the first occurrence. A busy renderer leaves the new job queued.
+- Persistence — One history entry per schedule and local date survives restart.
 
-#### R-2.1: See who joined
+#### R-2.2 · Recover an interrupted render · Decided, D-2
 
-- Starting state: the owner is signed in. Signed-out visitors and signed-in non-owners can't open it.
-- Action: opens /waitlist.
-- Result: a table of entries, newest first, with email, position and joined time in the owner's time zone ("3 Dec, 14:05"). A count above it: "128 people waiting".
-- Edge cases: an empty list shows "No one has joined yet" and no table. A signed-out visitor is sent to sign-in and returned to /waitlist after. A non-owner sees the app's not-found page, not an error.
-- Persistence: new entries appear on reload; no live update.
-- Status: observed (mockup 1); live update decided (the user said reload is enough).
+- Starting state — A worker has claimed a queued run.
+- Action — Render thumbnails into a temporary PDF and publish it in the output folder.
+- Result — Show “Ready” only when the final PDF can be opened and verified against the run’s saved digest.
+- Edge cases — If a source disappears, fail visibly. A retry uses the saved input list. A conflicting output goes to “Needs attention” without overwriting it. An interrupted worker cannot leave the next run permanently blocked.
+- Persistence — Restarting after publication repairs history without publishing twice. A failed retry stays on the same history row with a new attempt.
 
-#### R-2.2: Export the list
+### Area 3. Check away from the laptop
 
-- Starting state: as R-2.1, with at least one entry.
-- Action: presses "Export CSV".
-- Result: the browser downloads waitlist-<yyyy-mm-dd>.csv with a header row "email,position,joined_at" and one row per entry in position order, joined_at in UTC ISO 8601.
-- Edge cases: with no entries the button is disabled. An email containing a comma is quoted.
-- Persistence: nothing stored.
-- Status: decided (D-2).
+#### R-3.1 · Pair and revoke · Decided, D-3
 
-## Presentation
-
-Signup: the form sits under the launch headline, field and button on one line at desktop width, stacked at phone width with the button full width. The success message replaces the form in place without moving the headline. Focus moves to the message after joining.
-
-Owner list: page title, count, then the table; the export button sits right of the title at desktop width and below the count at phone width. At phone width the table becomes one card per entry with email first.
-
-States: field focus ring from the tokens, disabled button at 50% opacity, error text in the danger colour role under the field. Measured values for each screen are in the files listed under Screens.
+- Starting state — The owner has the laptop and an unpaired phone on the same trusted network.
+- Action — Scan a single-use invitation and approve that phone on the laptop.
+- Result — The phone shows shoot alias, date, status and last update. Only the laptop can open files, retry or edit.
+- Edge cases — Expired or reused invitations fail. Offline, show the last update as stale. Revoke on the laptop and deny subsequent reads, including an open status stream.
+- Persistence — Pairing survives refresh. On reconnect after revocation, clear cached history and show “Pair again” before displaying any new data.
 
 ## Architecture
 
-D-4 (R-1.1, R-1.2, R-2.2). The public form sends the address to the waitlist service. The service validates it, commits the entry and returns its position. Only the service reads the store. It checks the owner session before reading rows for export.
+The laptop service owns schedules, device grants and history. Both screens read through it. The scheduler records due work before waking the renderer. The renderer accepts a run ID and resolves approved inputs locally. The phone gets a separate read-only view with no paths, file names or raw errors. Check permissions at the service on every request and before each stream update.
 
 ## Data
 
-The service owns the entries. A unique trimmed, lowercase address maps to one immutable position and a UTC join time. Allocate the next position and insert in one transaction. A concurrent duplicate reads the winning position. An aborted transaction consumes no position.
-
-## Operations
-
-Before enforcing uniqueness, check existing rows for collisions. Block rollout on a collision and keep the old version serving until the owner resolves it. Preserve the old read format for rollback. Count write failures without logging addresses. If the response is lost, retry with the same address to recover the committed position.
+Keep schedules and runs in one local database. Insert due dates and advance the schedule cursor in one transaction. Enforce uniqueness on schedule and local date. Claim a job with an expiring lease and increasing attempt number. Only the current attempt may publish under a per-run lock. Persist the digest before placing the file at its final, run-specific path without replacement. On recovery check that path and digest before rendering again. The file and database cannot commit together.
 
 ## Interfaces
 
-POST /api/waitlist with {"email": "ana@example.com"}
-- 201 {"position": 129} for a new email
-- 200 {"position": 12, "existing": true} for an email already on the list
-- 422 {"error": "invalid_email"} for a malformed email
-- 503 {"error": "unavailable"} if the write fails
-
-GET /api/waitlist.csv returns text/csv for the owner, 404 for anyone else.
-
-## Test fixtures
-
-A seeded waitlist of three entries: ana@example.com (#1), ben@example.com (#2), chen@example.com (#3), joined one minute apart starting 2026-01-05T09:00:00Z. One owner account and one non-owner account; their sign-in uses the app's existing test sign-in.
-
-## Coverage
-
-| Screen or route | Status | Notes |
+| Request | Success | Failure and remaining state |
 | --- | --- | --- |
-| Launch page signup form | covered | R-1.1, R-1.2 |
-| /waitlist | covered | R-2.1, R-2.2 |
-| POST /api/waitlist and entry store | covered | R-1.1, R-1.2, A-8 to A-10 |
-| GET /api/waitlist.csv | covered | R-2.2, A-7, A-11 |
-| Migration | covered | D-4, A-12 |
-| Email confirmation | excluded | the user's decision: no email for now |
+| Laptop POST /schedules with request ID, folder grants, time and zone | 201 with ID and next run, replay returns same ID | 422 for overlapping folders, no row |
+| Laptop POST /runs/42/retry | 202 on failed run | 409 when already active, no extra attempt |
+| Paired GET /status | 200 with alias, date, state and update time | 401 after revocation, no rows |
+| Phone POST /runs/42/retry | Never allowed | 403, no queue change |
+
+## Operations
+
+Create the schema before enabling timers. Leave existing output folders alone. Count overdue jobs, expired leases and digest mismatches without recording file names. If verification fails, pause new claims, drain active work and reconcile pending files. Retain history and outputs when disabling the first release.
+
+## Test fixtures and coverage
+
+Use disposable folders with three synthetic images, a fake clock, a renderer that can stop after any write and separate laptop and phone sessions.
+| Surface | Scope | Requirement and checks |
+| --- | --- | --- |
+| Laptop setup, folder grants and saved schedule | Included | R-1.1 · A-1, A-2 |
+| Clock, scheduler and run history | Included | R-2.1 · A-3, A-4, A-12 |
+| Worker, files, lease and retry | Included | R-2.2 · A-5, A-6, A-9, A-11 |
+| Pairing, service permissions, stream and phone cache | Included | R-3.1 · A-7, A-8, A-10 |
+| Native sleep and physical pairing | Open verification | Repeat A-3 on a sleeping laptop and A-7, A-8, A-10 on a paired phone before release |
+| Cloud uploads and remote control | Excluded | D-2 and D-3 |
 
 ## Acceptance examples
 
 | ID | Requirement | Starting state | Action | Expected result |
 | --- | --- | --- | --- | --- |
-| A-1 | R-1.1 | seeded list | join with dana@example.com | "You're #4 in line"; four entries stored |
-| A-2 | R-1.1 | seeded list | join with "dana@" | "Enter a valid email"; field still shows dana@; three entries |
-| A-3 | R-1.2 | seeded list | join with BEN@example.com | "You're already on the list, #2"; three entries |
-| A-4 | R-1.1 | seeded list | double-press Join with eve@example.com | one new entry, #4 |
-| A-5 | R-2.1 | signed out | open /waitlist | sign-in, then back on /waitlist |
-| A-6 | R-2.1 | signed in as non-owner | open /waitlist | not-found page |
-| A-7 | R-2.2 | owner, seeded list | press Export CSV | file with header and rows #1 to #3 in order |
-| A-8 | R-1.2 | seeded list | submit Dana@example.com and dana@example.com concurrently | one 201 and one 200, both position 4, four rows after restart |
-| A-9 | R-1.2 | commit succeeds, response lost | retry the same email | 200, original position, no new row |
-| A-10 | R-1.1 | three entries, store rejects the insert | submit valid email, restore writes and retry | 503, no new row, failure count rises by one, then 201 with position 4 |
-| A-11 | R-2.2 | non-owner | request CSV directly | 404, no addresses returned |
-| A-12 | D-4 | existing addresses differ only by case | run migration check | rollout stops, both rows unchanged |
+| A-1 | R-1.1 | empty app | save twice with one request ID, reopen | one schedule with the original zone |
+| A-2 | R-1.1 | saved schedule | change output to a source subfolder | rejected, previous output retained |
+| A-3 | R-2.1 | three missed dates | wake two schedulers together | two skips, one job for the latest date |
+| A-4 | R-2.1 | fake zone repeats 01:30 | advance through both occurrences | one run at the first occurrence |
+| A-5 | R-2.2 | PDF published, history still running | kill worker and restart | same file, one Ready row, next job can start |
+| A-6 | R-2.2 | run failed on missing input | restore it and retry twice concurrently | one accepted attempt, one conflict |
+| A-7 | R-3.1 | paired phone | read status then request retry | safe fields only, 403 on retry, queue unchanged |
+| A-8 | R-3.1 | phone offline | revoke, finish a run, reconnect | Pair again, no cached rows or new result |
+| A-9 | R-2.2 | old attempt resumes after lease expiry | try publishing after replacement claims the run | stale write refused, replacement alone can publish |
+| A-10 | R-3.1 | revoked device with open stream | publish another update and reuse the invite | no update, invitation rejected |
+| A-11 | R-2.2 | unrelated file at final path | restart twice | bytes unchanged, one Needs attention row |
+| A-12 | R-2.1 | clock skips scheduled minute | wake at first valid minute | one job for that date |
 
-## Screens
+## Presentation and screens
 
-| File | Screen and state | Width | Notes |
-| --- | --- | --- | --- |
-| waitlist/signup-1440.png | signup, empty | 1440 | signup-1440.styles.json |
-| waitlist/signup-390.png | signup, empty | 390 | signup-390.styles.json |
-| waitlist/owner-list-1440.png | owner list, filled | 1440 | owner-list-1440.styles.json; mockup accent colour is not ours |
+Laptop at 1440 × 900 shows setup beside the next run, then history with Open or Retry. Phone at 390 × 844 and 320 × 640 stacks alias, status and time. Keep stale status in text above the cards. Announce state changes once and preserve keyboard focus. Check light, dark and right-to-left layouts.
+
+No reference screens exist for this new app. Capture empty setup, invalid folders, recovery, offline and revoked states from the first build with measured styles. Do not claim visual fidelity before those captures exist.
 
 ## Open questions
 
-- O-1: Should the owner see entries live as they arrive? Recommended: no, reload is enough at this size. Blocks: R-2.1. Answered as D-1.
-- O-2: Does the owner need an export? Recommended: yes, CSV. Blocks: none. Answered as D-2.
+O-1 asked whether waking should process every missed date. Resolved by D-1. No build decision remains open.
 
 ## Decisions
 
-- D-1 (answers O-1): no live update; the user said reload is enough. Settles R-2.1.
-- D-2 (answers O-2): CSV export, the user's choice. Adds R-2.2.
-- D-3: no confirmation email, the user's decision. Excludes the email screen.
-- D-4: the owner chose a single transactional store over a queue so the response can include a committed position. Joins wait for the write. Covers R-1.1 and R-1.2.
+- D-1 · The owner wants the latest sheet. Replaying every date would repeatedly render today’s folder and imply historical snapshots exist.
+- D-2 · The owner prefers a local worker with restart recovery over uploading originals to a hosted queue. Processing waits for the laptop.
+- D-3 · The owner chose status-only pairing. Remote retry would require new permissions and confirmation.
 
 ## Differences by design
 
-- The live page stores duplicate emails; this build keeps one per email (R-1.2), as the owner asked.
+The phone omits file controls even when the screen is wide enough.
 
 ## Revisions
 
-- 2: added R-2.2 and A-7 for export (D-2).
-- 1: first version.
-```
+2. Defined missed dates and clock changes in R-2.1 and added A-3 and A-4.
+1. Defined setup, rendering, recovery and phone status.

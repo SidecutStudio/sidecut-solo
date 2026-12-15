@@ -5,4 +5,4 @@ max_turns: 6
 allowed_tools: [Read, Glob, Grep, Skill]
 ---
 
-lfg: add rate limiting to the signup endpoint and get it through review and CI without stopping to ask me.
+lfg: recover stale render jobs without overwriting existing files, take it through independent review, checks and merge while I'm away. Preserve local edits and stop for any missing permission.
