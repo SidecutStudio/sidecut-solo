@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.68.0] - 2026-12-15
+
+Check the running plugin after updates, trace requirements into plans, find gaps in QA runs, inspect delivery through publication and find browser drivers before a walkthrough.
+
 ## [0.67.3] - 2026-12-15
 
 Follow a contact sheet app from specification through planning, delegation, screen review and release checks. A separate concert checkout example covers a late payment that arrives twice.

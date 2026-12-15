@@ -20,7 +20,7 @@ Advance the test clock to the first due time. Follow one job through `worker/ren
 
 ## 3. Survive sleep and a lost worker
 
-R-2.1 and R-2.2 · A-3 to A-5, A-9 and A-12 · Needs the schedule and history contract
+R-2.1 and R-2.2 · A-3, A-4, A-5, A-9 and A-12 · Needs the schedule and history contract
 
 In `service/scheduler.ts`, wake two schedulers after three missed dates. Inspect storage for two skips and one job. Repeat with the clock moving forward and back. Suspend a worker until its lease expires. Start a replacement, then resume the first worker. Assert only the current attempt publishes and the next job starts.
 

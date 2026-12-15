@@ -1,11 +1,16 @@
 # Solo's tools and their helper commands
 
-Each need has a Solo tool and the helper command it runs. Call the tool; where the host has no Solo tools, run the command as [helper-launcher.md](helper-launcher.md) says. The tools take the checkout's absolute path. Load a deferred one by name through the host's tool search.
+Use the tool first. Where a helper command is listed, [helper-launcher.md](helper-launcher.md) explains how to run it without MCP. Project tools take the checkout's absolute path. Load a deferred one by name through the host's tool search.
 
-| Need | Tool | Helper command |
+| Need | Tool | Helper command or usage |
 | --- | --- | --- |
 | The project's settings and whether setup is needed | `get_settings` | `solo config` |
 | Worktrees, branches, unsaved work and open PRs | `get_work_state` | `solo inventory` |
+| A failed tool call or an updated plugin | `get_plugin_health` | Inspect the running server and installed files before retrying. |
+| A browser walkthrough | `get_browser_capabilities` | Find drivers and known versions. Confirm launch separately. |
+| Requirements before implementation | `get_spec_coverage` | Give project-relative spec and plan Markdown paths. Check headings, decisions and acceptance IDs, then read the linked work for meaning. |
+| Journeys, devices, states and backend failures | `get_verification_coverage` | Give scenario and run JSON paths. Map each named target to all required check IDs. Unspecified categories remain open. |
+| Review through publication | `get_delivery_status` | Give the PR number and optionally a release tag and marketplace repository and plugin. A matching source pin leaves installation unverified. |
 | A PR's required checks on one head | `get_pr_checks` | `solo checks PR --reviewed-head SHA` |
 | Which branches are already in a target | `list_merged_branches` | `solo merged --into REF` |
 | Which changed files people see, and the review level | `get_user_facing_changes` | `solo user-facing` |
