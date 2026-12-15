@@ -15,7 +15,12 @@ test('traces the bundled build and distinguishes a missing plan from a gap', () 
   expect(report.architecture).toBe(true);
   expect(report.requirements.length).toBeGreaterThanOrEqual(4);
   for (const row of report.requirements)
-    expect(row).toMatchObject({ planned: true, missingAcceptance: false, missingDecisions: [] });
+    expect(row).toMatchObject({
+      planned: true,
+      unplannedTests: [],
+      missingAcceptance: false,
+      missingDecisions: [],
+    });
   const missing = specCoverage('#### R-3.1 · Retry D-7');
   expect(missing.requirements[0]).toMatchObject({
     planned: null,
