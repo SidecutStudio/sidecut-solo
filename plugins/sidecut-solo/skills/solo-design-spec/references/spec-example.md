@@ -123,9 +123,9 @@ A seeded waitlist of three entries: ana@example.com (#1), ben@example.com (#2), 
 | A-5 | R-2.1 | signed out | open /waitlist | sign-in, then back on /waitlist |
 | A-6 | R-2.1 | signed in as non-owner | open /waitlist | not-found page |
 | A-7 | R-2.2 | owner, seeded list | press Export CSV | file with header and rows #1 to #3 in order |
-| A-8 | R-1.2 | seeded list | submit Dana and dana at example.com concurrently | one 201 and one 200, both position 4, four rows after restart |
+| A-8 | R-1.2 | seeded list | submit Dana@example.com and dana@example.com concurrently | one 201 and one 200, both position 4, four rows after restart |
 | A-9 | R-1.2 | commit succeeds, response lost | retry the same email | 200, original position, no new row |
-| A-10 | R-1.1 | store rejects the insert | submit valid email | 503, no new row, failure count rises by one |
+| A-10 | R-1.1 | three entries, store rejects the insert | submit valid email, restore writes and retry | 503, no new row, failure count rises by one, then 201 with position 4 |
 | A-11 | R-2.2 | non-owner | request CSV directly | 404, no addresses returned |
 | A-12 | D-4 | existing addresses differ only by case | run migration check | rollout stops, both rows unchanged |
 
