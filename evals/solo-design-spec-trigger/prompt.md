@@ -5,4 +5,4 @@ max_turns: 6
 allowed_tools: [Read, Glob, Grep, Skill]
 ---
 
-Write a design spec for the waitlist signup and owner list before anyone builds it, with acceptance examples.
+Before implementation, write the full-stack spec for the last concert seat. A hold expires as another buyer claims it and two success events arrive for the old charge. Define ownership, refund recovery, phone states and acceptance examples. Leave task sequencing for later.

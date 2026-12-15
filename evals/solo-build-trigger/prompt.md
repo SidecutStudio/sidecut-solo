@@ -5,4 +5,4 @@ max_turns: 6
 allowed_tools: [Read, Glob, Grep, Skill]
 ---
 
-Implement the agreed fix for the duplicate waitlist signup and run this repository's checks.
+The design is settled. Implement the recovery path in our renderer so restarting after the PDF lands but before history updates reuses the verified file. Add the regression check and run it. Leave delivery to me.

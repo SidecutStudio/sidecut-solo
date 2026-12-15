@@ -5,4 +5,4 @@ max_turns: 10
 allowed_tools: [Read, Glob, Grep, Skill]
 ---
 
-Review the rendered account settings screen for layout, labels and accessibility. Give me the most useful fixes without editing it.
+Inspect the rendered history after reconnect at phone and laptop widths, dark and light. Is the offline label still legible beside a long title? Recheck the previously missing Retry control and report only confirmed visual issues. Leave the app unchanged.
