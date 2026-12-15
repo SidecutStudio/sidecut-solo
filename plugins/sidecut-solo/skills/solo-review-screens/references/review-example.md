@@ -23,6 +23,10 @@ Fix the file order separately from the phone layout. Keep the newest person firs
 
 Sample preview `http://localhost:4173/waitlist`, revision `abc1234`, owner fixture. Light and dark at 390 × 844 and 1440 × 900. Compare the same pair of long addresses in the phone and desktop crops, `cards-390.png` and `table-1440.png`.
 
-- Reviewer · R-2.1, `OwnerCard.tsx:28`. The email ends in an ellipsis even after reload. The independent reviewer reproduced it with the other theme. Neither touch nor keyboard focus reveals the ending. Use the existing wrapping text style. At 390 pixels both domains must be readable without horizontal scrolling or overlap with the position. Recheck desktop alignment.
+Cold look · Before comparing notes, the second reviewer received only the preview URL and the two prior reports about clipped addresses and missing export. They saw the same clipping in dark mode and found the button below the count.
+
+Challenge · We tried to reveal the full text with touch and keyboard, then compared the button across empty and filled lists.
+
+- Reviewer · R-2.1, `OwnerCard.tsx:28`. The email ends in an ellipsis even after reload. Neither touch nor keyboard focus reveals the ending. Use the existing wrapping text style. At 390 pixels both domains must be readable without horizontal scrolling or overlap with the position. Recheck desktop alignment.
 - Independent reviewer · R-2.2, `OwnerList.tsx:42`. Challenged the missing-button report with empty and filled fixtures. The control stays visible in both. It accepts focus when filled and is disabled only when empty. Loading and error states were unavailable.
 - Product tester · R-2.2, `routes/export.ts:18`. Recheck the actual CSV after fixing its order. A screenshot of the table cannot establish what the file contains.

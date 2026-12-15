@@ -17,6 +17,7 @@ R-1.1 and R-1.2 · A-1 through A-4 and A-8 through A-10 · After step 1
 Connect `LaunchForm.tsx` through `POST /api/waitlist` in `routes/join.ts` to `services/waitlist.ts`. Only the service touches storage. Start each check with three entries.
 
 - Reject an invalid address inline and retain the input. A valid signup shows place 4 and moves focus to the message. Check the stacked phone form and single desktop row.
+- Submit BEN@example.com against the seeded list. Expect “You're already on the list, #2” and exactly three rows.
 - Double-press Join, then separately race two spellings of Dana’s address. Expect one new row after restart. Both racing requests return place 4, one with 201 and one with 200. Retrying after a lost response returns that same place.
 - Force a failed insert. Expect 503 and one more failure counted without the address in logs. Restore writes and retry. Place 4 must still be available.
 
