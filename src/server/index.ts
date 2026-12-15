@@ -13,6 +13,10 @@ import { fileURLToPath } from 'node:url';
 import { McpServer } from '@modelcontextprotocol/server';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import * as z from 'zod/v4';
+import { browserCapabilities } from './browser.ts';
+import { documentPath, readMarkdown, specCoverage, verificationCoverage } from './coverage.ts';
+import { delivery, repository } from './delivery.ts';
+import { pluginHealth } from './health.ts';
 import { PORT, servePage } from './page.ts';
 
 const helper = fileURLToPath(new URL('./solo', import.meta.url));
@@ -21,7 +25,7 @@ const helper = fileURLToPath(new URL('./solo', import.meta.url));
 process.env.NoDefaultCurrentDirectoryInExePath = '1';
 const manifest = JSON.parse(
   readFileSync(new URL('../.claude-plugin/plugin.json', import.meta.url), 'utf8'),
-) as { version: string };
+) as { name: string; version: string };
 
 const server = new McpServer(
   { name: 'solo', version: manifest.version },
@@ -45,11 +49,21 @@ function success(output: Record<string, unknown>) {
 }
 
 /** Runs one helper command with fixed argv: no shell, and every value inline as --name=value. */
+function health() {
+  return pluginHealth(pluginRoot, manifest, ['solo', 'solo.mjs', 'server.mjs']);
+}
 function helperRun(
   repo: string | null,
   argv: string[],
   timeout = 120_000,
 ): Promise<{ ok: boolean; out: string; err: string }> {
+  const check = health();
+  if (!check.healthy)
+    return Promise.resolve({
+      ok: false,
+      out: '',
+      err: 'Blocked: ' + check.issues.join(' ') + ' ' + check.recovery,
+    });
   const args = [helper, ...(repo ? ['--repo', repo] : []), ...argv];
   return new Promise((done) => {
     try {
@@ -116,6 +130,8 @@ async function helperJson(
 const pluginRoot = fileURLToPath(new URL('..', import.meta.url));
 
 function project(repo: string | undefined): string | Result {
+  const status = health();
+  if (!status.healthy) return failure(status.issues.join(' ') + ' ' + status.recovery);
   if (repo === undefined) {
     const here = resolve(cwd());
     if (`${here}/`.startsWith(`${resolve(pluginRoot)}/`))
@@ -181,6 +197,146 @@ const branchList = z
   .array(ref('Branch'))
   .min(1)
   .describe('Branch names to delete, such as fix/login');
+
+server.registerTool(
+  'get_browser_capabilities',
+  {
+    title: 'Check browser drivers',
+    description:
+      'Find agent-browser and playwright-cli on PATH, including versions when available, without installing or starting anything. Browser launch remains unverified.',
+    inputSchema: z.object({}),
+    outputSchema: resultOutput,
+    annotations: local,
+  },
+  async () => success({ result: browserCapabilities() }),
+);
+
+const documentInput = z.string().min(1).max(1024).describe('Project-relative file path');
+server.registerTool(
+  'get_spec_coverage',
+  {
+    title: 'Check specification coverage',
+    description:
+      'Trace Solo requirement headings to acceptance rows, decision IDs and an optional implementation plan. Checks explicit references only.',
+    inputSchema: z.object({ repo: repoInput, spec: documentInput, plan: documentInput.optional() }),
+    outputSchema: resultOutput,
+    annotations: local,
+  },
+  async ({ repo, spec, plan }) => {
+    const root = project(repo);
+    if (typeof root !== 'string') return root;
+    try {
+      return success({
+        result: specCoverage(readMarkdown(root, spec), plan ? readMarkdown(root, plan) : undefined),
+      });
+    } catch {
+      return failure('Use readable Markdown files inside the project, each at most 1 MiB.');
+    }
+  },
+);
+
+server.registerTool(
+  'get_verification_coverage',
+  {
+    title: 'Check verification coverage',
+    description:
+      'Compare expected journeys, devices, screen states and backend failures with check IDs in a validated Solo QA run. Only passing checks count.',
+    inputSchema: z.object({
+      repo: repoInput,
+      scenario: documentInput,
+      run: documentInput,
+      targets: z
+        .array(
+          z.object({
+            kind: z.enum(['journey', 'device', 'state', 'backend']),
+            name: z.string().min(1).max(200),
+            checks: z.array(z.string().min(1).max(128)).min(1).max(100),
+          }),
+        )
+        .min(1)
+        .max(200),
+    }),
+    outputSchema: resultOutput,
+    annotations: local,
+  },
+  async ({ repo, scenario, run, targets }) => {
+    const root = project(repo);
+    if (typeof root !== 'string') return root;
+    try {
+      const scenarioPath = documentPath(root, scenario, '.json');
+      const runPath = documentPath(root, run, '.json');
+      const data = readFileSync(runPath, 'utf8');
+      const check = await helperRun(root, [
+        'qa-check',
+        '--json',
+        '--scenario=' + scenarioPath,
+        '--run=' + runPath,
+      ]);
+      if (
+        !check.ok ||
+        JSON.parse(check.out).consistent !== true ||
+        readFileSync(runPath, 'utf8') !== data
+      )
+        return failure(
+          'Run get_qa_run_problems first and resolve inconsistent or changed QA records.',
+        );
+      return success({ result: verificationCoverage(JSON.parse(data).checks, targets) });
+    } catch {
+      return failure(
+        'Use a readable scenario and run JSON inside the project, each at most 1 MiB.',
+      );
+    }
+  },
+);
+
+server.registerTool(
+  'get_delivery_status',
+  {
+    title: 'Check delivery status',
+    description:
+      'Read current GitHub PR checks, saved local review for this head and merge state. Optionally verify a published release tag and a marketplace bundled/sources.json entry against the merge commit.',
+    inputSchema: z.object({
+      repo: repoInput,
+      pr: z.number().int().positive(),
+      tag: z
+        .string()
+        .regex(/^[a-zA-Z0-9][a-zA-Z0-9_.+-]{0,120}$/)
+        .optional(),
+      marketplace: z
+        .object({
+          repository: z.string().regex(repository).describe('Marketplace owner/repo'),
+          plugin: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/),
+        })
+        .optional(),
+    }),
+    outputSchema: resultOutput,
+    annotations: github,
+  },
+  async ({ repo, pr, tag, marketplace }) => {
+    const root = project(repo);
+    if (typeof root !== 'string') return root;
+    const report = await helperRun(root, ['checks', String(pr)]);
+    if (!report.ok) return failure(report.err || 'Could not read pull request checks.');
+    try {
+      return success({ result: await delivery(root, JSON.parse(report.out), tag, marketplace) });
+    } catch {
+      return failure('Could not confirm the current pull request head and review.');
+    }
+  },
+);
+
+server.registerTool(
+  'get_plugin_health',
+  {
+    title: 'Check plugin health',
+    description:
+      'Check the running version, manifest and helper files after an update or a failed tool call. Works without a project or a working helper.',
+    inputSchema: z.object({}),
+    outputSchema: resultOutput,
+    annotations: local,
+  },
+  async () => success({ result: health() }),
+);
 
 server.registerTool(
   'get_settings',

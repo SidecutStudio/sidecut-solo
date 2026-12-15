@@ -176,15 +176,20 @@ test('the get_ and list_ tools are read-only, and the tools that change refs say
     'delete_merged_branches',
     'delete_remote_branches',
     'fetch_remote',
+    'get_browser_capabilities',
+    'get_delivery_status',
     'get_docs_problems',
+    'get_plugin_health',
     'get_pr_checks',
     'get_qa_run_problems',
     'get_review_models',
     'get_settings',
+    'get_spec_coverage',
     'get_subagent_brief',
     'get_task_authorization',
     'get_task_state',
     'get_user_facing_changes',
+    'get_verification_coverage',
     'get_work_state',
     'list_merged_branches',
     'list_pack_rules',
@@ -232,6 +237,23 @@ async function checkReports() {
 test('get_qa_run_problems returns its report, passing or not', async () => {
   const qa = join(import.meta.dirname, '..', 'plugins', 'sidecut-solo', 'assets', 'qa');
   const run = join(qa, 'known-bad-cli.run.json');
+  const scenario = 'known-bad-cli.scenario.json';
+  const record = 'known-bad-cli.run.json';
+  for (const name of [scenario, record])
+    writeFileSync(join(repo, name), readFileSync(join(qa, name)));
+  try {
+    const coverage = await call('get_verification_coverage', {
+      repo,
+      scenario,
+      run: record,
+      targets: [{ kind: 'backend', name: 'sum', checks: ['sum'] }],
+    });
+    expect(coverage.structuredContent?.result).toMatchObject({
+      coverage: [{ covered: false, gaps: ['sum'] }],
+    });
+  } finally {
+    for (const name of [scenario, record]) rmSync(join(repo, name));
+  }
   const passing = await call('get_qa_run_problems', {
     repo,
     scenario: join(qa, 'known-bad-cli.scenario.json'),
@@ -425,4 +447,22 @@ test('started in its own folder, as Codex does, it asks for the project instead 
   const result = reply?.result as { isError?: boolean; content: { text: string }[] };
   expect(result.isError).toBe(true);
   expect(result.content[0]?.text).toContain("Give the project's absolute path as repo");
+});
+
+test('read-only diagnostics work through the installed server', async () => {
+  expect((await call('get_plugin_health', {})).structuredContent?.result).toMatchObject({
+    healthy: true,
+  });
+  expect((await call('get_browser_capabilities', {})).structuredContent?.result).toMatchObject({
+    launchVerified: false,
+  });
+  writeFileSync(join(repo, 'coverage.md'), '#### R-1.2 · Open D-2');
+  try {
+    expect(
+      (await call('get_spec_coverage', { repo, spec: 'coverage.md' })).structuredContent?.result,
+    ).toMatchObject({ recognized: true });
+    expect((await call('get_spec_coverage', { repo, spec: '../outside.md' })).isError).toBe(true);
+  } finally {
+    rmSync(join(repo, 'coverage.md'));
+  }
 });
