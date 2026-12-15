@@ -1,0 +1,6 @@
+{
+  "registry": "https://api.github.com/repos/SidecutStudio/sidecut-engines/contents/public/r/{name}.json",
+  "ref": "v0.4.0",
+  "target": "src/engines",
+  "items": ["design-capture", "design-capture-collector"]
+}

@@ -252,6 +252,7 @@ describe('new settings', () => {
       'deep_review_tier',
       'agy_review_model',
       'publication_effect',
+      'specs_dir',
     ]);
 
     const shown = run(
@@ -263,6 +264,8 @@ describe('new settings', () => {
       'agy_review_model=""',
       '--answer',
       'publication_effect="unknown"',
+      '--answer',
+      'specs_dir=""',
     );
     expect(shown.written).toBe(false);
     expect(shown.diff).toContain(`+# solo-template-version: ${TEMPLATE_VERSION}`);
@@ -275,6 +278,8 @@ describe('new settings', () => {
       'agy_review_model=""',
       '--answer',
       'publication_effect="unknown"',
+      '--answer',
+      'specs_dir=""',
       '--write',
     );
     text = readFileSync(join(repo, '.solo/config.toml'), 'utf8');
@@ -283,6 +288,7 @@ describe('new settings', () => {
     expect(text).not.toMatch(/^deep_review_tier =/m);
     expect(text).not.toMatch(/^agy_review_model =/m);
     expect(text).not.toMatch(/^publication_effect =/m);
+    expect(text).not.toMatch(/^specs_dir =/m);
     const after = run(repo, 'config');
     expect(after.new_settings).toBeUndefined();
     expect(after.problems).toEqual([]);
@@ -306,6 +312,8 @@ describe('new settings', () => {
       'agy_review_model=""',
       '--answer',
       'publication_effect="unknown"',
+      '--answer',
+      'specs_dir=""',
       '--write',
     );
     const after = load(repo);
@@ -355,7 +363,7 @@ describe('new settings', () => {
     const listed = load(repo).new_settings ?? [];
     expect(listed.every((s) => s.file === '~/.config/solo/preferences.toml')).toBe(true);
     expect(listed.map((s) => s.key).sort()).toEqual(
-      ['agy_review_model', 'deep_review_tier', 'review_tier'].sort(),
+      ['agy_review_model', 'deep_review_tier', 'review_tier', 'specs_dir'].sort(),
     );
     run(
       repo,
@@ -367,6 +375,8 @@ describe('new settings', () => {
       'deep_review_tier="deep"',
       '--answer',
       'agy_review_model=""',
+      '--answer',
+      'specs_dir=""',
       '--write',
     );
     const text = readFileSync(join(home, '.config/solo/preferences.toml'), 'utf8');

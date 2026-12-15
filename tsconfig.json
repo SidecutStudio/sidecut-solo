@@ -14,5 +14,6 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["src", "plugins/sidecut-solo/skills", "tests", "scripts"]
+  "include": ["src", "plugins/sidecut-solo/skills", "tests", "scripts"],
+  "exclude": ["src/capture", "src/engines", "tests/capture"]
 }

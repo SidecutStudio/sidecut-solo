@@ -8,7 +8,7 @@ In a Git project, resolve the target checkout and read its instructions. Call `g
 - **`new_settings`:** keys added since the file's template version. When this skill would use one, ask once about all, recommending each default. Save them in one `solo config --answer 'key=<TOML value>' --write` (`--personal` for preferences) and commit it. Hands-off: use the default and don't save.
 - **`stale_settings`:** a pinned model its host no longer lists; offer its `fix` then.
 - **Apply them:** mention the relevant choices and their sources once. Unset choices take Solo's defaults and facts verified here. Never copy policies from other checkouts or the publisher's environment.
-- **`plans_dir`:** where `solo-plan` saves plans when the request names none. A folder outside the repo belongs only in a local or personal file. Unset, the repo's plans folder, else `docs/plans/`.
+- **`plans_dir`, `specs_dir`:** where `solo-plan` and `solo-design-spec` save files (outside the repo only in a local or personal file); unset uses the repo's folder, else `docs/plans/` or `docs/specs/`.
 - **Integrations** (issue trackers, task boards, external CI) come only from `[integrations]` or explicit instructions for this project or task, never from an installed tool, repository name or remote owner. Leave unset or `"off"` services out. A setting grants no permission to change a service.
 - **`detail`:** `short` (default) or `full`. Reports open with the outcome in one plain sentence, then what needs the user, then details, folded at `short`. Gaps stay visible.
 - **`commit_style`:** `match` (default) copies the last 20 subjects; `conventional` is `type(scope): summary`, version in parentheses on a release. PR titles too.

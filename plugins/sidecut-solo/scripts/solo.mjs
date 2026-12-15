@@ -9068,7 +9068,7 @@ var AGENT_PROMPTS = [
 ];
 var INSTRUCTIONS = [/(^|\/)(AGENTS|CLAUDE|GEMINI)\.md$/, /(^|\/)packs\/(.+\/)?rules\/.+\.md$/];
 var SETTINGS_FILE = /^(\.solo\/config|solo-workflow)\.toml$/;
-var NON_GUARD_KEYS = /* @__PURE__ */ new Set(["voice_guide", "plans_dir", "detail", "commit_style"]);
+var NON_GUARD_KEYS = /* @__PURE__ */ new Set(["voice_guide", "plans_dir", "specs_dir", "detail", "commit_style"]);
 var NON_GUARD_TABLES = /* @__PURE__ */ new Set(["packs", "integrations"]);
 function guardText(text) {
   const parsed = text === null ? {} : parse(text);
@@ -9196,6 +9196,7 @@ var PERSONAL_KEYS = /* @__PURE__ */ new Set([
   "deep_review_rounds",
   "voice_guide",
   "plans_dir",
+  "specs_dir",
   "detail",
   "commit_style",
   "packs"
@@ -9219,6 +9220,7 @@ var KEYS = {
   deep_review_rounds: "number",
   voice_guide: "string",
   plans_dir: "string",
+  specs_dir: "string",
   detail: "string",
   commit_style: "string",
   integrations: "table",
@@ -9247,7 +9249,8 @@ var KEY_ARRIVALS = {
   review_tier: { template: 2, release: "0.61.0" },
   deep_review_tier: { template: 2, release: "0.61.0" },
   agy_review_model: { template: 2, release: "0.61.0" },
-  publication_effect: { template: 3, release: "0.66.0" }
+  publication_effect: { template: 3, release: "0.66.0" },
+  specs_dir: { template: 4, release: "0.67.0" }
 };
 var TEMPLATE_VERSION = Math.max(...Object.values(KEY_ARRIVALS).map((a) => a.template));
 var VERSION_LINE = /^#\s*solo-template-version:\s*(\d+)\s*$/;
@@ -9343,10 +9346,10 @@ function settingProblems(data, name, personal, root) {
         key,
         `${name}: [integrations] accepts nonempty strings for ${INTEGRATIONS.join(", ")}`
       ]);
-    } else if (key === "plans_dir" && REPO_LAYERS.has(name) && outsideRepo(root, value)) {
+    } else if ((key === "plans_dir" || key === "specs_dir") && REPO_LAYERS.has(name) && outsideRepo(root, value)) {
       found.push([
         key,
-        `${name}: a 'plans_dir' outside the repo belongs in a local or personal file, not the team's settings`
+        `${name}: a '${key}' outside the repo belongs in a local or personal file, not the team's settings`
       ]);
     } else if (kind === "number" && !(Number.isInteger(value) && value >= 1)) {
       found.push([key, `${name}: '${key}' must be a whole number of at least 1`]);
@@ -9467,7 +9470,7 @@ function load(repo) {
     const bad = new Set(issues.map(([key]) => key));
     for (const [key, value] of Object.entries(data)) {
       if (bad.has(key)) continue;
-      if ((key === "plans_dir" || Object.values(PIN_KEYS).includes(key)) && !value.trim())
+      if ((key === "plans_dir" || key === "specs_dir" || Object.values(PIN_KEYS).includes(key)) && !value.trim())
         continue;
       const prior = merged[key];
       if (key === "packs") {
@@ -13409,12 +13412,13 @@ function docsCheck(repo, options = {}) {
   const settings = load(root).config;
   const protectedPaths = settings.protected_paths ?? [];
   const plansDir = normalize(settings.plans_dir || "docs/plans").replace(/\/$/, "");
+  const specsDir = normalize(settings.specs_dir || "docs/specs").replace(/\/$/, "");
   const docs = files.filter(
     (file) => DOC.test(file) && !NOT_DOCS.test(file) && !SKIP.test(`/${file}`) && !protectedPaths.includes(file)
   );
   const exists = (path) => {
     const clean = normalize(path).replace(/\/$/, "");
-    return known.has(clean) || dirs.has(clean) || clean === "." || clean === plansDir;
+    return known.has(clean) || dirs.has(clean) || clean === "." || clean === plansDir || clean === specsDir;
   };
   const matchesGlob = (glob2) => {
     const pattern = globRegex(glob2.replace(/\/$/, ""));

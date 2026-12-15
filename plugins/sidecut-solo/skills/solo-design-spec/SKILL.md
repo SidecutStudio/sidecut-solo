@@ -32,10 +32,11 @@ For a revision after builder questions or a verifier's findings, go straight to 
 One spec per feature or area, kept current in place, not one per conversation.
 
 1. The folder the user's request names.
-2. The repository's existing specs folder.
-3. `docs/specs/<area>.md`, using the glossary's word for the area.
+2. `specs_dir` from Solo settings. A relative path is read from the checkout. A folder outside the repo, such as one that holds specs spanning several repos, comes only from `.solo/config.local.toml` or `~/.config/solo/preferences.toml`.
+3. The repository's existing specs folder.
+4. `docs/specs/<area>.md`, using the glossary's word for the area.
 
-When appearance is in scope, keep its screens in `docs/specs/<area>/` beside the file. When the host can publish a document artifact, publish the spec as one and put its link on the second line as `Page: <link>`; the file stays the source.
+When appearance is in scope, keep its screens in `<area>/` beside the spec file. When the host can publish a document artifact, publish the spec as one and put its link on the second line as `Page: <link>`; the file stays the source.
 
 ## Write requirements
 
@@ -51,8 +52,14 @@ Mark each with where it came from: **observed** (seen in the running reference o
 
 ## Record screens
 
-1. Capture each target screen at desktop and phone width from the running reference or mockup, in each state that matters (empty, filled, error). Hide another product's logo, brand colour and marketing copy before capturing.
-2. Beside each screenshot, save `<screen>-<width>.styles.json` with the measured values a builder must match: sizes, type, colours, corners, shadows and spacing of the main regions, read from the browser's computed styles.
+1. Capture each target screen at desktop and phone width from the running reference or mockup, in each state that matters (empty, filled, error), using Solo's bundled capture script (resolve `${CLAUDE_PLUGIN_ROOT}` from the loaded plugin root, as `references/helper-launcher.md` says):
+
+   ```sh
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/capture-styles.cjs" <url> <width>x<height> <out.png> [--full-page] [--hide <selector>]...
+   ```
+
+   Use `--hide <selector>` to hide another product's logo, brand colour or marketing copy before capturing. The script uses Playwright from the project or `PLAYWRIGHT_PATH`.
+2. Each run writes `<out.png>` and `<out>.styles.json` beside it with the measured values a builder must match: sizes, type, colours, corners, shadows and spacing of the main regions, read from the browser's computed styles.
 3. List every screenshot in the spec with the screen it targets and its width. Say which ones still show colours the rebuild won't keep.
 
 When appearance is out of scope, write layout relationships and states in Presentation instead and save no screenshots.

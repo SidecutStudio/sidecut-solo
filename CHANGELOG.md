@@ -7,6 +7,8 @@ Solo can write a spec another agent builds from, and delegate the build: `solo-d
 ### Added
 
 - `solo-design-spec` writes one maintained spec per area: scope lines for server and data and for appearance from the user's answer, numbered requirements that each give the starting state, action, result, edge cases and persistence with an observed, inferred, decided or open status, Coverage of screens and routes, acceptance examples, screenshots with measured values, numbered open questions and decisions, and revisions that never renumber. Ships a template and a worked waitlist example.
+- `specs_dir` setting (template version 4) lets a repo, local override or personal preferences file choose where `solo-design-spec` saves specs, with the same repo-boundary rules as `plans_dir`.
+- Bundled `plugins/sidecut-solo/scripts/capture-styles.cjs` from Sidecut engines (`design-capture` and `design-capture-collector` at `v0.4.0`) captures a screen PNG and its `.styles.json` measured computed styles for `solo-design-spec`.
 - `solo-delegate` packages part of a spec for another agent: a self-contained builder prompt, held-out acceptance examples kept from the builder, and `PROGRESS.md` and `QUESTIONS.md` report files in a hand-off folder under the Git common directory. Questions and the builder's own decisions go back into the spec each round, and each slice is checked with `solo-test-product` against the spec's and the held-out examples. Ships a prompt template and a worked round.
 
 ### Changed

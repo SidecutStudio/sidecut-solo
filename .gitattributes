@@ -1,0 +1,2 @@
+# Engine files are compared byte for byte with the pinned release, so no checkout rewrites their line endings.
+src/engines/** -text

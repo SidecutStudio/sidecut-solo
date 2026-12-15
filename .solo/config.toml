@@ -15,6 +15,7 @@ protected_paths = [
   "plugins/sidecut-solo/scripts/THIRD_PARTY_LICENSES.txt", # npm run build
   "plugins/sidecut-solo/scripts/solo.mjs", # npm run build
   "plugins/sidecut-solo/scripts/solo.THIRD_PARTY_LICENSES.txt", # npm run build
+  "plugins/sidecut-solo/scripts/capture-styles.cjs", # npm run build
 ]
 
 # --- Checks ---

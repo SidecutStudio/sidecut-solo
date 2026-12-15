@@ -37,6 +37,8 @@
       "!**/*.md",
       "!plugins/sidecut-solo/scripts/server.mjs",
       "!**/scripts/solo.mjs",
+      "!plugins/sidecut-solo/scripts/capture-styles.cjs",
+      "!src/engines",
       "!package-lock.json"
     ]
   }
