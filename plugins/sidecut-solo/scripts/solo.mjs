@@ -13123,7 +13123,7 @@ var RETIRED_SETTINGS = [
   ["solo-workflow.local.toml", ".solo/config.local.toml"],
   ["solo-workflow.toml", ".solo/config.toml"]
 ];
-var CURRENT_AFTER = /^(?::start|:end|-owner| marker|\/(?:TASK|<task>))/;
+var CURRENT_AFTER = /^(?::start|:end|-owner| marker|\/(?:TASK|<task>|hand-offs\/))/;
 var CURRENT_DIR = /(?:\.git\/|state\/|\)\/|_HOME\/|\$\{?[A-Z_]*STATE[A-Z_]*\}?\/)$/;
 function manifest() {
   const data = JSON.parse(readFileSync9(join11(pluginRoot, ".codex-plugin", "plugin.json"), "utf8"));

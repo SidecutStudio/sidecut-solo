@@ -1,4 +1,4 @@
-# solo-template-version: 3
+# solo-template-version: 4
 # Sidecut Solo settings for this repository, read by every Solo skill. Every key is optional:
 # a commented key keeps the default shown. One person's overrides go in .solo/config.local.toml
 # (gitignored), and personal defaults for every project in ~/.config/solo/preferences.toml.
@@ -39,6 +39,7 @@ agy_review_model = ""              # pin an Antigravity model in place of review
 
 voice_guide = "VOICE.md"
 plans_dir = "docs/plans"           # where solo-plan saves plans (outside the repo only in a local or personal file); "" uses the repo's plans folder, else docs/plans/
+# specs_dir = ""                   # where solo-design-spec saves specs (outside the repo only in a local or personal file); "" uses the repo's specs folder, else docs/specs/
 # detail = "short"                 # short | full: reports open with the outcome; short folds the details, full shows them open
 commit_style = "conventional"      # match | conventional: follow the repo's recent commit subjects, or type(scope): summary
 
