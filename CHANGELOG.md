@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.67.2] - 2026-12-15
+
+Screen reviews and product tests can use agent-browser or Playwright CLI for the same walkthrough, from the first interaction through screenshot inspection and a reload.
+
 ## [0.67.1] - 2026-12-14
 
 Rebuilt the MCP server bundle and third-party license notices for `@modelcontextprotocol/server` 2.5.0 alongside minor devDependency bumps (`@types/node` 26.6.12, `knip` 6.55.0, `lefthook` 2.3.2).
