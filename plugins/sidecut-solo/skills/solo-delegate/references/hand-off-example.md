@@ -30,6 +30,6 @@ Keep this file outside the builder’s checkout. Verify the delivered prompt inc
 
 ## Coordinator’s decision
 
-R-3.1 already limits the phone to safe summary fields. Answer Q-1 with “Show Failed on the phone. Keep file details on the laptop.” No revision needed. Keep the history order consistent with the desktop.
+R-3.1 already limits the phone to safe summary fields. Answer Q-1 with “Show Failed on the phone. Keep file details on the laptop.” The coordinator rejects the extra sorting rule. Ask the builder to remove it and render the existing history order unchanged. Verify mixed skipped and finished rows retain the order supplied by the service. No new product decision remains.
 
 On the returned commit, A-3 through A-6, A-9, A-11, A-12, H-1 and H-3 passed. H-2 failed. Send only “R-2.2 still lets an expired attempt publish. Check ownership at publication.” Keep the hidden scenario private. On the replacement commit rerun the public and held-out checks, then verify the next job can run. A green builder report alone cannot close this slice.

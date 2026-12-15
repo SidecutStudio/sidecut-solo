@@ -30,7 +30,7 @@ Hand this slice to a builder using `solo-delegate`. Keep the database migration 
 
 R-3.1 · A-7, A-8 and A-10 · Integrate after step 3
 
-Connect `desktop/Devices.tsx`, `service/status.ts` and `phone/History.tsx`. Pair once, reject a reused invitation and inspect the actual response for private paths. Try retrying from the phone directly. Expect 403 and no queue change. Disconnect, revoke on the laptop and reconnect. Check both the screen and the stream for stale data after refresh.
+Connect `desktop/Devices.tsx`, `service/status.ts` and `phone/History.tsx`. Pair once, reject a reused invitation and inspect the actual response for private paths. Try retrying from the phone directly. Expect 403 and no queue change. Disconnect, revoke on the laptop and reconnect. Verify the cached rows disappear on refresh. In a separate run keep the status stream open, revoke the phone and publish another update. Assert that no event reaches the phone and the old invitation cannot pair it again.
 
 ## 5. Rehearse release and recovery
 
