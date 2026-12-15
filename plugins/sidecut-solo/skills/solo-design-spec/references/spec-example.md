@@ -69,7 +69,15 @@ Create the schema before enabling timers. Leave existing output folders alone. C
 
 ## Test fixtures and coverage
 
-Use disposable folders with three synthetic images, a fake clock, a renderer that can stop after any write and separate laptop and phone sessions. Cover setup, scheduler, file publication, recovery and access below. Native sleep and physical device pairing need separate checks.
+Use disposable folders with three synthetic images, a fake clock, a renderer that can stop after any write and separate laptop and phone sessions.
+| Surface | Scope | Requirement and checks |
+| --- | --- | --- |
+| Laptop setup, folder grants and saved schedule | Included | R-1.1 · A-1, A-2 |
+| Clock, scheduler and run history | Included | R-2.1 · A-3, A-4, A-12 |
+| Worker, files, lease and retry | Included | R-2.2 · A-5, A-6, A-9, A-11 |
+| Pairing, service permissions, stream and phone cache | Included | R-3.1 · A-7, A-8, A-10 |
+| Native sleep and physical pairing | Open verification | Repeat A-3 on a sleeping laptop and A-7, A-8, A-10 on a paired phone before release |
+| Cloud uploads and remote control | Excluded | D-2 and D-3 |
 
 ## Acceptance examples
 
