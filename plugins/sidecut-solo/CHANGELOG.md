@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.67.1] - 2026-12-14
+
+Rebuilt the MCP server bundle and third-party license notices for `@modelcontextprotocol/server` 2.5.0 alongside minor devDependency bumps (`@types/node` 26.6.12, `knip` 6.55.0, `lefthook` 2.3.2).
+
 ## [0.67.0] - 2026-12-14
 
 Solo can write a spec another agent builds from, and delegate the build: `solo-design-spec` and `solo-delegate`.
