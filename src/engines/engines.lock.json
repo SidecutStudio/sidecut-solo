@@ -1,0 +1,34 @@
+{
+  "ref": "v0.4.0",
+  "items": [
+    "design-capture",
+    "design-capture-collector"
+  ],
+  "files": {
+    "design-capture/collector/capture-profile.ts": "e7dbe99d5ca286d3ca414a786a792599e8198bb7c6ca83b18e21b32e6fa11e4e",
+    "design-capture/collector/clone-evidence.ts": "2875ca41f99958bbeb4f36ebf0de7b3e41ef8dfd8586ed5e55da7c45e98bc8c4",
+    "design-capture/collector/collect.ts": "639f1b71695165b4943437ea7fc36a8f068b3798b524daa73edd67a753851077",
+    "design-capture/collector/index.ts": "6c104960b67b8d3f7527485fb26a81d02eac6e201586bb967e7549ac450d09be",
+    "design-capture/collector/readiness.ts": "c95b6bd36377208c4197a51468024d92a2fb1b2cbabea1eb63ae86f1dd1e9ac5",
+    "design-capture/collector/sample-page.ts": "5effd3b2743ce697d5cba6c1ff6a72479f9292ebc570a060222cd0eac7522d98",
+    "design-capture/collector/sensitive-mask.ts": "31939e4e43d6d247636cd875da8f5eef7d155d9d4d77a60a6c1051ebf2ffb4aa",
+    "design-capture/contract/clone-analysis.ts": "6d606c02856a17406dcbe30366cf16581ed75ef57514e4f2016d29e87ad16fad",
+    "design-capture/contract/clone-evidence.ts": "8c134b0b0579c7a4ace6c5b9c8340a42b9df5f3fec067cfc2848659a3639765d",
+    "design-capture/contract/evidence.ts": "e485d63def7029c8fd7820d864173a58f1505dc80bedccea1c45b52233b5387a",
+    "design-capture/contract/index.ts": "4eaf81be4f2a7ee8f0739018f8c07c5326a95da7e308f12bad9464dcc48d62a9",
+    "design-capture/contract/look.ts": "35ca32b08f543152a876334f417a301182b5f448a4b801bf04e6a5c363d344d5",
+    "design-capture/contract/raw-capture.ts": "279320b24ff4ff4a6699c0bbe06bb3954b3ddf58fb6cc04df7d241d358834989",
+    "design-capture/core/analyze.ts": "6119b38d4068a4a2d5c5275a6934c9bf55a64cc13a18ffb4ac6f33e0369f30b8",
+    "design-capture/core/clone-analysis.ts": "88aee645cba26fd59d4a2746332be4843e6a25d44cd74c2bc6e9884171a64b80",
+    "design-capture/core/compare-images.ts": "7b1f62cbdfb4955db4ef1700efa794ef7a40b33e4e3a1b8536a505077739089f",
+    "design-capture/core/design-export.ts": "af64be10af2b6d5db630736029662a8ec12ab1461e3f5477d4044df50af55e1f",
+    "design-capture/core/hashing.ts": "3edd5e5964417c7c14b8cf06e9e6292fd36921196e4afe44a7092acfd60aadcc",
+    "design-capture/core/index.ts": "920c6c20b3084d6adefa7b39f6abba90f2490fc4cddfdbf608873d917d3ff12f",
+    "design-capture/core/inspiration.ts": "5dcb95423c428881dfc0455bb0ab982709d032204ec0e7557ce4030a630610ba",
+    "design-capture/core/look.ts": "1a391792065cc1bf369c7f9b1859542b27284a6de0375376640af22b22f15002",
+    "design-capture/core/measured-tokens.ts": "7488f4e54adfb8e7c7c947a1041e93b8015eec82e8ff24d9c598e713d56ed90b",
+    "design-capture/core/redaction.ts": "6ad3723713c16c541af025ca324500a9354dea289458abe8a765d6331a457a02",
+    "design-capture/core/shown-fonts.ts": "77ff0d1f285c43f1f38a46c6d5744fb89eefbe9f736bbf908fd8d635abf00067",
+    "design-capture/core/styles-view.ts": "6ea36245d0eed224011b6bdc321e09f332f81e76d29a8917253fbee09e18363e"
+  }
+}

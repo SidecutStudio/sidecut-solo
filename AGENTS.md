@@ -24,7 +24,8 @@ Sidecut Solo is an engineering workflow plugin for AI coding agents. Preserve it
 | `npm run types` | Check TypeScript types. |
 | `npm run package` | Build the local installable archive without publishing. |
 | `npm run check` | Run formatting, types, style, tests, package and generated-output checks. |
-| `npm run build` | Build the MCP server and helper bundle (`solo.mjs`). |
+| `npm run build` | Build the MCP server, helper bundle (`solo.mjs`) and capture script (`capture-styles.cjs`). |
+| `npm run engines` | Refresh `src/engines` from the release `engines.json` pins and update its lock. |
 | `npm run stage:cli` | Stage the optional read-only standalone `solo` CLI in a new directory. |
 | `npm run style` | Check the Sidecut plugin standard. |
 | `npm run eval` | Run behavioural evals with Claude Code (explicit, may use model credits). |

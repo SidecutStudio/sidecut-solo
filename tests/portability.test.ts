@@ -41,6 +41,7 @@ const SCANNED = [
 const SKIPPED = [
   `${plugin}/scripts/server.mjs`,
   `${plugin}/scripts/solo.mjs`,
+  `${plugin}/scripts/capture-styles.cjs`,
   `${plugin}/scripts/THIRD_PARTY_LICENSES.txt`,
   'tests/portability.test.ts',
 ];

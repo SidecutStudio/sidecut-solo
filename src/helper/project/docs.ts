@@ -220,8 +220,9 @@ export function docsCheck(repo: string, options: { oneSentencePerLine?: boolean 
 
   const settings = load(root).config;
   const protectedPaths = settings.protected_paths ?? [];
-  // solo-plan creates the plans folder with the first saved plan, so a doc may name it before then.
+  // solo-plan and solo-design-spec create their folders on first save, so a doc may name them before then.
   const plansDir = normalize(settings.plans_dir || 'docs/plans').replace(/\/$/, '');
+  const specsDir = normalize(settings.specs_dir || 'docs/specs').replace(/\/$/, '');
   const docs = files.filter(
     (file) =>
       DOC.test(file) &&
@@ -231,7 +232,13 @@ export function docsCheck(repo: string, options: { oneSentencePerLine?: boolean 
   );
   const exists = (path: string) => {
     const clean = normalize(path).replace(/\/$/, '');
-    return known.has(clean) || dirs.has(clean) || clean === '.' || clean === plansDir;
+    return (
+      known.has(clean) ||
+      dirs.has(clean) ||
+      clean === '.' ||
+      clean === plansDir ||
+      clean === specsDir
+    );
   };
   const matchesGlob = (glob: string) => {
     const pattern = globRegex(glob.replace(/\/$/, ''));

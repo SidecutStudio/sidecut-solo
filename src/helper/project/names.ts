@@ -7,12 +7,14 @@ import { git } from '../git/git.ts';
 import { pluginRoot } from '../git/paths.ts';
 import { load, repoRoot } from '../settings/config.ts';
 
-/** Current Solo skills (0.64.0). */
+/** Current Solo skills (0.67.0). */
 const SOLO_SKILLS = [
   'solo',
   'solo-decide',
   'solo-research',
   'solo-plan',
+  'solo-design-spec',
+  'solo-delegate',
   'solo-build',
   'solo-debug',
   'solo-list-work',
@@ -148,7 +150,7 @@ const RETIRED_SETTINGS: [string, string][] = [
 ];
 // `solo-workflow` stays current in these: the AGENTS.md marker block, the worktree owner file, and
 // the task-record and log directories in Git's common directory and the state directory.
-const CURRENT_AFTER = /^(?::start|:end|-owner| marker|\/(?:TASK|<task>))/;
+const CURRENT_AFTER = /^(?::start|:end|-owner| marker|\/(?:TASK|<task>|hand-offs\/))/;
 const CURRENT_DIR = /(?:\.git\/|state\/|\)\/|_HOME\/|\$\{?[A-Z_]*STATE[A-Z_]*\}?\/)$/;
 
 type Finding = { file: string; line: number; found: string; use: string };

@@ -37,6 +37,7 @@ export const PERSONAL_KEYS = new Set([
   'deep_review_rounds',
   'voice_guide',
   'plans_dir',
+  'specs_dir',
   'detail',
   'commit_style',
   'packs',
@@ -62,6 +63,7 @@ export const KEYS: Record<string, Kind> = {
   deep_review_rounds: 'number',
   voice_guide: 'string',
   plans_dir: 'string',
+  specs_dir: 'string',
   detail: 'string',
   commit_style: 'string',
   integrations: 'table',
@@ -98,6 +100,7 @@ export const KEY_ARRIVALS: Record<string, { template: number; release: string }>
   deep_review_tier: { template: 2, release: '0.61.0' },
   agy_review_model: { template: 2, release: '0.61.0' },
   publication_effect: { template: 3, release: '0.66.0' },
+  specs_dir: { template: 4, release: '0.67.0' },
 };
 /** The current settings template version: the newest key's. */
 export const TEMPLATE_VERSION = Math.max(...Object.values(KEY_ARRIVALS).map((a) => a.template));
@@ -159,6 +162,7 @@ type Settings = {
   deep_review_rounds?: number;
   voice_guide?: string;
   plans_dir?: string;
+  specs_dir?: string;
   detail?: string;
   commit_style?: string;
   integrations?: Record<string, string>;
@@ -270,10 +274,14 @@ export function settingProblems(
         key,
         `${name}: [integrations] accepts nonempty strings for ${INTEGRATIONS.join(', ')}`,
       ]);
-    } else if (key === 'plans_dir' && REPO_LAYERS.has(name) && outsideRepo(root, value as string)) {
+    } else if (
+      (key === 'plans_dir' || key === 'specs_dir') &&
+      REPO_LAYERS.has(name) &&
+      outsideRepo(root, value as string)
+    ) {
       found.push([
         key,
-        `${name}: a 'plans_dir' outside the repo belongs in a local or personal file, not the team's settings`,
+        `${name}: a '${key}' outside the repo belongs in a local or personal file, not the team's settings`,
       ]);
     } else if (kind === 'number' && !(Number.isInteger(value) && (value as number) >= 1)) {
       found.push([key, `${name}: '${key}' must be a whole number of at least 1`]);
@@ -284,7 +292,7 @@ export function settingProblems(
   return found;
 }
 
-/** True when a `plans_dir` would land outside the checkout: `~`, an absolute, drive or UNC path, or `..` past the root. */
+/** True when a `plans_dir` or `specs_dir` would land outside the checkout: `~`, an absolute, drive or UNC path, or `..` past the root. */
 function outsideRepo(root: string, value: string): boolean {
   const path = value.replace(/\\/g, '/');
   if (path.startsWith('~') || isAbsolute(path) || /^[A-Za-z]:/.test(path)) return true;
@@ -462,10 +470,10 @@ export function load(repo: string): Loaded {
     const bad = new Set(issues.map(([key]) => key));
     for (const [key, value] of Object.entries(data)) {
       if (bad.has(key)) continue;
-      // An empty plans_dir is the template's way of saying "the default": it never hides a lower layer's.
+      // An empty plans_dir or specs_dir is the template's way of saying "the default": it never hides a lower layer's.
       // So does an empty pin: it says "no pin, the tier picks".
       if (
-        (key === 'plans_dir' || Object.values(PIN_KEYS).includes(key)) &&
+        (key === 'plans_dir' || key === 'specs_dir' || Object.values(PIN_KEYS).includes(key)) &&
         !(value as string).trim()
       )
         continue;

@@ -6,10 +6,11 @@
   "scripts": {
     "fix": "biome check --write .",
     "test": "vitest run",
-    "types": "tsc --noEmit",
+    "types": "tsc --noEmit && tsc --noEmit -p scripts/tsconfig.capture.json",
     "package": "node scripts/package.ts",
-    "check": "biome check . && tsc --noEmit && npm run style && npm test && knip && node scripts/package.ts --verify && node scripts/build-server.ts --check && node scripts/build-helper.ts --check && sidecut-version --check",
-    "build": "node scripts/build-server.ts && node scripts/build-helper.ts",
+    "check": "biome check . && tsc --noEmit && tsc --noEmit -p scripts/tsconfig.capture.json && npm run style && npm test && knip && node scripts/package.ts --verify && node scripts/build-server.ts --check && node scripts/build-helper.ts --check && node scripts/build-capture.ts --check && node scripts/engines.ts && sidecut-version --check",
+    "build": "node scripts/build-server.ts && node scripts/build-helper.ts && node scripts/build-capture.ts",
+    "engines": "node scripts/engines.ts --install",
     "stage:cli": "node scripts/stage-cli.ts",
     "style": "sidecut-check",
     "eval": "node scripts/eval.mjs"
@@ -19,8 +20,10 @@
     "@modelcontextprotocol/server": "2.4.0",
     "@types/node": "26.6.11",
     "esbuild": "0.28.2",
+    "fflate": "0.8.3",
     "knip": "6.51.1",
     "lefthook": "2.2.4",
+    "playwright-core": "1.66.0",
     "sidecut-agentskills": "github:SidecutStudio/sidecut-agentskills#v3.2.0",
     "smol-toml": "1.9.1",
     "typescript": "7.0.2",
@@ -28,7 +31,7 @@
     "yaml": "2.9.1",
     "zod": "4.6.7"
   },
-  "version": "0.66.39",
+  "version": "0.67.0",
   "sidecut": {
     "links": {
       "ui.shadcn.com": "solo-build checks shadcn/ui registry items against the framework's docs.",
@@ -43,7 +46,10 @@
       "REPO_SYNC scripts/release.ts": "The pinned Sidecut Agentskills workflow supplies the shared release publisher.",
       "ANTIGRAVITY_SYNC plugins/sidecut-solo/mcp_config.json": "Antigravity loads get_settings, get_work_state and get_pr_checks eagerly; sidecut-sync doesn't carry a tools list yet.",
       "PLUGIN_ENTRY_UNEXPECTED plugins/sidecut-solo/.plugin": "Neutral plugin manifest, as vercel/vercel-plugin ships beside its host manifests.",
-      "PLUGIN_ENTRY_UNEXPECTED plugins/sidecut-solo/.cursor-plugin": "Cursor plugin manifest, as vercel/vercel-plugin ships. Cursor gets the skills only."
+      "PLUGIN_ENTRY_UNEXPECTED plugins/sidecut-solo/.cursor-plugin": "Cursor plugin manifest, as vercel/vercel-plugin ships. Cursor gets the skills only.",
+      "REPO_ENTRY_UNEXPECTED .gitattributes": "Keeps src/engines byte for byte on every checkout, so the engines check compares them with the release's hashes on Windows too.",
+      "REPO_ENTRY_UNEXPECTED engines.json": "Pins the design-capture engine (registry, release tag, items) at the repo root, where npm run engines installs from and Sidecut Home's drift reads it.",
+      "LEAK_LINK engines.json": "Development-only pin to the design-capture engine registry; engines.json is not shipped in the installed plugin."
     }
   },
   "engines": {

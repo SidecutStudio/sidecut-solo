@@ -98,7 +98,7 @@ const INSTRUCTIONS = [/(^|\/)(AGENTS|CLAUDE|GEMINI)\.md$/, /(^|\/)packs\/(.+\/)?
 export const SETTINGS_FILE = /^(\.solo\/config|solo-workflow)\.toml$/;
 /** Settings keys that change no merge, check or review guard: writing, plans, integrations and the
  * packs Solo reads (a pack is checked against the diff, never a gate). */
-const NON_GUARD_KEYS = new Set(['voice_guide', 'plans_dir', 'detail', 'commit_style']);
+const NON_GUARD_KEYS = new Set(['voice_guide', 'plans_dir', 'specs_dir', 'detail', 'commit_style']);
 const NON_GUARD_TABLES = new Set(['packs', 'integrations']);
 
 /** A settings file's text before and after the change; null where the file doesn't exist. */

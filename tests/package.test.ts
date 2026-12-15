@@ -121,6 +121,7 @@ const USER_INPUT_POINTERS = [
   'skills/solo-build/SKILL.md',
   'skills/solo-decide/SKILL.md',
   'skills/solo-shape-domain/SKILL.md',
+  'skills/solo-design-spec/SKILL.md',
   'skills/solo-decide/references/bake-off.md',
   'skills/solo-decide/references/directions.md',
   'skills/solo-setup/SKILL.md',

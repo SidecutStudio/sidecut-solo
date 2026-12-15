@@ -252,6 +252,34 @@ describe('settings', () => {
     expect(load(repo).config.plans_dir).toBe('/shared/plans');
   });
 
+  test('config reads specs_dir from the repo, local and personal files and drops empty values', () => {
+    const { repo } = makeRepo();
+    write(repo, { '.solo/config.toml': 'specs_dir = "docs/specs"\n' });
+    const shared = JSON.parse(cli(['--repo', repo, 'config']).stdout);
+    expect(shared.config.specs_dir).toBe('docs/specs');
+    expect(shared.problems).toEqual([]);
+    write(repo, { '.solo/config.local.toml': 'specs_dir = "~/work/specs"\n' });
+    expect(load(repo).config.specs_dir).toBe('~/work/specs');
+    const preferences = join(process.env.HOME as string, '.config', 'solo');
+    write(preferences, { 'preferences.toml': 'specs_dir = "/shared/specs"\n' });
+    write(repo, { '.solo/config.local.toml': 'specs_dir = " "\n' });
+    expect(load(repo).config.specs_dir).toBe('docs/specs');
+    write(repo, { '.solo/config.toml': 'specs_dir = "~/work/specs"\n' });
+    const refused = load(repo);
+    expect(refused.problems.join(' ')).toContain(
+      "a 'specs_dir' outside the repo belongs in a local or personal file",
+    );
+    expect(refused.config.specs_dir).toBe('/shared/specs');
+    write(repo, { '.solo/config.toml': 'specs_dir = ""\n' });
+    expect(load(repo).config.specs_dir).toBe('/shared/specs');
+    write(preferences, { 'preferences.toml': '' });
+    const empty = load(repo);
+    expect(empty.problems).toEqual([]);
+    expect(empty.config.specs_dir).toBeUndefined();
+    write(repo, { '.solo/config.toml': 'specs_dir = 3\n' });
+    expect(load(repo).problems.join(' ')).toContain("'specs_dir' must be a string");
+  });
+
   test('review takes auto, deep or light', () => {
     const { repo } = makeRepo();
     write(repo, { '.solo/config.toml': 'review = "always"\nreview_model = "haiku"\n' });
