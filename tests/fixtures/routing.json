@@ -327,6 +327,44 @@
           "owner": "solo-review-screens"
         }
       ]
+    },
+    "solo-design-spec": {
+      "requests": [
+        {
+          "request": "Write a design spec for the waitlist before we build it"
+        },
+        {
+          "request": "Turn these mockups into a spec another agent can build from"
+        },
+        {
+          "request": "Write the requirements and acceptance examples for the owner dashboard"
+        }
+      ],
+      "negatives": [
+        {
+          "request": "Order the waitlist work into steps with a check for each",
+          "owner": "solo-plan"
+        }
+      ]
+    },
+    "solo-hand-off": {
+      "requests": [
+        {
+          "request": "Hand off the owner list spec to another agent to build"
+        },
+        {
+          "request": "Delegate building this spec to a subagent and check what it delivers"
+        },
+        {
+          "request": "The builder sent questions about the spec, answer them and keep it going"
+        }
+      ],
+      "negatives": [
+        {
+          "request": "lfg, take the waitlist bug all the way to a merged PR hands off",
+          "owner": "solo"
+        }
+      ]
     }
   }
 }

@@ -13007,6 +13007,8 @@ var SOLO_SKILLS = [
   "solo-decide",
   "solo-research",
   "solo-plan",
+  "solo-design-spec",
+  "solo-hand-off",
   "solo-build",
   "solo-debug",
   "solo-list-work",

@@ -33,6 +33,8 @@ Verify claimed provider outcomes before reporting them. Report decisions, skippe
 | solo-research | Report outside evidence with source links and dates. |
 | solo-plan | Produce ordered steps and acceptance checks without implementation. |
 | solo-shape-domain | Settle names, states, routes and folder layout before code spreads them, and propose restructures without moving files. |
+| solo-design-spec | Write one maintained spec of observable behaviour and appearance: numbered requirements with a source status, coverage of screens and routes, acceptance examples, numbered open questions and decisions. |
+| solo-hand-off | Hand spec requirements to another agent with a self-contained prompt, route its questions and decisions back into the spec, and check its work against acceptance and held-out examples. |
 | solo-build | Implement scoped working slices, meaningful checks and product-system designs. |
 | solo-debug | Reproduce failures and test explanations without fixing them. |
 | solo-list-work | Inspect branches, worktrees, dirty files, PRs, checks and preservation risks without mutation. |

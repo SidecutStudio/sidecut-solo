@@ -7,12 +7,14 @@ import { git } from '../git/git.ts';
 import { pluginRoot } from '../git/paths.ts';
 import { load, repoRoot } from '../settings/config.ts';
 
-/** Current Solo skills (0.64.0). */
+/** Current Solo skills (0.67.0). */
 const SOLO_SKILLS = [
   'solo',
   'solo-decide',
   'solo-research',
   'solo-plan',
+  'solo-design-spec',
+  'solo-hand-off',
   'solo-build',
   'solo-debug',
   'solo-list-work',

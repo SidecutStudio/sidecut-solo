@@ -38,7 +38,7 @@ When a research, planning or read-only brief turns into build work, say so befor
 
 ## Split independent work
 
-Split only when pieces need neither each other's files nor results and delegation is allowed. A small change stays with one agent.
+Split only when pieces need neither each other's files nor results and delegation is allowed. A small change stays with one agent. When a worker builds from a written spec, `solo-hand-off` writes its prompt and runs the question-and-check loop; the steps below still apply.
 
 1. Give workers one shared brief in scratch space for substantial parallel work. A single read-only worker can receive its brief directly.
 2. Include the goal, granted permissions, verified facts, interfaces, repository rules, checks, ownership and stopping conditions. Say whether proposing or making follow-ups is in scope. For a worker that runs the helper or delivers, paste the paragraph `solo brief` prints for its repo. It carries the absolute launcher path, so it is the worker's one source for that path.
