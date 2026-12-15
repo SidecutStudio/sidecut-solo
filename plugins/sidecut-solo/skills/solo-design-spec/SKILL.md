@@ -1,6 +1,6 @@
 ---
 name: solo-design-spec
-description: "Writes a design spec: what a feature or screen must do and look like, as numbered requirements with acceptance examples. Use when the user asks for a spec, a design spec or requirements before building, wants a spec another agent can build from, or a spec revised after questions. Not for picking a look (use solo-decide), naming routes (use solo-shape-domain) or step order (use solo-plan)."
+description: "Writes a design spec: what a feature or screen must do and look like, as numbered requirements with acceptance examples. Use when the user asks for a spec, design spec or requirements before building, turns mockups into requirements, or revises a spec after questions. Not for picking a look (use solo-decide), naming routes (use solo-shape-domain) or step order (use solo-plan)."
 argument-hint: "[feature, screen or existing spec]"
 allowed-tools:
   - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" config *)
@@ -25,7 +25,7 @@ For a revision after builder questions or a verifier's findings, go straight to 
 6. When appearance is in scope, record each target screen as Record screens below says. Screenshots alone make a builder redraw by eye.
 7. Fill Coverage with every screen and route the change touches, each covered, excluded or open. Write acceptance examples for every requirement whose result a person would notice, including the failure cases.
 8. Number each unknown and each guess that would matter if wrong as an open question with a recommended answer. Never fill a gap with an invented feature.
-9. Check the spec against Done when, then show the user its scope lines, open questions and coverage. Hand it to `solo-plan` to order the work, or to `solo-hand-off` when another agent will build it.
+9. Check the spec against Done when, then show the user its scope lines, open questions and coverage. Hand it to `solo-plan` to order the work, or to `solo-delegate` when another agent will build it.
 
 ## Save the spec
 
@@ -68,11 +68,9 @@ An answer that lives only in a prompt to a builder never reaches whoever checks 
 
 ## Red flags
 
-Learned in Reference Rebuild, whose spec this one follows.
-
-- Writes "screens only" or "the API stays" into scope when the user never said so (Reference Rebuild).
-- Hands over screenshots with no measured values, so the builder redraws by eye (Reference Rebuild).
-- Answers an open question only in the builder's prompt, so the checker tests something else (Reference Rebuild).
+- Writes "screens only" or "the API stays" into scope when the user never said so.
+- Hands over screenshots with no measured values, so the builder redraws by eye.
+- Answers an open question only in the builder's prompt, so the checker tests something else.
 
 ## Rationalizations
 

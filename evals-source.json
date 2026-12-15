@@ -1,11 +1,11 @@
 {
   "note": "These folders are generated. Edit them at their source and sync, or delete this file to own them here.",
-  "commit": "24abcea9d774bacf9d0afff141846827458145f9",
+  "commit": "a9806f6cd2b5f51ff4f12a84efe49a9b6dc0c8b8",
   "copies": [
     {
       "path": "evals",
       "from": "triggers/sidecut-solo",
-      "hash": "sha256-21133ec5308cae4ad2a7676a53a123897e4f901f676f9096c9518d7929bd2672"
+      "hash": "sha256-b298c8e3ed097b9e7b4f3647b04b177df118b535d3fa5e24bfa54cdba3c9282d"
     }
   ]
 }

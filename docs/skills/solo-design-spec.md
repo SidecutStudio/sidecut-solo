@@ -7,7 +7,7 @@ Writes down what a feature or screen must do and look like, precisely enough tha
 ## When to reach for it
 
 - "write a design spec for the waitlist before we build it"
-- "turn these mockups into a spec another agent can build from"
+- "turn these mockups into a design spec with acceptance examples"
 - "the builder asked three questions, revise the spec"
 
 Not for picking between looks (`solo-decide`), naming things and routes (`solo-shape-domain`) or ordering the work (`solo-plan`).

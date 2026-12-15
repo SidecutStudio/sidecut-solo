@@ -5,7 +5,7 @@ import { PLUGIN } from './package-rules.ts';
 
 // Keep the descriptions within the total context budget: 3,645 characters through 0.47.x, raised in
 // 0.48.0 for solo-shape-domain's description and the request words three others gained, and in 0.67.0
-// for solo-design-spec and solo-hand-off. Raise it only for a new skill.
+// for solo-design-spec and solo-delegate. Raise it only for a new skill.
 const BUDGET = 4700;
 
 test('all skill descriptions together stay within the budget', async () => {

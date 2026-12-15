@@ -14,7 +14,7 @@ const SOLO_SKILLS = [
   'solo-research',
   'solo-plan',
   'solo-design-spec',
-  'solo-hand-off',
+  'solo-delegate',
   'solo-build',
   'solo-debug',
   'solo-list-work',

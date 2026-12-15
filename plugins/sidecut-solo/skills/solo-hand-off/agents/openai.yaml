@@ -1,7 +1,0 @@
-interface:
-  display_name: "Hand off"
-  short_description: "Hands a spec to another agent to build, with a prompt it can act on cold and a fixed way to report back."
-  icon_small: "../../assets/icon.png"
-  icon_large: "../../assets/icon.png"
-  brand_color: "#FF6B00"
-  default_prompt: "Use $solo-hand-off to hand a spec to another agent to build, with a prompt it can act on cold and a fixed way to report back."

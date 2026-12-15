@@ -1,4 +1,4 @@
-# Hand off
+# Delegate
 
 ## What it does
 

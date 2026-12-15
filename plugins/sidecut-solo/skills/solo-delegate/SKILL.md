@@ -1,15 +1,14 @@
 ---
-name: solo-hand-off
-description: "Hands a spec to another agent to build, with a prompt it can act on cold and a fixed way to report back. Use when the user wants another agent, session or subagent to build from a spec, asks to hand off or delegate a feature, or the builder sent questions or finished a slice. Not for writing the spec (use solo-design-spec) or a hands-off run to merge (use solo)."
+name: solo-delegate
+description: "Gives part of a spec to another agent to build, with a prompt it can act on cold and a fixed way to report back. Use when the user wants a subagent or another session to build from a spec, asks to delegate a feature, or the builder sent questions or finished a slice. Not for writing the spec (use solo-design-spec) or an lfg run to merge (use solo)."
 argument-hint: "[spec and the areas to hand off]"
 allowed-tools:
   - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" config *)
   - Bash(sh "${CLAUDE_PLUGIN_ROOT}/scripts/solo" brief *)
-  - Bash(git rev-parse *)
   - mcp__plugin_sidecut-solo_solo__get_settings
 ---
 
-# Hand off
+# Delegate
 
 Start project work with `get_settings` as `references/settings.md` from the loaded plugin root says.
 
@@ -61,11 +60,9 @@ When every handed-off requirement passes, deliver the builder's branch through `
 
 ## Red flags
 
-Learned in Reference Rebuild, whose hand-off this one follows.
-
-- Tells the builder to "work as long as you can", and it polishes one helper while nothing becomes usable (Reference Rebuild).
-- Checks the build only against the examples the builder saw (Reference Rebuild).
-- Answers a builder question in a message and never in the spec (Reference Rebuild).
+- Tells the builder to "work as long as you can", and it polishes one helper while nothing becomes usable.
+- Checks the build only against the examples the builder saw.
+- Answers a builder question in a message and never in the spec.
 
 ## Rationalizations
 

@@ -334,7 +334,7 @@
           "request": "Write a design spec for the waitlist before we build it"
         },
         {
-          "request": "Turn these mockups into a spec another agent can build from"
+          "request": "Turn these mockups into a design spec with acceptance examples"
         },
         {
           "request": "Write the requirements and acceptance examples for the owner dashboard"
@@ -347,10 +347,10 @@
         }
       ]
     },
-    "solo-hand-off": {
+    "solo-delegate": {
       "requests": [
         {
-          "request": "Hand off the owner list spec to another agent to build"
+          "request": "Hand the owner list spec to another agent to build"
         },
         {
           "request": "Delegate building this spec to a subagent and check what it delivers"
