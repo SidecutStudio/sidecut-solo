@@ -164,3 +164,14 @@ test('swapping two descriptions fails the floor, so the check measures the descr
   });
   expect(failing).toBe(true);
 });
+
+test('backend and full-stack specs reach design spec first without a mockup', () => {
+  const requests = [
+    'Write a backend architecture spec for a webhook with no screens',
+    'Write a full-stack design spec covering API contracts and data ownership',
+  ];
+  expect(rank(skillTexts(), requests).map((matches) => matches[0])).toEqual([
+    'solo-design-spec',
+    'solo-design-spec',
+  ]);
+});

@@ -75,12 +75,25 @@ Owner list: page title, count, then the table; the export button sits right of t
 
 States: field focus ring from the tokens, disabled button at 50% opacity, error text in the danger colour role under the field. Measured values for each screen are in the files listed under Screens.
 
+## Architecture
+
+D-4 (R-1.1, R-1.2, R-2.2). The public form sends the address to the waitlist service. The service validates it, commits the entry and returns its position. Only the service reads the store. It checks the owner session before reading rows for export.
+
+## Data
+
+The service owns the entries. A unique trimmed, lowercase address maps to one immutable position and a UTC join time. Allocate the next position and insert in one transaction. A concurrent duplicate reads the winning position. An aborted transaction consumes no position.
+
+## Operations
+
+Before enforcing uniqueness, check existing rows for collisions. Block rollout on a collision and keep the old version serving until the owner resolves it. Preserve the old read format for rollback. Count write failures without logging addresses. If the response is lost, retry with the same address to recover the committed position.
+
 ## Interfaces
 
 POST /api/waitlist with {"email": "ana@example.com"}
 - 201 {"position": 129} for a new email
 - 200 {"position": 12, "existing": true} for an email already on the list
 - 422 {"error": "invalid_email"} for a malformed email
+- 503 {"error": "unavailable"} if the write fails
 
 GET /api/waitlist.csv returns text/csv for the owner, 404 for anyone else.
 
@@ -94,6 +107,9 @@ A seeded waitlist of three entries: ana@example.com (#1), ben@example.com (#2), 
 | --- | --- | --- |
 | Launch page signup form | covered | R-1.1, R-1.2 |
 | /waitlist | covered | R-2.1, R-2.2 |
+| POST /api/waitlist and entry store | covered | R-1.1, R-1.2, A-8 to A-10 |
+| GET /api/waitlist.csv | covered | R-2.2, A-7, A-11 |
+| Migration | covered | D-4, A-12 |
 | Email confirmation | excluded | the user's decision: no email for now |
 
 ## Acceptance examples
@@ -107,6 +123,11 @@ A seeded waitlist of three entries: ana@example.com (#1), ben@example.com (#2), 
 | A-5 | R-2.1 | signed out | open /waitlist | sign-in, then back on /waitlist |
 | A-6 | R-2.1 | signed in as non-owner | open /waitlist | not-found page |
 | A-7 | R-2.2 | owner, seeded list | press Export CSV | file with header and rows #1 to #3 in order |
+| A-8 | R-1.2 | seeded list | submit Dana and dana at example.com concurrently | one 201 and one 200, both position 4, four rows after restart |
+| A-9 | R-1.2 | commit succeeds, response lost | retry the same email | 200, original position, no new row |
+| A-10 | R-1.1 | store rejects the insert | submit valid email | 503, no new row, failure count rises by one |
+| A-11 | R-2.2 | non-owner | request CSV directly | 404, no addresses returned |
+| A-12 | D-4 | existing addresses differ only by case | run migration check | rollout stops, both rows unchanged |
 
 ## Screens
 
@@ -126,6 +147,7 @@ A seeded waitlist of three entries: ana@example.com (#1), ben@example.com (#2), 
 - D-1 (answers O-1): no live update; the user said reload is enough. Settles R-2.1.
 - D-2 (answers O-2): CSV export, the user's choice. Adds R-2.2.
 - D-3: no confirmation email, the user's decision. Excludes the email screen.
+- D-4: the owner chose a single transactional store over a queue so the response can include a committed position. Joins wait for the write. Covers R-1.1 and R-1.2.
 
 ## Differences by design
 

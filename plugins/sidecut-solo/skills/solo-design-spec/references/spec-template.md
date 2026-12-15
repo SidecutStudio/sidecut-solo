@@ -41,6 +41,18 @@ Fidelity: <how closely behaviour and appearance must match the reference, and ho
 
 <Layout of each screen, its regions and how they relate; type, colour roles and spacing; how it changes at phone width; hover, focus, loading, empty and error states; motion; accessibility. With appearance in scope, point at the screenshots below for the measured values.>
 
+## Architecture
+
+<Current and proposed boundaries, owners, trust checks and the path of a request or event. Link each choice and trade-off to D-n and R-n.>
+
+## Data
+
+<Source of truth, records, keys, relationships, invariants, atomic writes, concurrency, retention and access.>
+
+## Operations
+
+<Compatibility, migration and rollback, retry limits, failure signals and recovery checks. Identify any open targets.>
+
 ## Interfaces
 
 <Each API request and response, event or file format a client or another system relies on, with a neutral example. Status codes and error shapes a client sees. Leave out internal calls.>
@@ -51,9 +63,9 @@ Fidelity: <how closely behaviour and appearance must match the reference, and ho
 
 ## Coverage
 
-| Screen or route | Status | Notes |
+| Screen, service, interface, store or job | Status | Notes |
 | --- | --- | --- |
-| <name or /path> | <covered, excluded or open> | <requirements, or the decision behind an exclusion> |
+| <component or path> | <covered, excluded or open> | <R-n and A-n, or reason for exclusion> |
 
 ## Acceptance examples
 

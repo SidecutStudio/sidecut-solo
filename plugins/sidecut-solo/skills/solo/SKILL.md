@@ -24,7 +24,7 @@ For project requests, call `get_settings` for the target checkout before the han
 | Design a new page, site, visual identity or product section | `solo-decide` |
 | Check outside facts and current documentation | `solo-research` |
 | Find an unexplained failure's cause | `solo-debug` |
-| Write what a feature or screen must do and look like, as a spec | `solo-design-spec` |
+| Write a full-stack, backend or screen spec with architecture and acceptance examples | `solo-design-spec` |
 | Sequence settled work with checks | `solo-plan` |
 | Hand a spec to another agent to build, and check what comes back | `solo-delegate` |
 | Name things, shape a new area, plan routes or restructure folders | `solo-shape-domain` |

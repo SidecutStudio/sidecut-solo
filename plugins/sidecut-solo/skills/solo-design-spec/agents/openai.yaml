@@ -1,7 +1,7 @@
 interface:
   display_name: "Design spec"
-  short_description: "Writes a design spec: what a feature or screen must do and look like, as numbered requirements with acceptance examples."
+  short_description: "Writes a full-stack design spec covering architecture, APIs, data, screens and acceptance examples."
   icon_small: "../../assets/icon.png"
   icon_large: "../../assets/icon.png"
   brand_color: "#FF6B00"
-  default_prompt: "Use $solo-design-spec to write a design spec: what a feature or screen must do and look like, as numbered requirements with acceptance examples."
+  default_prompt: "Use $solo-design-spec to write a full-stack design spec covering architecture, APIs, data, screens and acceptance examples."

@@ -2,6 +2,8 @@
 
 ## [0.67.2] - 2026-12-15
 
+Design specs now trace full-stack requests through services, data and recovery. Backend-only work can skip screenshots.
+
 Screen reviews and product tests can use agent-browser or Playwright CLI for the same walkthrough, from the first interaction through screenshot inspection and a reload.
 
 ## [0.67.1] - 2026-12-14
