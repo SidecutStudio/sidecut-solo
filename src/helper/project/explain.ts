@@ -8,6 +8,7 @@ import {
   KEYS,
   LAYERS,
   type Loaded,
+  MAIN_LOCAL,
   PERSONAL_FILE,
 } from '../settings/config.ts';
 import { templatePath } from '../settings/settings-file.ts';
@@ -30,6 +31,7 @@ type Explained = {
 const LAYER_SOURCES: [Source, string][] = [
   ['personal', PERSONAL_FILE],
   ['repo', LAYERS[0]],
+  ['local', MAIN_LOCAL],
   ['local', LAYERS[1]],
 ];
 

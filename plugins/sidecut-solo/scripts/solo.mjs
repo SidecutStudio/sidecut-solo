@@ -9210,6 +9210,7 @@ function reviewLevel(paths, lines, policy = "auto", diff = "", {
 
 // src/helper/settings/config.ts
 var LAYERS = [".solo/config.toml", ".solo/config.local.toml"];
+var MAIN_LOCAL = "main worktree .solo/config.local.toml";
 var OLD_LAYERS = ["solo-workflow.toml", "solo-workflow.local.toml"];
 var REPO_LAYERS = /* @__PURE__ */ new Set([".solo/config.toml"]);
 var MERGE_POLICIES = ["ask", "when-green", "never"];
@@ -9487,7 +9488,7 @@ function load(repo) {
   const sources = /* @__PURE__ */ Object.create(null);
   const accepted = [];
   const primary = gitRepo && primaryCheckout(root);
-  const inherited = "main worktree .solo/config.local.toml";
+  const inherited = MAIN_LOCAL;
   const choices = /* @__PURE__ */ new Set([
     "review_tier",
     "deep_review_tier",
@@ -14296,6 +14297,7 @@ function apply(root, plan) {
 var LAYER_SOURCES = [
   ["personal", PERSONAL_FILE],
   ["repo", LAYERS[0]],
+  ["local", MAIN_LOCAL],
   ["local", LAYERS[1]]
 ];
 function meanings(text = readFileSync12(templatePath(), "utf8")) {
