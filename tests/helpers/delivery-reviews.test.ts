@@ -170,7 +170,19 @@ describe('saved reviews and stacked PRs', () => {
       expect(saveAt(repo, 'deep', '0').code).toBe(0);
     }
     commit(repo, 'r3.ts', '3\n', 'round 3');
-    expect(saveAt(repo, 'deep', '0', ['--owner-approved', 'One more full round']).code).toBe(0);
+    const consent = ['--owner-approved', 'One more full round'];
+    expect(saveAt(repo, 'deep', '0', consent).stderr).toContain('--round-reason');
+    for (const invalid of [
+      '?',
+      '<reason>',
+      '<why the full change needs review>',
+      'One more full round',
+    ]) {
+      expect(saveAt(repo, 'deep', '0', [...consent, '--round-reason', invalid]).code).toBe(2);
+    }
+    const reason = 'New retry path changes how pending writes are recovered';
+    const extra = saveAt(repo, 'deep', '0', [...consent, '--round-reason', reason]);
+    expect(JSON.parse(extra.stdout).review.owner_approval.round_reason).toBe(reason);
     expect(inlineMerge(repo).code).toBe(0);
   });
 
@@ -189,6 +201,7 @@ describe('saved reviews and stacked PRs', () => {
       file,
       JSON.stringify({
         ...{ head, reviewer: 'user', notes: 'x', blocking_findings: 0, level: 'standard' },
+        round_reason: 42,
         owner_approval: { words: 'Ship it', at: '2026-01-01T00:00:00Z', decision: 'anything' },
       }),
     );
@@ -405,6 +418,9 @@ describe('deep review rounds', () => {
     fix(repo);
     const ready = preflight();
     expect(ready.stderr).toContain('deep_review_rounds allows (1)');
+    expect(ready.stderr).toContain(count + ' blocker or major findings');
+    expect(ready.stderr).toContain('file changed');
+    expect(ready.stderr).toContain('--round-reason');
     expect(ready.code).toBe(2);
   });
 
@@ -588,6 +604,9 @@ describe('deep review rounds', () => {
         ...['--repo', repo, 'review', '--reviewed-head', inventory(repo).head],
         ...['--reviewer', 'independent', '--level', level, '--review-notes', 'Read the change'],
         ...['--blocking-findings', count, '--owner-approved', words],
+        ...(!scope && count === '0'
+          ? ['--round-reason', 'Fixes changed the guard shared by all callers']
+          : []),
         ...(scope ? ['--scope', scope] : []),
       ]);
     fix(repo);
@@ -614,6 +633,7 @@ describe('deep review rounds', () => {
     expect(save(repo, 'deep', '0').stderr).toContain('3 deep review rounds');
     const fourth = approved('deep', '0', 'One more full round');
     expect(fourth.code).toBe(0);
+    expect(JSON.parse(fourth.stdout).review.owner_approval.round_reason).toContain('guard shared');
     expect(JSON.parse(fourth.stdout).deep_rounds).toEqual({ used: 4, cap: 3 });
     expect(JSON.parse(fourth.stdout).owner_approval.overrode).toContain('past deep_review_rounds');
     fix(repo);

@@ -301,6 +301,10 @@ const COMMANDS: Record<string, Spec> = {
         required: true,
         about: 'how many blocker or major findings are unresolved, as a whole number (0 when none)',
       },
+      'round-reason': {
+        kind: 'string',
+        about: 'why an extra whole deep round is needed after the limit',
+      },
       'owner-approved': {
         kind: 'string',
         about:
@@ -1135,6 +1139,7 @@ async function main(argv: string[]): Promise<number> {
         repo,
         {
           ...inlineReview(args),
+          round_reason: args['round-reason'] as string | undefined,
           level: args.level as string,
           scope: args.scope as string | undefined,
           model: args.model as string | undefined,
