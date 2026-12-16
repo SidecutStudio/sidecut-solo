@@ -4,11 +4,12 @@ import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { parse } from 'smol-toml';
-import { git } from '../git/git.ts';
+import { git, primaryCheckout } from '../git/git.ts';
 import { PIN_KEYS, TIERS } from '../project/models.ts';
 import { REVIEW_POLICIES } from '../review/review.ts';
 
 export const LAYERS = ['.solo/config.toml', '.solo/config.local.toml'] as const;
+export const MAIN_LOCAL = 'main worktree .solo/config.local.toml';
 /** The settings files before .solo/ (0.49.0). Solo 0.50.0 stopped reading them. */
 const OLD_LAYERS = ['solo-workflow.toml', 'solo-workflow.local.toml'] as const;
 /** The file that holds the team's settings: packs declared there are the repo's own. */
@@ -450,21 +451,35 @@ export function load(repo: string): Loaded {
   const sources: Record<string, string> = Object.create(null);
   /** Each value a file set that Solo accepted, in layer order. */
   const accepted: LayerValue[] = [];
-  for (const name of [preferences, ...LAYERS]) {
+  const primary = gitRepo && primaryCheckout(root);
+  const inherited = MAIN_LOCAL;
+  const choices = new Set([
+    'review_tier',
+    'deep_review_tier',
+    'review_effort',
+    ...Object.values(PIN_KEYS),
+  ]);
+  for (const name of [preferences, LAYERS[0], inherited, LAYERS[1]]) {
     const personal = name === preferences;
-    const path = personal ? name : join(root, name);
+    const shared = name === inherited;
+    if (shared && !primary) continue;
+    const path = shared ? join(primary || root, LAYERS[1]) : personal ? name : join(root, name);
     if (!present(path)) continue;
     let data: Record<string, unknown>;
     try {
       const text = readFileSync(path, 'utf8');
       data = parse(text) as Record<string, unknown>;
+      if (shared) {
+        data = Object.fromEntries(Object.entries(data).filter(([key]) => choices.has(key)));
+        if (!Object.keys(data).length) continue;
+      }
       read.set(name, { version: templateVersionOf(text) ?? 1, keys: new Set(Object.keys(data)) });
     } catch (error) {
       found.push(`${name}: can't be read (${(error as Error).message})`);
       continue;
     }
     if (personal) userPreferences = name;
-    else files.push(name);
+    else if (!shared) files.push(name);
     const issues = settingProblems(data, name, personal, root);
     found.push(...issues.map(([, message]) => message));
     const bad = new Set(issues.map(([key]) => key));

@@ -8487,6 +8487,13 @@ function realpath(path) {
     return resolve(path);
   }
 }
+function primaryCheckout(root) {
+  if (!lstatSync(join(root, ".git"), { throwIfNoEntry: false })?.isFile()) return;
+  const first = worktreeBlocks(root)[0];
+  if (!first || first.includes("bare")) return;
+  const path = first[0]?.slice("worktree ".length);
+  if (path && realpath(path) !== realpath(root)) return path;
+}
 function worktrees(root) {
   const rows = [];
   for (const lines of worktreeBlocks(root)) {
@@ -9203,6 +9210,7 @@ function reviewLevel(paths, lines, policy = "auto", diff = "", {
 
 // src/helper/settings/config.ts
 var LAYERS = [".solo/config.toml", ".solo/config.local.toml"];
+var MAIN_LOCAL = "main worktree .solo/config.local.toml";
 var OLD_LAYERS = ["solo-workflow.toml", "solo-workflow.local.toml"];
 var REPO_LAYERS = /* @__PURE__ */ new Set([".solo/config.toml"]);
 var MERGE_POLICIES = ["ask", "when-green", "never"];
@@ -9479,21 +9487,35 @@ function load(repo) {
   const read3 = /* @__PURE__ */ new Map();
   const sources = /* @__PURE__ */ Object.create(null);
   const accepted = [];
-  for (const name of [preferences, ...LAYERS]) {
+  const primary = gitRepo && primaryCheckout(root);
+  const inherited = MAIN_LOCAL;
+  const choices = /* @__PURE__ */ new Set([
+    "review_tier",
+    "deep_review_tier",
+    "review_effort",
+    ...Object.values(PIN_KEYS)
+  ]);
+  for (const name of [preferences, LAYERS[0], inherited, LAYERS[1]]) {
     const personal = name === preferences;
-    const path = personal ? name : join2(root, name);
+    const shared = name === inherited;
+    if (shared && !primary) continue;
+    const path = shared ? join2(primary || root, LAYERS[1]) : personal ? name : join2(root, name);
     if (!present(path)) continue;
     let data;
     try {
       const text = readFileSync2(path, "utf8");
       data = parse(text);
+      if (shared) {
+        data = Object.fromEntries(Object.entries(data).filter(([key]) => choices.has(key)));
+        if (!Object.keys(data).length) continue;
+      }
       read3.set(name, { version: templateVersionOf(text) ?? 1, keys: new Set(Object.keys(data)) });
     } catch (error) {
       found.push(`${name}: can't be read (${error.message})`);
       continue;
     }
     if (personal) userPreferences = name;
-    else files.push(name);
+    else if (!shared) files.push(name);
     const issues = settingProblems(data, name, personal, root);
     found.push(...issues.map(([, message]) => message));
     const bad = new Set(issues.map(([key]) => key));
@@ -14275,6 +14297,7 @@ function apply(root, plan) {
 var LAYER_SOURCES = [
   ["personal", PERSONAL_FILE],
   ["repo", LAYERS[0]],
+  ["local", MAIN_LOCAL],
   ["local", LAYERS[1]]
 ];
 function meanings(text = readFileSync12(templatePath(), "utf8")) {

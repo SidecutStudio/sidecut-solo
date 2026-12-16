@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.68.2] - 2026-12-16
+
+Linked worktrees now reuse the main checkout’s reviewer model and effort choices unless overridden locally.
+
 ## [0.68.1] - 2026-12-16
 
 Bring production Solo up to parity with the Bun lab (`0.68.1`–`0.68.6`): worktree-adoption cleanup, separate plan/spec delivery checks, pre-dispatch review readiness, Bun-flag script checks, QA run delivery, and comparable-example decision checks.

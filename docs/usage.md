@@ -35,3 +35,5 @@ Solo's usage record stays on your machine. Git and GitHub operations, pack fetch
 ## Helper commands
 
 From the installed plugin root, run `sh scripts/solo --help` to list commands. From a checkout of this repository, run `sh plugins/sidecut-solo/scripts/solo --help`. The helper reads project settings and uses your current Git and GitHub authentication. Use `solo-ship` for delivery and `solo-list-work` for a read-only inventory.
+
+Linked Git worktrees inherit reviewer tiers, model pins and effort from the main checkout’s `.solo/config.local.toml` after project settings. The linked checkout’s local choices win per key. Review scope, round limits and other local settings stay separate. Check the source of each choice with `solo config`.

@@ -1,6 +1,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { git } from '../../src/helper/git/git.ts';
+import { explainSettings } from '../../src/helper/project/explain.ts';
 import { load } from '../../src/helper/settings/config.ts';
 import { stubHome } from '../env.ts';
 import { cli, makeRepo, scratch } from './fixture.ts';
@@ -415,4 +417,33 @@ describe('settings', () => {
       expect(blocked.stderr).toContain('merge = "never"');
     });
   }
+
+  test('linked checkouts inherit only reviewer choices, then apply their own overrides', () => {
+    const { repo, tmp } = makeRepo();
+    const linked = join(tmp, 'linked');
+    git(repo, ['worktree', 'add', '--detach', linked]);
+    write(repo, {
+      '.solo/config.local.toml':
+        'deep_review_tier = "standard"\nreview_effort = "low"\ndeep_review_rounds = 9\n',
+    });
+    write(linked, { '.solo/config.toml': 'deep_review_tier = "deep"\n' });
+    expect(load(linked).config).toMatchObject({
+      deep_review_tier: 'standard',
+      review_effort: 'low',
+    });
+    expect(load(linked).config.deep_review_rounds).toBeUndefined();
+    write(linked, { '.solo/config.local.toml': 'deep_review_tier = "deep"\n' });
+    expect(load(linked).config.deep_review_tier).toBe('deep');
+    expect(load(linked).sources?.review_effort).toContain('main worktree');
+    const rows = explainSettings(load(linked)).settings;
+    expect(rows.find((row) => row.key === 'review_effort')).toMatchObject({
+      source: 'local',
+      file: 'main worktree .solo/config.local.toml',
+    });
+    expect(rows.find((row) => row.key === 'deep_review_tier')?.overrides).toContainEqual({
+      source: 'local',
+      file: 'main worktree .solo/config.local.toml',
+      value: 'standard',
+    });
+  });
 });
