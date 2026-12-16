@@ -141,6 +141,36 @@ describe('saved reviews and stacked PRs', () => {
     return repo;
   };
 
+  test('review handoff pins the independent range without copying the change', () => {
+    const repo = featureRepo();
+    const base = git(repo, ['rev-parse', 'main']);
+    const first = inventory(repo).head;
+    expect(saveAt(repo, 'standard', '0').code).toBe(0);
+    commit(repo, 'b.ts', 'sensitive contents'.repeat(2000), 'fix');
+    const head = inventory(repo).head;
+    const file = join(repo, '.git', 'checks.json');
+    writeFileSync(file, JSON.stringify({ head, risks: [], checks: { focused: 'pass' } }));
+    for (const [scope, start] of [
+      ['whole', base],
+      ['fix-diff', first],
+    ] as const) {
+      const out = cli([
+        '--repo',
+        repo,
+        'review-ready',
+        '--level',
+        'standard',
+        '--scope',
+        scope,
+        '--checks',
+        file,
+      ]);
+      expect(out.code, out.stderr).toBe(0);
+      expect(JSON.parse(out.stdout).range).toEqual({ base: start, head, scope, level: 'standard' });
+      expect(out.stdout).not.toContain('sensitive contents');
+    }
+  });
+
   test("an inline merge review takes the deep level of the head's saved record", () => {
     const repo = featureRepo();
     expect(saveAt(repo, 'deep', '2').code).toBe(0);

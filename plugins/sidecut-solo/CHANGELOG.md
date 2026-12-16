@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.68.4] - 2026-12-16
+
+Solo now gives fresh reviewers a pinned range instead of a long conversation. Reviewers report gaps that affect the decision and leave unrelated checks out.
+
 ## [0.68.3] - 2026-12-16
 
 At the deep review limit, Solo shows the last finding count and the size of the fix. An extra full review needs a recorded reason alongside owner approval.

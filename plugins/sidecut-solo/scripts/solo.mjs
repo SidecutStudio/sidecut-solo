@@ -10393,7 +10393,7 @@ var short = (sha) => sha.slice(0, 12);
 function levelRefusals(repo, head, review, target, records, policy, saving = false) {
   if (!target) return [];
   const fix = review.scope === "fix-diff";
-  const from = fix ? records.filter((item) => item.head !== head && item.review.reviewer !== "same-agent").at(-1)?.head ?? target : target;
+  const from = fix ? independentBase(records, head) ?? target : target;
   let needed;
   try {
     const whole = userFacing(repo, target, head, policy).review;
@@ -10465,8 +10465,18 @@ function wholeRounds(records) {
     ({ review }) => review.level === "deep" && (review.scope ?? "whole") === "whole"
   ).length;
 }
+function independentBase(records, head) {
+  return records.filter((item) => item.head !== head && item.review.reviewer !== "same-agent").at(-1)?.head;
+}
 function checkReviewPlan(repo, head, level, scope, cap, base, policy) {
-  const { saved, fatal, refusals } = judge(repo, head, { level, scope }, cap, base, policy);
+  const { saved, fatal, refusals, target, linked } = judge(
+    repo,
+    head,
+    { level, scope },
+    cap,
+    base,
+    policy
+  );
   if (saved && leftFindings(saved))
     throw new WorkflowError(
       "This head has unresolved review findings. Fix them in a new commit before dispatch."
@@ -10477,6 +10487,12 @@ function checkReviewPlan(repo, head, level, scope, cap, base, policy) {
     );
   const problems = [...fatal, ...refusals.map((item) => item.reason)];
   if (problems.length) throw new WorkflowError(problems.join(" "));
+  if (!target) return;
+  const start = git(repo, ["merge-base", target, head]);
+  const prior = scope === "fix-diff" ? independentBase(linked, head) : void 0;
+  if (scope === "fix-diff" && (!prior || !isAncestor(repo, prior, head) || git(repo, ["merge-base", target, prior]) !== start))
+    throw new WorkflowError("No stable independent range. Review the whole change instead.");
+  return { base: prior ?? start, head, scope, level };
 }
 function judge(repo, head, review, cap, base, policy, saving = false) {
   const scope = review.scope ?? "whole";
@@ -16351,7 +16367,7 @@ async function main(argv) {
       break;
     case "review-ready": {
       const candidate = reviewReady(repo, json(args.checks));
-      checkReviewPlan(
+      const range = checkReviewPlan(
         repo,
         candidate.head,
         args.level,
@@ -16360,7 +16376,7 @@ async function main(argv) {
         settings.base_branch,
         settings.review
       );
-      result = candidate;
+      result = { ...candidate, range };
       break;
     }
     case "review":
