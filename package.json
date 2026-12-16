@@ -31,14 +31,15 @@
     "yaml": "2.9.1",
     "zod": "4.6.7"
   },
-  "version": "0.68.0",
+  "version": "0.68.1",
   "sidecut": {
     "links": {
       "github.com/vercel-labs/agent-browser": "The shared screen walkthrough links to the official agent-browser instructions.",
       "playwright.dev/agent-cli/introduction": "The shared screen walkthrough links to the official Playwright CLI instructions.",
       "ui.shadcn.com": "solo-build checks shadcn/ui registry items against the framework's docs.",
       "docs.expo.dev": "solo-build checks Expo Router routes against the framework's docs.",
-      "www.w3.org/WAI": "solo-review-screens checks contrast against the WCAG spec."
+      "www.w3.org/WAI": "solo-review-screens checks contrast against the WCAG spec.",
+      "www.rfc-editor.org": "references/review-readiness.md links to RFC 9110 for HTTP idempotency semantics."
     },
     "keep": {
       "knip.json": "Knip's settings for the unused-code step in npm run check.",

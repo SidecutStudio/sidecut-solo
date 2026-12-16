@@ -28,3 +28,11 @@ Use the tool first. Where a helper command is listed, [helper-launcher.md](helpe
 | Delete remote branches proven merged | `delete_remote_branches` | `solo delete-remote-merged --into REF BRANCHES` |
 
 The `get_` and `list_` tools change nothing. The other four each run their one helper command, with its checks. Everything else, merging included, is a helper command only. For terminal reads or disconnected MCP, see [cli.md](cli.md).
+
+## Check plan and spec delivery
+
+Use the request and task records to identify the files and their intended destination. Leaving a file out of one PR applies to that PR alone. Leave unrelated work alone and honour explicit local-only decisions. If the destination is unsettled, carry that question forward without publishing.
+
+For each committed revision requested on a branch, run the bundled helper `solo inventory --source SOURCE_SHA --base DESTINATION_SHA --document PATH`. Use the latest full document commit ID and the freshly verified destination tip. Repeat `--document` for each repository-relative path at that revision. Check for newer uncommitted edits in the owning worktree first. A branch without an upstream has no ahead count.
+
+Report each path, revision, destination and result. Only `matches` confirms the same committed file there. For `different`, check for a newer revision before proposing changes. For `missing`, continue separate delivery through solo-ship within existing permission. Preserve uncommitted work and report failed or unavailable comparisons as unverified. Carry the next action or blocker into the handoff.

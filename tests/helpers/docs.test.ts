@@ -206,3 +206,48 @@ describe('docs-check', () => {
     ]);
   });
 });
+
+test('Bun runtime flags leave script names visible, including typos and repeated commands', () => {
+  const repo = project();
+  write(
+    repo,
+    'README.md',
+    [
+      'The runner is `bun run --bun`. Run `bun run --bun test` and `bun run --bun e2e:local`.',
+      'Run `bun run --bun gone` then `bun run --bun build` and `bun run --bun typo`.',
+      'Run `bun --bun run missing` and `bun run -b --silent absent`.',
+      'Run `npm run lint`, `pnpm run lint` and `yarn run lint`.',
+    ].join('\n'),
+  );
+  const result = check(repo);
+  expect(result.code).toBe(1);
+  expect(result.problems.map((p) => [p.line, p.found])).toEqual([
+    [2, 'run gone'],
+    [2, 'run typo'],
+    [3, 'run missing'],
+    [3, 'run absent'],
+    [4, 'run lint'],
+    [4, 'run lint'],
+    [4, 'run lint'],
+  ]);
+});
+
+test('plugin paths and migration history cannot hide stale instructions', () => {
+  const repo = project();
+  write(repo, 'plugins/demo/scripts/solo', '');
+  write(
+    repo,
+    'README.md',
+    [
+      'Use `plugins/demo/scripts/solo`.',
+      'Before Solo 0.49.0, projects used `solo-workflow.toml`.',
+      'Run `scripts/solo` or `plugins/demo/scripts/missing`.',
+      'Configure `solo-workflow.toml`.',
+    ].join('\n'),
+  );
+  expect(
+    check(repo)
+      .problems.map((p) => p.found)
+      .sort(),
+  ).toEqual(['plugins/demo/scripts/missing', 'scripts/solo', 'solo-workflow.toml']);
+});

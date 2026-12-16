@@ -56,6 +56,7 @@ Mark each with where it came from: **observed** (seen in the running reference o
 2. In Architecture, name each responsibility, its owner and trust boundary. Show the path of a request or event. For a consequential choice, compare a viable alternative, give the trade-off and link the decision to requirements. Mark unresolved choices open.
 3. In Interfaces and Data, specify validation, permissions, success and error examples, ownership, keys, invariants and transaction boundaries. Where relevant, cover concurrent writes, duplicate delivery, ordering, timeouts, retry and partial failure.
 4. In Operations, explain compatibility, migration, rollout, rollback, failure signals and recovery. Use measurable limits only when supported. Give checks at the API, job or storage boundary for outcomes a screen cannot prove. Include denial and failure cases with the state left behind.
+   For interactive answers, specify allowed read-only views, validated data and an equivalent text result. Local filters need no request. Keep execution in the app. Reject a stale approval and accept a fresh one exactly once. Check that a mode change preserves history and permissions and respects locks.
 5. For a service without a UI, mark visual sections inapplicable and skip captures. For a screen-only change, identify the contracts it consumes and leave their internals alone.
 
 ## Record screens
@@ -77,7 +78,7 @@ Skip screenshots when appearance is out of scope.
 1. Turn each question or finding into a question about behaviour, an interface or an architecture decision. Update affected contracts, data flows and verification steps together.
 2. Answer it, or ask the user, and record the answer under Decisions by its open question number. Move the requirement it settles to decided.
 3. Add or change requirements and acceptance examples. Keep every existing number; retire a requirement by marking it removed, never by renumbering.
-4. Add a Revisions line saying which requirements changed and why, in behaviour terms. Commit the spec so the revision has a commit to point at.
+4. Add a Revisions line saying which requirements changed and why, in behaviour terms. Confirm the edit landed and rerun affected checks before committing. A check before a failed write covers the previous text.
 
 An answer that lives only in a prompt to a builder never reaches whoever checks the build. It goes in the spec.
 

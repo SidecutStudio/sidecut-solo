@@ -42,7 +42,8 @@ A plain merge of a reviewed PR needs only these steps and [delivery.md](referenc
 13. Inspect automatic release, deployment and publication effects. Resolve existing merge, publication and host permission using `solo authorization`. Follow [delivery.md](references/delivery.md).
 14. Merge through `solo merge`, which reads the saved review and refuses commits made after it. For stacked PRs, follow the order in [stacked-prs.md](references/stacked-prs.md). When a label or GitHub auto-merge does the merge, hand it over with `solo automerge PR` instead, as [automerge.md](references/automerge.md) says. It checks the same review and permission, then waits; go on to step 15 when it returns, and run `solo wait-merge PR` after a timeout. The turn guard won't let the turn end on a handoff nothing waits on.
 15. Confirm the provider reports merged and verify the merged head. When merging publishes, run `solo wait-runs MERGE_COMMIT` for the runs it started; the turn guard holds the turn until it does. Check every requested tag, release, asset, package, deployment and installed update separately. Keep waiting on each until it is confirmed or fails; don't end the turn on a background wait.
-16. Clean only task-owned resources as [cleanup.md](references/cleanup.md) describes, including the session's own host worktree once the merge is proven. Preserve every unique commit and file. Never force cleanup or delete another task's work.
+16. Before cleanup or handoff, check requested plans and specs separately from the code PR using Check plan and spec delivery in `references/tools.md` from the loaded plugin root.
+17. Clean only task-owned resources as [cleanup.md](references/cleanup.md) describes, including the session's own host worktree once the merge is proven. Preserve every unique commit and file. Never force cleanup or delete another task's work.
 
 ## Rules
 

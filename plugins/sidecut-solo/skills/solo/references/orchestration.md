@@ -26,7 +26,7 @@ When the request names Solo skills, each one runs at its step: load it and follo
 
 ## Carry context
 
-Preserve the goal, exclusions, decisions, permission, task record and evidence across every handoff. Attach checks and reviews to their exact head or dirty-tree fingerprint.
+Preserve the goal, exclusions, decisions, permission, task record and evidence across every handoff. For requested plans and specs, follow Check plan and spec delivery in `references/tools.md` from the loaded plugin root before handing off or wrapping up. Attach checks and reviews to their exact head or dirty-tree fingerprint.
 
 An instruction to fix and merge authorizes that task's merge. `merge = "when-green"` also permits it; `never` remains a veto.
 

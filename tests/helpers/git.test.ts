@@ -948,3 +948,57 @@ function restMerged(number: number, head: string, mergeCommit: string) {
     merge_commit_sha: mergeCommit,
   };
 }
+
+test('inventory checks only requested documents against the destination after code ships', () => {
+  const { repo } = makeRepo();
+  git(repo, ['switch', '-c', 'other']);
+  commit(repo, 'plan.md', 'new', 'plan');
+  commit(repo, 'spec [1].md', 'new', 'spec');
+  commit(repo, 'private.md', 'local', 'private');
+  const source = git(repo, ['rev-parse', 'HEAD']);
+  git(repo, ['switch', 'main']);
+  commit(repo, 'calc.py', 'fixed', 'code shipped');
+  commit(repo, 'plan.md', 'old', 'older plan');
+  const nested = join(repo, 'nested');
+  mkdirSync(nested);
+  const check = () =>
+    cli(
+      [
+        'inventory',
+        '--source',
+        source,
+        '--base',
+        git(repo, ['rev-parse', 'HEAD']),
+        '--document',
+        'plan.md',
+        '--document',
+        'spec [1].md',
+      ],
+      nested,
+    );
+  const before = JSON.parse(cli(['inventory'], repo).stdout);
+  expect(
+    before.branches.find((row: { branch: string }) => row.branch === 'other')?.ahead,
+  ).toBeNull();
+  expect(before.documents).toBeUndefined();
+  const result = check();
+  expect(result.code, result.stderr).toBe(0);
+  expect(JSON.parse(result.stdout).documents).toEqual({
+    source,
+    base: before.head,
+    files: [
+      { path: 'plan.md', status: 'different' },
+      { path: 'spec [1].md', status: 'missing' },
+    ],
+  });
+  commit(repo, 'plan.md', 'new', 'separate plan delivery');
+  commit(repo, 'spec [1].md', 'new', 'separate spec delivery');
+  expect(
+    JSON.parse(check().stdout).documents.files.map((file: { status: string }) => file.status),
+  ).toEqual(['matches', 'matches']);
+  for (const path of ['unknown.md', '../plan.md', '*']) {
+    expect(
+      cli(['inventory', '--source', source, '--base', source, '--document', path], repo).code,
+    ).not.toBe(0);
+  }
+});

@@ -573,3 +573,40 @@ export function mergeTreeFailure(stderr: string): string {
     return `Branch classification couldn't write Git's temporary objects, so nothing was classified; the sandbox or file permissions refused it. Retry where Git can write to .git/objects: ${detail}`;
   return `Branch classification needs Git with merge-tree --write-tree support (Git 2.38 or newer): ${detail}`;
 }
+
+/** Compare committed files across separate histories, including squash merges. */
+export function documentStatus(repo: string, source: string, base: string, paths: string[]) {
+  function entries(commit: string) {
+    if (
+      !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(commit) ||
+      git(repo, ['rev-parse', '--verify', commit + '^{commit}']) !== commit
+    )
+      throw new WorkflowError('inventory: supply full source and base commit IDs');
+    const listing = git(
+      repo,
+      ['--literal-pathspecs', 'ls-tree', '-z', commit, '--', ...paths],
+      false,
+    );
+    const files = new Map<string, string>();
+    for (const line of listing.split('\0')) {
+      const tab = line.indexOf('\t');
+      if (tab > 0) files.set(line.slice(tab + 1), line.slice(0, tab));
+    }
+    return files;
+  }
+  if (
+    !paths.length ||
+    paths.some((path) => path.split('/').some((part) => !part || part === '.' || part === '..'))
+  )
+    throw new WorkflowError('inventory: give --document a repository-relative file path');
+  const requested = entries(source);
+  const destination = entries(base);
+  const files = paths.map((path) => {
+    const entry = requested.get(path);
+    if (!entry?.startsWith('100'))
+      throw new WorkflowError('inventory: no regular file at source: ' + path);
+    const found = destination.get(path);
+    return { path, status: !found ? 'missing' : found === entry ? 'matches' : 'different' };
+  });
+  return { source, base, files };
+}

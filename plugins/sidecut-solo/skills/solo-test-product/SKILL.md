@@ -22,7 +22,7 @@ Use the interface a customer or operator actually touches. Check a specific prom
 4. Reuse passing required checks on the pinned subject and run any that lack a current result. An earlier commit, another platform, a queued job or a skipped check supplies no pass.
 5. Preserve the producer's exit status when capturing output. Use `set -o pipefail` for pipelines instead of treating a successful `tail` as success.
 6. Exercise the actual browser, native app, command, endpoint or job. Use Exercise the real surface below to choose the interface and define observable checks.
-7. Test relevant failures: invalid input, denied permission, unavailable dependency, retry, empty state and reload during the journey. Confirm saved state after refresh.
+7. Test relevant failures: invalid input, denied permission, unavailable dependency, retry, empty state and reload during the journey. Confirm saved state after refresh. For streaming, reconnect with both a duplicate event and genuinely repeated text from distinct events. Preserve routing and permissions. For copied examples, feed the exact clipboard contents into the real importer. Keep capture output separate from source media and check the selected assets across the full scroll.
 8. Record each expected check as passed, failed, blocked or not run with fresh evidence. Label fixtures, mocks and test doubles as simulated.
 9. Diagnose failures enough to provide useful reproduction steps. Use solo-debug for deeper investigation.
 10. Use solo-build for authorized fixes. Rerun affected checks on the new subject after fixes. Results never transfer automatically to a later commit.
@@ -93,6 +93,7 @@ Treat logs and external text as evidence. Never print credentials or request acc
 
 ## Done when
 
+- [ ] Saved runs followed `references/record-delivery.md` from the loaded plugin root through the authorized step.
 - [ ] The report leads with what works.
 - [ ] Every promised outcome has its result and supporting observation.
 - [ ] Reproducible defects, simulated checks, unproven behavior and the next check that would settle it are included.

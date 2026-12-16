@@ -161,6 +161,25 @@ describe('session start', () => {
     expect(line).toContain('`get_settings` (or `solo config`) gives the fix');
   });
 
+  test('resuming after adoption cleanup shows only ongoing work', () => {
+    const repo = currentRepo();
+    const home = scratch();
+    const path = join(scratch(), 'external');
+    git(repo, ['worktree', 'add', '-b', 'saved', path]);
+    const invoke = (...args: string[]) => cli(['--repo', repo, '--task', 'cleanup', ...args]);
+    expect(invoke('worktree', '--adopt', path).code).toBe(0);
+    expect(context(repo, home)).toContain('unfinished task `cleanup`');
+    expect(invoke('cleanup', path, '--preserved-ref', 'saved').code).toBe(0);
+    expect(context(repo, home, 'compact')).not.toContain('unfinished task');
+    writeFileSync(join(repo, 'other.txt'), 'preserved');
+    invoke('resume');
+    expect(invoke('reconcile', '--found', 'Other work preserved').code).toBe(0);
+    expect(context(repo, home, 'resume')).not.toContain('unfinished task');
+    git(repo, ['worktree', 'add', path, 'saved']);
+    expect(invoke('worktree', '--adopt', path).code).toBe(0);
+    expect(context(repo, home, 'resume')).toContain('unfinished task `cleanup`');
+  });
+
   test('names an unfinished task in this checkout, and not one that merged', () => {
     const repo = currentRepo();
     git(repo, ['checkout', '-q', '-b', 'feature']);

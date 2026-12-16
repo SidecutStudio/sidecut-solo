@@ -17,12 +17,12 @@ Turn an open question into a recommendation grounded in this project. Keep settl
 
 1. Read the request, current product, code and guidance. Establish who needs the change and what outcome would make it worthwhile.
 2. Ask only about a missing decision that changes the choice. Follow `references/user-input.md` from the loaded plugin root. Use `solo-research` when outside facts decide the answer.
-3. Compare two or three materially different approaches that fit the constraints. Include the smallest reversible trial when one exists.
+3. For repeated feedback on an existing interaction, research comparable controls first. Test the disputed assumption with matched working examples. Keep the comparison to that control. Compare two or three materially different approaches that fit the constraints. Include the smallest reversible trial when one exists.
 4. Explain each approach's benefit, cost, risk and future limits, including what it asks of the user: reviews, approvals, decisions. Don't guess how long anything takes.
 5. Find the premise that would defeat the leading approach. Make the smallest real observation that could disprove it, as Check the weakest premise below says.
 6. For a new page, site or visual identity, or a new section inside an existing product, use [directions.md](references/directions.md). For drafts judged without knowing their makers, use [bake-off.md](references/bake-off.md). For priorities, rank value against cost and name what would change the order.
 7. Recommend one approach and the cheapest experiment that could prove it wrong. Separate facts from unresolved assumptions. Before presenting the recommendation, use `references/visual-reports.md` from the loaded plugin root for visual comparisons and bakeoff galleries.
-8. If progress depends on the user choosing, deliver the comparison and links in a completed response first so they are visible before any question prompt that would hide them, then ask for that choice (`references/user-input.md` from the loaded plugin root). For advice alone, give the recommendation and next useful step. Continue through `solo-plan` or `solo-build` when implementation is authorized and the choice is settled.
+8. If progress depends on the user choosing, deliver the comparison and links in a completed response first so they are visible before any question prompt that would hide them, then ask for that choice (`references/user-input.md` from the loaded plugin root). For an unfamiliar interaction, let the user try a working example before asking. For instance, show the same answer as text and a local filter, then show where the app requests approval. Leave the choice open until they respond. For advice alone, give the recommendation and next useful step. Continue through `solo-plan` or `solo-build` when implementation is authorized and the choice is settled.
 
 ## Check the weakest premise
 

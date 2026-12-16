@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.68.1] - 2026-12-16
+
+Bring production Solo up to parity with the Bun lab (`0.68.1`–`0.68.6`): worktree-adoption cleanup, separate plan/spec delivery checks, pre-dispatch review readiness, Bun-flag script checks, QA run delivery, and comparable-example decision checks.
+
+### Added
+
+- `solo review-ready` (`src/helper/review/readiness.ts`) and `checkReviewPlan` verify a clean tested head, passing targeted checks, and research with checks for declared risks before dispatching a delivery review, and stop at the `deep_review_rounds` limit.
+- `solo inventory --source --base --document` (`documentStatus` in `src/helper/git/git.ts`) compares committed plans and specs across separate histories, including squash merges.
+- `specCoverage` returns `manualMapping` guidance with unknown completion when a specification format has no recognized requirement IDs.
+- `plugins/sidecut-solo/references/record-delivery.md`, `plugins/sidecut-solo/references/review-readiness.md`, and `plugins/sidecut-solo/skills/solo-review-code/references/readiness.md` guide QA record delivery, risky-operation research, and pre-dispatch readiness.
+
+### Changed
+
+- Worktree-adoption tasks (`adoption_only`) automatically finish when the last adopted worktree is removed or superseded while keeping ongoing tasks open.
+- `solo docs-check` parses script names after Bun runtime flags (`--bun`, `-b`, `--silent`), and settings references explain `move_needed` migration directly.
+- `solo-decide`, `solo-design-spec`, `solo-shape-domain`, `solo-research`, `solo-build`, and `solo-test-product` test comparable working examples before settling interactions and route disputed controls to focused research.
+
 ## [0.68.0] - 2026-12-15
 
 Check the running plugin after updates, trace requirements into plans, find gaps in QA runs, inspect delivery through publication and find browser drivers before a walkthrough.

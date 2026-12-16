@@ -1933,7 +1933,11 @@ export function adoptWorktree(store: Store, destination: string): OwnedWorktree 
     /** Retire this task's older records of the path, whose worktree was replaced. */
     const supersede = (current: OwnedWorktree) => {
       for (const item of data.owned_worktrees)
-        if (item !== current && item.path === path && item.status === 'created')
+        if (
+          item !== current &&
+          item.path === path &&
+          (item.status === 'created' || item.status === 'adopting')
+        )
           item.status = 'superseded';
     };
     const rows = worktrees(store.repo);
