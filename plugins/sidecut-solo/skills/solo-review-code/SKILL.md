@@ -61,6 +61,7 @@ After fixes, decide coverage with Review a changed head in [heads-and-records.md
 - **After a deep review with only minor findings:** review the fix diff alone, at the level `solo user-facing --base <reviewed-head> --head <new-head>` suggests. That is still deep when the fix diff touches a deep area.
 - **After a scoped review with blocker or major findings:** review the full change again at its own level, or only the new fix diff if the owner chooses it.
 - **Cap:** a full deep round is a deep review of the whole change; fix-diff reviews don't count. `solo review` counts them and refuses one past `deep_review_rounds` (3 unless the repo sets it).
+- **At the limit:** show what changed since the last review, which findings remain or recur, and the risk a narrower review would miss. If fixes keep moving the same defect, recommend rethinking the design. For an approved extra whole deep round save that risk with `--round-reason "<reason>"` alongside the owner's words.
 - **Owner's choice:** record a refused review the owner picks per [heads-and-records.md](references/heads-and-records.md).
 
 ## Target likely defects

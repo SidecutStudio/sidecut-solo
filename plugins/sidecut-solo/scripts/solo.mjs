@@ -10454,6 +10454,12 @@ function fixDiffLevel(repo, from, target, head, policy) {
   }
   return userFacing(repo, replayed, head, policy, { direct: true }).review;
 }
+function roundSummary(repo, latest2, head) {
+  if (!latest2) return "";
+  const diff = gitRun(repo, ["diff", "--shortstat", "--no-ext-diff", latest2.head, head, "--"]);
+  const changes = diff.code ? "change summary unavailable" : diff.stdout.trim() || "no file changes";
+  return `The last review of ${short(latest2.head)} ${left(latest2)}. Since then, ${changes}. Explain which findings remain and why checking only the fixes would miss a risk. For an approved extra round include --round-reason "<why the full change needs review>".`;
+}
 function wholeRounds(records) {
   return records.filter(
     ({ review }) => review.level === "deep" && (review.scope ?? "whole") === "whole"
@@ -10515,7 +10521,7 @@ function judge(repo, head, review, cap, base, policy, saving = false) {
     const done = wholeRounds(linked);
     if (done >= cap)
       refusals.push({
-        reason: `this change has had ${done} deep review rounds, the most deep_review_rounds allows (${cap}). Stop and ask the owner to choose: rethink the design, accept the remaining minor findings, a review of just the fixes, or one more full round. Record a review or round the helper refuses with --owner-approved "<their words>"; never raise deep_review_rounds to get past this`,
+        reason: `this change has had ${done} deep review rounds, the most deep_review_rounds allows (${cap}). ${roundSummary(repo, latest2, head)} Stop and ask the owner to choose: rethink the design, accept the remaining minor findings, a review of just the fixes, or one more full round. Record a review or round the helper refuses with --owner-approved "<their words>"; never raise deep_review_rounds to get past this`,
         overrode: `deep round ${done + 1}, past deep_review_rounds (${cap})`
       });
     round = done + 1;
@@ -10589,6 +10595,11 @@ function saveReview(repo, review, cap = 3, base, asked = true, approved, policy)
     throw new WorkflowError(
       "review: --owner-approved: nothing here needs the owner's approval, so record the review without it"
     );
+  const extra = (judged?.round ?? 0) > cap;
+  if (extra && (!review.round_reason?.trim() || placeholder(review.round_reason)))
+    throw new WorkflowError(
+      "review: --round-reason must explain why checking only the fixes would miss a risk"
+    );
   const decision = refusals.map((item) => item.overrode).join("; ");
   const copied = judged?.linked.some(
     (item) => approvals(item.review).some(
@@ -10612,6 +10623,7 @@ function saveReview(repo, review, cap = 3, base, asked = true, approved, policy)
     ...review.model?.trim() ? { model: review.model.trim() } : {},
     ...branch ? { branch } : {},
     ...judged?.round ? { deep_round: judged.round } : {},
+    ...extra ? { round_reason: review.round_reason?.trim() } : {},
     ...approval ? { owner_approval: approval } : {},
     ...history.length ? { earlier_approvals: history } : {},
     at: now()
@@ -10640,7 +10652,7 @@ function nextReview(record2, linked, cap) {
     return `This head can merge while it is still the PR's head and every required check passes on it: run solo checks <pr> --reviewed-head ${record2.head}. A later commit needs its own review.`;
   const found = `This review left ${String(count)} blocker or major findings`;
   if ((record2.deep_round ?? wholeRounds(linked)) >= cap)
-    return `${found}. Fix them and run targeted checks. Stop before another whole deep review. The limit is ${cap}. Ask the owner before spending another round.`;
+    return `${found}. Fix them and run targeted checks. Stop before another whole deep review. The limit is ${cap}. Show what changed, outstanding findings and why checking only the fixes would miss a risk before asking the owner.`;
   const deep = linked.filter((item) => item.review.level === "deep").at(-1);
   if (record2.level === "deep" || deep && leftFindings(deep.review))
     return `${found}: fix them in a new commit, then review the whole change again at deep (--level deep --scope whole).`;
@@ -15674,6 +15686,10 @@ var COMMANDS = {
         required: true,
         about: "how many blocker or major findings are unresolved, as a whole number (0 when none)"
       },
+      "round-reason": {
+        kind: "string",
+        about: "why an extra whole deep round is needed after the limit"
+      },
       "owner-approved": {
         kind: "string",
         about: "the owner's own reply in this session choosing this refused review, quoted exactly; never a paraphrase, file, earlier approval or agent's message"
@@ -16352,6 +16368,7 @@ async function main(argv) {
         repo,
         {
           ...inlineReview(args),
+          round_reason: args["round-reason"],
           level: args.level,
           scope: args.scope,
           model: args.model
