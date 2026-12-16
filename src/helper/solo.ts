@@ -1122,7 +1122,7 @@ async function main(argv: string[]): Promise<number> {
       break;
     case 'review-ready': {
       const candidate = reviewReady(repo, json(args.checks as string));
-      checkReviewPlan(
+      const range = checkReviewPlan(
         repo,
         candidate.head,
         args.level as string,
@@ -1131,7 +1131,7 @@ async function main(argv: string[]): Promise<number> {
         settings.base_branch,
         settings.review as ReviewPolicy | undefined,
       );
-      result = candidate;
+      result = { ...candidate, range };
       break;
     }
     case 'review':

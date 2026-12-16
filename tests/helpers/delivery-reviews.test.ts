@@ -141,6 +141,127 @@ describe('saved reviews and stacked PRs', () => {
     return repo;
   };
 
+  test('review handoff pins the independent range without copying the change', () => {
+    const repo = featureRepo();
+    const base = git(repo, ['rev-parse', 'main']);
+    const first = inventory(repo).head;
+    expect(saveAt(repo, 'standard', '0').code).toBe(0);
+    commit(repo, 'b.ts', 'sensitive contents'.repeat(2000), 'fix');
+    const head = inventory(repo).head;
+    const file = join(repo, '.git', 'checks.json');
+    writeFileSync(file, JSON.stringify({ head, risks: [], checks: { focused: 'pass' } }));
+    for (const [scope, start] of [
+      ['whole', base],
+      ['fix-diff', first],
+    ] as const) {
+      const out = cli([
+        '--repo',
+        repo,
+        'review-ready',
+        '--level',
+        'standard',
+        '--scope',
+        scope,
+        '--checks',
+        file,
+      ]);
+      expect(out.code, out.stderr).toBe(0);
+      expect(JSON.parse(out.stdout).range).toEqual({ base: start, head, scope, level: 'standard' });
+      expect(out.stdout).not.toContain('sensitive contents');
+    }
+  });
+
+  test('review handoff allows light fix-diff after same-agent review and blocks unstable ranges', () => {
+    const { repo } = makeRepo();
+    git(repo, ['checkout', '-q', '-b', 'feature']);
+    commit(repo, 'notes.md', 'first\n', 'doc change');
+    const first = inventory(repo).head;
+    const saved = cli([
+      '--repo',
+      repo,
+      'review',
+      '--reviewed-head',
+      first,
+      '--reviewer',
+      'same-agent',
+      '--level',
+      'light',
+      '--scope',
+      'whole',
+      '--blocking-findings',
+      '1',
+      '--review-notes',
+      'Fixed a typo to recheck on the next commit.',
+    ]);
+    expect(saved.code, saved.stderr).toBe(0);
+
+    commit(repo, 'notes.md', 'second\n', 'doc fix');
+    const second = inventory(repo).head;
+    const file = join(repo, '.git', 'checks.json');
+    writeFileSync(file, JSON.stringify({ head: second, risks: [], checks: { focused: 'pass' } }));
+
+    const lightOk = cli([
+      '--repo',
+      repo,
+      'review-ready',
+      '--level',
+      'light',
+      '--scope',
+      'fix-diff',
+      '--checks',
+      file,
+    ]);
+    expect(lightOk.code, lightOk.stderr).toBe(0);
+    expect(JSON.parse(lightOk.stdout).range).toEqual({
+      base: first,
+      head: second,
+      scope: 'fix-diff',
+      level: 'light',
+    });
+
+    const missingIndependent = cli([
+      '--repo',
+      repo,
+      'review-ready',
+      '--level',
+      'standard',
+      '--scope',
+      'fix-diff',
+      '--checks',
+      file,
+    ]);
+    expect(missingIndependent.code).toBe(2);
+    expect(missingIndependent.stderr).toContain('No stable independent range');
+
+    // Moving the merge-base after an independent review invalidates fix-diff range pinning.
+    const movedRepo = featureRepo();
+    expect(saveAt(movedRepo, 'standard', '0').code).toBe(0);
+    git(movedRepo, ['checkout', '-q', 'main']);
+    commit(movedRepo, 'main-update.ts', 'm\n', 'main advances');
+    git(movedRepo, ['checkout', '-q', 'feature']);
+    git(movedRepo, ['merge', '-q', '--no-edit', 'main']);
+    commit(movedRepo, 'b.ts', 'b\n', 'fix after merge');
+    const movedHead = inventory(movedRepo).head;
+    const movedFile = join(movedRepo, '.git', 'checks.json');
+    writeFileSync(
+      movedFile,
+      JSON.stringify({ head: movedHead, risks: [], checks: { focused: 'pass' } }),
+    );
+    const movedOut = cli([
+      '--repo',
+      movedRepo,
+      'review-ready',
+      '--level',
+      'standard',
+      '--scope',
+      'fix-diff',
+      '--checks',
+      movedFile,
+    ]);
+    expect(movedOut.code).toBe(2);
+    expect(movedOut.stderr).toContain('No stable independent range');
+  });
+
   test("an inline merge review takes the deep level of the head's saved record", () => {
     const repo = featureRepo();
     expect(saveAt(repo, 'deep', '2').code).toBe(0);

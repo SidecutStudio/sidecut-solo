@@ -109,10 +109,7 @@ function levelRefusals(
 ): Refusal[] {
   if (!target) return [];
   const fix = review.scope === 'fix-diff';
-  const from = fix
-    ? (records.filter((item) => item.head !== head && item.review.reviewer !== 'same-agent').at(-1)
-        ?.head ?? target)
-    : target;
+  const from = fix ? (independentBase(records, head) ?? target) : target;
   let needed: { level: string; reasons: string[]; areas: ReviewArea[] };
   try {
     const whole = userFacing(repo, target, head, policy).review;
@@ -210,6 +207,12 @@ function wholeRounds(records: Saved[]) {
   ).length;
 }
 
+function independentBase(records: Saved[], head: string) {
+  return records
+    .filter((item) => item.head !== head && item.review.reviewer !== 'same-agent')
+    .at(-1)?.head;
+}
+
 export function checkReviewPlan(
   repo: string,
   head: string,
@@ -219,7 +222,14 @@ export function checkReviewPlan(
   base?: string,
   policy?: ReviewPolicy,
 ) {
-  const { saved, fatal, refusals } = judge(repo, head, { level, scope }, cap, base, policy);
+  const { saved, fatal, refusals, target, linked } = judge(
+    repo,
+    head,
+    { level, scope },
+    cap,
+    base,
+    policy,
+  );
   if (saved && leftFindings(saved))
     throw new WorkflowError(
       'This head has unresolved review findings. Fix them in a new commit before dispatch.',
@@ -236,6 +246,25 @@ export function checkReviewPlan(
     );
   const problems = [...fatal, ...refusals.map((item) => item.reason)];
   if (problems.length) throw new WorkflowError(problems.join(' '));
+  if (!target) return;
+  const start = git(repo, ['merge-base', target, head]);
+  const prior =
+    scope === 'fix-diff'
+      ? level === 'light'
+        ? linked.filter((item) => item.head !== head).at(-1)?.head
+        : independentBase(linked, head)
+      : undefined;
+  // A moved merge base or missing prior coverage needs the entire change.
+  if (
+    scope === 'fix-diff' &&
+    (!prior || !isAncestor(repo, prior, head) || git(repo, ['merge-base', target, prior]) !== start)
+  )
+    throw new WorkflowError(
+      level === 'light'
+        ? 'No stable prior review range. Review the whole change instead.'
+        : 'No stable independent range. Review the whole change instead.',
+    );
+  return { base: prior ?? start, head, scope, level };
 }
 
 /**

@@ -127,9 +127,12 @@ describe('a visual change invoked through review gets the design pass', () => {
       'skills/solo-ship/SKILL.md',
     ])
       expect(read(path)).toContain('solo-review-screens');
-    expect(read('skills/solo-review-code/references/reviewer-agent.md')).toMatch(
-      /rendered design (?:wasn't|was not) reviewed/,
+    const reviewer = read('skills/solo-review-code/references/reviewer-agent.md');
+    expect(reviewer).toContain(
+      'rendered design only for visible changes with an outstanding visual check',
     );
+    expect(reviewer).toContain('Omit unrelated checks');
+    expect(reviewer).toContain('reviewed head or fingerprint');
   });
 });
 
