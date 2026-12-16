@@ -24,7 +24,7 @@
     "knip": "6.55.0",
     "lefthook": "2.3.2",
     "playwright-core": "1.66.0",
-    "sidecut-agentskills": "github:SidecutStudio/sidecut-agentskills#v3.2.0",
+    "sidecut-agentskills": "github:SidecutStudio/sidecut-agentskills#v3.2.1",
     "smol-toml": "1.9.1",
     "typescript": "7.0.2",
     "vitest": "5.1.2",
