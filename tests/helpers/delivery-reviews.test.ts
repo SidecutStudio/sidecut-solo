@@ -172,10 +172,17 @@ describe('saved reviews and stacked PRs', () => {
     commit(repo, 'r3.ts', '3\n', 'round 3');
     const consent = ['--owner-approved', 'One more full round'];
     expect(saveAt(repo, 'deep', '0', consent).stderr).toContain('--round-reason');
-    expect(saveAt(repo, 'deep', '0', [...consent, '--round-reason', '?']).code).toBe(2);
+    for (const invalid of [
+      '?',
+      '<reason>',
+      '<why the full change needs review>',
+      'One more full round',
+    ]) {
+      expect(saveAt(repo, 'deep', '0', [...consent, '--round-reason', invalid]).code).toBe(2);
+    }
     const reason = 'New retry path changes how pending writes are recovered';
     const extra = saveAt(repo, 'deep', '0', [...consent, '--round-reason', reason]);
-    expect(JSON.parse(extra.stdout).review.round_reason).toBe(reason);
+    expect(JSON.parse(extra.stdout).review.owner_approval.round_reason).toBe(reason);
     expect(inlineMerge(repo).code).toBe(0);
   });
 
@@ -625,6 +632,7 @@ describe('deep review rounds', () => {
     expect(save(repo, 'deep', '0').stderr).toContain('3 deep review rounds');
     const fourth = approved('deep', '0', 'One more full round');
     expect(fourth.code).toBe(0);
+    expect(JSON.parse(fourth.stdout).review.owner_approval.round_reason).toContain('guard shared');
     expect(JSON.parse(fourth.stdout).deep_rounds).toEqual({ used: 4, cap: 3 });
     expect(JSON.parse(fourth.stdout).owner_approval.overrode).toContain('past deep_review_rounds');
     fix(repo);

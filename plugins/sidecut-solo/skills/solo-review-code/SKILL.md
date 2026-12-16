@@ -56,13 +56,9 @@ Record the model and effort that ran with `solo review --model "<host> <model> <
 
 After fixes, decide coverage with Review a changed head in [heads-and-records.md](references/heads-and-records.md), then pick the level:
 
-- **After a light or standard review of the whole change:** review the fix diff alone, even with blockers or majors. `solo review` refuses a level below what the fix diff, counted from the last independent review, calls for.
-- **After a deep review, whole or scoped, with blocker or major findings:** review the full change again at deep.
-- **After a deep review with only minor findings:** review the fix diff alone, at the level `solo user-facing --base <reviewed-head> --head <new-head>` suggests. That is still deep when the fix diff touches a deep area.
-- **After a scoped review with blocker or major findings:** review the full change again at its own level, or only the new fix diff if the owner chooses it.
-- **Cap:** a full deep round is a deep review of the whole change; fix-diff reviews don't count. `solo review` counts them and refuses one past `deep_review_rounds` (3 unless the repo sets it).
-- **At the limit:** show what changed since the last review, which findings remain or recur, and the risk a narrower review would miss. If fixes keep moving the same defect, recommend rethinking the design. For an approved extra whole deep round save that risk with `--round-reason "<reason>"` alongside the owner's words.
-- **Owner's choice:** record a refused review the owner picks per [heads-and-records.md](references/heads-and-records.md).
+- After a whole light or standard review, or a deep review without blockers or majors, review only fixes. Use `solo user-facing --base <reviewed-head> --head <new-head>`. Solo counts from the last independent review.
+- After deep or scoped blockers or majors, repeat the whole review at its strongest level unless the owner explicitly chooses otherwise.
+- Only whole deep rounds count toward `deep_review_rounds` (default 3). At the limit show changes, unresolved or recurring findings and what narrower review would miss. Save that risk with `--round-reason "<reason>"` alongside approval for an extra round.
 
 ## Target likely defects
 

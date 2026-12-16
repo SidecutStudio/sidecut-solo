@@ -10567,7 +10567,7 @@ function saveReview(repo, review, cap = 3, base, asked = true, approved, policy)
     throw new WorkflowError("review: --reviewed-head must be the full commit SHA you reviewed");
   if (gitRun(repo, ["cat-file", "-e", `${head}^{commit}`]).code)
     throw new WorkflowError(`review: ${head} is not a commit in this repository; fetch it first`);
-  const problems = reviewProblems(review).filter((reason) => !/unresolved blocking/.test(reason));
+  const problems = reviewProblems(review).filter((reason2) => !/unresolved blocking/.test(reason2));
   if (asked && review.notes && placeholder(review.notes))
     problems.push(
       '--review-notes must say what the review read and found, in words (not a placeholder such as "x")'
@@ -10596,7 +10596,8 @@ function saveReview(repo, review, cap = 3, base, asked = true, approved, policy)
       "review: --owner-approved: nothing here needs the owner's approval, so record the review without it"
     );
   const extra = (judged?.round ?? 0) > cap;
-  if (extra && (!review.round_reason?.trim() || placeholder(review.round_reason)))
+  const reason = review.round_reason?.trim();
+  if (extra && (!reason || placeholder(reason) || /^<[^>]*>$/.test(reason) || sameWords(reason, words2 ?? "")))
     throw new WorkflowError(
       "review: --round-reason must explain why checking only the fixes would miss a risk"
     );
@@ -10612,7 +10613,7 @@ function saveReview(repo, review, cap = 3, base, asked = true, approved, policy)
     );
   const saved = judged?.saved;
   const branch = checkedOut(repo);
-  const approval = words2 ? { words: words2, at: now(), decision } : void 0;
+  const approval = words2 ? { words: words2, at: now(), decision, ...extra ? { round_reason: reason } : {} } : void 0;
   const history = saved ? approvals(saved) : [];
   const record2 = {
     head,
@@ -10623,7 +10624,6 @@ function saveReview(repo, review, cap = 3, base, asked = true, approved, policy)
     ...review.model?.trim() ? { model: review.model.trim() } : {},
     ...branch ? { branch } : {},
     ...judged?.round ? { deep_round: judged.round } : {},
-    ...extra ? { round_reason: review.round_reason?.trim() } : {},
     ...approval ? { owner_approval: approval } : {},
     ...history.length ? { earlier_approvals: history } : {},
     at: now()

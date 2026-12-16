@@ -28,8 +28,8 @@ export type Review = {
   deep_round?: number;
   round_reason?: string;
   branch?: string;
-  owner_approval?: { words: string; at: string; decision?: string };
-  earlier_approvals?: { words: string; at: string; decision?: string }[];
+  owner_approval?: Approval;
+  earlier_approvals?: Approval[];
   at?: string;
 };
 
@@ -58,7 +58,7 @@ const NO_TARGET =
   "no merge target found (base_branch, origin/HEAD, main or master), so this change's earlier reviews can't be told from merged ones and none are counted: set base_branch in .solo/config.toml";
 const RANK: Record<string, number> = { light: 1, standard: 2, deep: 3 };
 
-type Approval = { words: string; at: string; decision?: string };
+type Approval = { words: string; at: string; decision?: string; round_reason?: string };
 type Saved = { head: string; review: Review };
 type Refusal = { reason: string; overrode: string };
 
@@ -417,7 +417,11 @@ export function saveReview(
       "review: --owner-approved: nothing here needs the owner's approval, so record the review without it",
     );
   const extra = (judged?.round ?? 0) > cap;
-  if (extra && (!review.round_reason?.trim() || placeholder(review.round_reason)))
+  const reason = review.round_reason?.trim();
+  if (
+    extra &&
+    (!reason || placeholder(reason) || /^<[^>]*>$/.test(reason) || sameWords(reason, words ?? ''))
+  )
     throw new WorkflowError(
       'review: --round-reason must explain why checking only the fixes would miss a risk',
     );
@@ -435,7 +439,9 @@ export function saveReview(
   const saved = judged?.saved;
   const branch = checkedOut(repo);
   // Only `solo review --owner-approved` records an approval; a merge's review file never does.
-  const approval = words ? { words, at: now(), decision } : undefined;
+  const approval = words
+    ? { words, at: now(), decision, ...(extra ? { round_reason: reason } : {}) }
+    : undefined;
   const history = saved ? approvals(saved) : [];
   const record = {
     head,
@@ -446,7 +452,6 @@ export function saveReview(
     ...(review.model?.trim() ? { model: review.model.trim() } : {}),
     ...(branch ? { branch } : {}),
     ...(judged?.round ? { deep_round: judged.round } : {}),
-    ...(extra ? { round_reason: review.round_reason?.trim() } : {}),
     ...(approval ? { owner_approval: approval } : {}),
     ...(history.length ? { earlier_approvals: history } : {}),
     at: now(),
