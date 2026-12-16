@@ -10489,9 +10489,11 @@ function checkReviewPlan(repo, head, level, scope, cap, base, policy) {
   if (problems.length) throw new WorkflowError(problems.join(" "));
   if (!target) return;
   const start = git(repo, ["merge-base", target, head]);
-  const prior = scope === "fix-diff" ? independentBase(linked, head) : void 0;
+  const prior = scope === "fix-diff" ? level === "light" ? linked.filter((item) => item.head !== head).at(-1)?.head : independentBase(linked, head) : void 0;
   if (scope === "fix-diff" && (!prior || !isAncestor(repo, prior, head) || git(repo, ["merge-base", target, prior]) !== start))
-    throw new WorkflowError("No stable independent range. Review the whole change instead.");
+    throw new WorkflowError(
+      level === "light" ? "No stable prior review range. Review the whole change instead." : "No stable independent range. Review the whole change instead."
+    );
   return { base: prior ?? start, head, scope, level };
 }
 function judge(repo, head, review, cap, base, policy, saving = false) {

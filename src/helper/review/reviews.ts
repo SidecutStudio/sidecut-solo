@@ -248,13 +248,22 @@ export function checkReviewPlan(
   if (problems.length) throw new WorkflowError(problems.join(' '));
   if (!target) return;
   const start = git(repo, ['merge-base', target, head]);
-  const prior = scope === 'fix-diff' ? independentBase(linked, head) : undefined;
-  // A moved merge base or missing independent coverage needs the entire change.
+  const prior =
+    scope === 'fix-diff'
+      ? level === 'light'
+        ? linked.filter((item) => item.head !== head).at(-1)?.head
+        : independentBase(linked, head)
+      : undefined;
+  // A moved merge base or missing prior coverage needs the entire change.
   if (
     scope === 'fix-diff' &&
     (!prior || !isAncestor(repo, prior, head) || git(repo, ['merge-base', target, prior]) !== start)
   )
-    throw new WorkflowError('No stable independent range. Review the whole change instead.');
+    throw new WorkflowError(
+      level === 'light'
+        ? 'No stable prior review range. Review the whole change instead.'
+        : 'No stable independent range. Review the whole change instead.',
+    );
   return { base: prior ?? start, head, scope, level };
 }
 

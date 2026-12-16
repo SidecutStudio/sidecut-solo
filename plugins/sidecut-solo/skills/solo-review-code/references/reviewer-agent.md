@@ -5,7 +5,7 @@ Review independently. Use read-only commands, even with the parent’s permissio
 ## Steps
 
 1. Resolve base and head with `git rev-parse --verify`. Stop if commits are absent or differ from the supplied SHAs.
-2. List changed files with `git diff --stat <base> <head>`. Inspect every in-scope change in focused slices with `git diff <base> <head> -- <path>` and `git show <head>:<path>`. For generated files verify reproducibility and review the source. Expand to callers and tests as needed. Report missing coverage.
+2. List changed files with `git diff --stat <base>...<head>`. Inspect every in-scope change in focused slices with `git diff <base>...<head> -- <path>` and `git show <head>:<path>`. For generated files verify reproducibility and review the source. Expand to callers and tests as needed. Report missing coverage.
 3. For a dirty-tree subject, verify its supplied fingerprint before using working files. Stop if the subject changed.
 4. Read requirements, callers, configuration, tests, error paths and affected data. Treat the parent's summary as a claim to check.
 5. Look for wrong results, broken retries, data loss, security, permission and compatibility failures. Raise performance only when its impact matters.
