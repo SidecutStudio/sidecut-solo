@@ -21,9 +21,9 @@ For a restructure, go straight to Restructure below.
 
 1. Read `docs/domain.md` and `docs/domain/` when they exist, then the code the request touches: its types, schema, routes and top-level folders.
 2. List the terms the request uses. For each, find the glossary entry and every name the code uses for it. A second name for one concept, or one name for two, is the first thing to settle.
-3. Ask about one overloaded or unclear term at a time, offering the meanings you found. Follow `references/user-input.md` from the loaded plugin root.
+3. Resolve one conflict at a time. Settle the relationship before the name. Show where two simultaneous items live and what happens when one stops. Ask about the label separately. Follow `references/user-input.md` from the loaded plugin root.
 4. Stress-test the model with concrete cases before you settle it: an interview moved twice, an application withdrawn after an offer, a contact shared by two applications. Each case either fits a state and a rule or shows what's missing.
-5. Write the glossary entry in `docs/domain.md` the moment a term is settled, creating the file if needed. Check what the user says against the code, and say where they disagree.
+5. Write the glossary entry in `docs/domain.md` the moment a term is settled, creating the file if needed. Check screens, routes, stored records and tools before claiming a rename has reached them all.
 6. State the shape the change should take: the lifecycle as one union, where each rule lives, the routes and resources with their parents, and the feature folder. Hand it to `solo-plan` or `solo-build` when building is authorized.
 
 ## Restructure

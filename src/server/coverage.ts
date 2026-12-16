@@ -79,6 +79,14 @@ export function specCoverage(source: string, steps?: string) {
     planChecked: !!plan,
     unknownIds: [...new Set([...ids(spec), ...(plan ?? [])])].filter((id) => !known.has(id)),
     recognized: requirements.length > 0,
+    manualMapping: requirements.length
+      ? null
+      : {
+          completion: 'unknown',
+          action:
+            'List each target from tables and headings. Match it to a passing check on the tested revision. Leave unverified outcomes unknown and confirm delivery separately. Omit percentages.',
+          fields: ['target', 'check', 'revision', 'observed outcome', 'delivery status'],
+        },
   };
 }
 

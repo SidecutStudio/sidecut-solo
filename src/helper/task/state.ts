@@ -118,6 +118,8 @@ export type Task = {
   end_state: string;
   /** Set when `merge` or `worktree` started the record on its own because there was none. */
   auto_started?: boolean;
+  /** Created solely to remove worktrees made outside Solo. */
+  adoption_only?: boolean;
   merge_intent?: MergeIntent;
   merge_history?: MergeIntent[];
   /** Merge permission answers the user gave when starting a named task, for every merge under it. */
@@ -244,6 +246,26 @@ export function unstartedMerge(data: Task): boolean {
     data.increments.length === 0 &&
     data.evidence.length === 0
   );
+}
+
+function adoptionComplete(data: Task): boolean {
+  return (
+    !!data.adoption_only &&
+    !!data.auto_started &&
+    unstartedMerge(data) &&
+    data.owned_worktrees.length > 0 &&
+    data.owned_worktrees.every(
+      (item) => item.adopted && (item.status === 'removed' || item.status === 'superseded'),
+    )
+  );
+}
+
+function reopenCleanup(data: Task): void {
+  if (data.end_state === 'cleaned_up') data.end_state = 'in_progress';
+  if (data.phase === 'finish' && !data.increments.length) {
+    data.phase = 'investigate';
+    data.next_action = 'Choose one bounded increment';
+  }
 }
 
 export class Store {
@@ -473,10 +495,26 @@ export class Store {
   }
 
   save(data: Task): void {
+    // Cleanup and reconciliation can both settle the last adoption. A later use
+    // of this ID must not inherit the synthetic finish checkpoint.
+    if (data.adoption_only) {
+      if (!adoptionComplete(data)) reopenCleanup(data);
+      else if (data.end_state === 'in_progress') {
+        data.phase = 'finish';
+        data.end_state = 'cleaned_up';
+        data.next_action = 'Cleanup complete';
+        data.updated_at = now();
+      }
+    }
     atomicJson(this.path, data);
   }
 
-  start(goal: string, constraints: string[], budget?: number, auto = false): Task {
+  start(
+    goal: string,
+    constraints: string[],
+    budget?: number,
+    auto: boolean | 'adopt' = false,
+  ): Task {
     return this.writer(() => {
       if (!goal.trim() || (budget !== undefined && budget < 1)) {
         throw new WorkflowError('Goal required and increment budget must be positive');
@@ -492,7 +530,8 @@ export class Store {
             `Task exists; use resume instead of overwriting${kept ? `. It keeps merge permission answers given at ${kept.at} for "${kept.goal}" until ${kept.until}: use another task name for other work` : ''}`,
           );
         }
-        const { auto_started: _, ...kept } = prior;
+        const { auto_started: _, adoption_only: _adoption, ...kept } = prior;
+        if (prior.adoption_only) reopenCleanup(kept);
         const data: Task = {
           ...kept,
           goal,
@@ -531,6 +570,7 @@ export class Store {
         reconciliations: [],
         end_state: 'in_progress',
         ...(auto ? { auto_started: true } : {}),
+        ...(auto === 'adopt' ? { adoption_only: true } : {}),
       };
       this.save(data);
       return data;

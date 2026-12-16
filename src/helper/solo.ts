@@ -31,6 +31,7 @@ import { inferPublication } from './delivery/publication.ts';
 import { notePublishing, waitRuns } from './delivery/publish.ts';
 import { parseRequiredTag, requiredTagProblems } from './delivery/requires.ts';
 import {
+  documentStatus,
   freshRemoteState,
   gitRun,
   inventory,
@@ -46,8 +47,10 @@ import { retiredNames } from './project/names.ts';
 import { packsCommand } from './project/packs.ts';
 import { textReport } from './review/present.ts';
 import { qaCommand } from './review/qa.ts';
+import { reviewReady } from './review/readiness.ts';
 import type { ReviewPolicy } from './review/review.ts';
 import {
+  checkReviewPlan,
   lastReviewedBefore,
   loadReview,
   REVIEW_LEVELS,
@@ -157,6 +160,14 @@ const COMMANDS: Record<string, Spec> = {
     positionals: ['[paths...]'],
   },
   inventory: {
+    options: {
+      source: { kind: 'string', about: 'full commit ID holding the requested documents' },
+      base: { kind: 'string', about: 'full destination commit ID to compare with the source' },
+      document: {
+        kind: 'list',
+        about: 'repository-relative file to compare (repeat for each requested document)',
+      },
+    },
     help: 'Branch, head, uncommitted files, worktrees and branches, with a warning for each worktree Git cannot read; no fetch',
   },
   'remote-state': {
@@ -251,6 +262,18 @@ const COMMANDS: Record<string, Spec> = {
       ...REQUIRE,
     },
     positionals: ['pr'],
+  },
+  'review-ready': {
+    help: 'Check targeted results and operation risks before starting a delivery review',
+    options: {
+      level: { kind: 'string', required: true, choices: REVIEW_LEVELS },
+      scope: { kind: 'string', choices: REVIEW_SCOPES },
+      checks: {
+        kind: 'string',
+        required: true,
+        about: 'JSON file with head, checks, risks and any research',
+      },
+    },
   },
   gate: {
     help: 'Check merge readiness only; does not merge',
@@ -730,7 +753,7 @@ function brief(repo: string, settings: ReturnType<typeof load>['config']): strin
   const policy = settings.merge ?? DEFAULTS.merge;
   return [
     `Deliver through the Sidecut Solo helper, \`${solo}\` (add \`--repo <worktree>\` when running elsewhere), never a raw gh merge, auto-merge or merge label: in this repo the merge guard refuses gh merges and the turn guard catches a handoff made outside it. That path is where the plugin is installed now; if it's gone when you run it, the plugin was updated or moved: stop and ask your parent for a fresh \`solo brief\` rather than searching for another copy.`,
-    `Push with \`solo push\`, then record the review of that head with \`solo review --reviewed-head <full sha> --reviewer same-agent|independent|user --level light|standard|deep --review-notes <text> --blocking-findings <n> --model <the model and effort it ran on>\` (start a reviewer on the model \`solo models\` resolves for your host, never a name from memory; \`--scope fix-diff\` for a review of only the fix, after a light or standard review of the whole change or any review with no blocker or major findings; never after a fix-diff review that left them, when the next whole review is at least the change's strongest level, and never while a deep review that left them isn't cleared by a later deep one: until then every review is a deep review of the whole change). Any commit after it, a fix included, needs its own review first. After ${settings.deep_review_rounds ?? DEFAULTS.deep_review_rounds} deep rounds the helper refuses another: stop and report to your parent, who asks the owner. Never pass \`--owner-approved\` yourself: its words must be the owner's own reply to that decision, quoted exactly. Never raise deep_review_rounds to get past it.`,
+    `Before dispatch, run solo review-ready --level <level> --scope <scope> --checks FILE per solo-review-code and stop on refusal. Push with \`solo push\`, then record the review of that head with \`solo review --reviewed-head <full sha> --reviewer same-agent|independent|user --level light|standard|deep --review-notes <text> --blocking-findings <n> --model <the model and effort it ran on>\` (start a reviewer on the model \`solo models\` resolves for your host, never a name from memory; \`--scope fix-diff\` for a review of only the fix, after a light or standard review of the whole change or any review with no blocker or major findings; never after a fix-diff review that left them, when the next whole review is at least the change's strongest level, and never while a deep review that left them isn't cleared by a later deep one: until then every review is a deep review of the whole change). Any commit after it, a fix included, needs its own review first. After ${settings.deep_review_rounds ?? DEFAULTS.deep_review_rounds} deep rounds the helper refuses another whole deep round: stop before starting one and report to your parent, who asks the owner. Never pass \`--owner-approved\` yourself: its words must be the owner's own reply to that decision, quoted exactly. Never raise deep_review_rounds to get past it.`,
     `Run \`solo checks <pr> --reviewed-head <full sha>\`: every required check (${checks}) must pass on that exact head, and missing, queued, skipped, cancelled or failed are not passes.`,
     `Merge with \`solo merge <pr>\`, or hand it to automerge with \`solo automerge <pr>\` (merge policy: ${policy}; merge refuses a stacked PR until the one below it merges). After a merge or release, wait until the provider confirms it before reporting or going idle.`,
     (settings.commit_style ?? DEFAULTS.commit_style) === 'conventional'
@@ -977,7 +1000,18 @@ async function main(argv: string[]): Promise<number> {
     case 'inventory': {
       const state = inventory(repo);
       for (const warning of state.warnings) console.error(`Warning: ${warning}`);
-      result = state;
+      result =
+        args.source !== undefined || args.base !== undefined || args.document !== undefined
+          ? {
+              ...state,
+              documents: documentStatus(
+                state.root,
+                String(args.source ?? ''),
+                String(args.base ?? ''),
+                (args.document as string[] | undefined) ?? [],
+              ),
+            }
+          : state;
       break;
     }
     case 'remote-state': {
@@ -1082,6 +1116,20 @@ async function main(argv: string[]): Promise<number> {
     case 'retired-names':
       result = retiredNames(repo);
       break;
+    case 'review-ready': {
+      const candidate = reviewReady(repo, json(args.checks as string));
+      checkReviewPlan(
+        repo,
+        candidate.head,
+        args.level as string,
+        (args.scope as string | undefined) ?? 'whole',
+        settings.deep_review_rounds ?? DEFAULTS.deep_review_rounds,
+        settings.base_branch,
+        settings.review as ReviewPolicy | undefined,
+      );
+      result = candidate;
+      break;
+    }
     case 'review':
       result = saveReview(
         repo,
@@ -1206,7 +1254,12 @@ async function main(argv: string[]): Promise<number> {
           throw new WorkflowError(
             `Task ${open.map((name) => `'${name}'`).join(', ')} still has uncertain work; resume and reconcile it before ${before} under a new task record`,
           );
-        store.start(goal, [], undefined, true);
+        store.start(
+          goal,
+          [],
+          undefined,
+          command === 'worktree' && args.adopt && args.goal === undefined ? 'adopt' : true,
+        );
         console.error(`Started task record '${task}' for ${purpose}.`);
       };
       if (command === 'start') {

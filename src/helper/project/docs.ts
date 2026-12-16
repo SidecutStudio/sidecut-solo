@@ -348,8 +348,15 @@ export function docsCheck(repo: string, options: { oneSentencePerLine?: boolean 
         }
       }
       // 3. Package scripts.
-      for (const [, , name] of raw.matchAll(/\b(npm|pnpm|yarn|bun) run ([\w:.@/-]+)/g)) {
-        const script = (name as string).replace(/[.,;:]$/, '');
+      const runs = /\b(?:(npm|pnpm|yarn)|bun(?:\s+(?:--bun|-b|--silent))*)\s+run\s+/g;
+      for (const match of raw.matchAll(runs)) {
+        const args = raw.slice(match.index + match[0].length);
+        // A bare runner in prose has no script. Only skip Bun flags that take no value.
+        const command = match[1]
+          ? args
+          : args.replace(/^(?:(?:--bun|-b|--silent)(?=\s|`|$)\s*)+/, '');
+        const script = /^[\w:.@/-]+/.exec(command)?.[0].replace(/[.,;:]$/, '');
+        if (!script) continue;
         if (!scripts || /[/]|\.\w+$/.test(script)) continue;
         if (!scripts.has(script) && !namesOtherRepo(raw, self, owner)) {
           problems.push({

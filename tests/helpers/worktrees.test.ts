@@ -14,6 +14,7 @@ import { run } from '../../src/helper/task/execution.ts';
 import {
   defaultTask,
   type OwnedWorktree,
+  ownerMarker,
   owns,
   Store,
   type Task,
@@ -381,6 +382,58 @@ describe('adopting a worktree Solo did not create', () => {
     expect(JSON.parse(done.stdout).status).toBe('removed');
     expect(existsSync(path)).toBe(false);
     expect(git(repo, ['rev-parse', 'plain-work'])).toBe(head);
+  });
+
+  test('only the last successful cleanup finishes an adoption-only task', () => {
+    const { repo, tmp } = makeRepo();
+    const store = new Store(repo, 'cleanup-only');
+    const invoke = (...args: string[]) => cli(['--repo', repo, '--task', 'cleanup-only', ...args]);
+    const first = join(tmp, 'first');
+    const last = join(tmp, 'last');
+    for (const path of [first, last]) {
+      plainWorktree(repo, path, path === first ? 'one' : 'two');
+      expect(invoke('worktree', '--adopt', path).code).toBe(0);
+    }
+    expect(invoke('cleanup', first, '--preserved-ref', 'one').code).toBe(0);
+    expect(store.load().end_state).toBe('in_progress');
+    expect(invoke('cleanup', last, '--preserved-ref', 'HEAD').code).toBe(2);
+    expect(store.load().end_state).toBe('in_progress');
+    expect(invoke('cleanup', last, '--preserved-ref', 'two').code).toBe(0);
+    expect(store.load()).toMatchObject({ phase: 'finish', end_state: 'cleaned_up' });
+    writeFileSync(join(repo, 'unrelated.txt'), 'keep');
+    expect(store.resume().task.end_state).toBe('needs_reconciliation');
+    expect(store.start('Continue development', [])).toMatchObject({
+      phase: 'investigate',
+      end_state: 'in_progress',
+    });
+  });
+
+  test('cleanup leaves an explicitly started investigation open', () => {
+    const { repo, tmp } = makeRepo();
+    const path = join(tmp, 'plain');
+    plainWorktree(repo, path, 'plain-work');
+    const store = new Store(repo, 'ongoing');
+    store.start('Investigate', []);
+    const args = ['--repo', repo, '--task', 'ongoing'];
+    expect(cli([...args, 'worktree', '--adopt', path]).code).toBe(0);
+    expect(cli([...args, 'cleanup', path, '--preserved-ref', 'plain-work']).code).toBe(0);
+    expect(store.load()).toMatchObject({ phase: 'investigate', end_state: 'in_progress' });
+  });
+
+  test('retry after an interrupted marker write retires the pending adoption', () => {
+    const { repo, tmp } = makeRepo();
+    const path = join(tmp, 'plain');
+    plainWorktree(repo, path, 'plain-work');
+    const adopt = ['--repo', repo, 'worktree', '--adopt', path];
+    expect(cli(adopt).code).toBe(0);
+    const store = new Store(repo, defaultTask(repo));
+    const pending = store.load();
+    for (const item of pending.owned_worktrees) item.status = 'adopting';
+    store.save(pending);
+    unlinkSync(ownerMarker(path).path);
+    expect(cli(adopt).code).toBe(0);
+    expect(cli(['--repo', repo, 'cleanup', path, '--preserved-ref', 'plain-work']).code).toBe(0);
+    expect(store.load().end_state).toBe('cleaned_up');
   });
 
   test('adopt starts a task record when there is none', () => {

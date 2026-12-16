@@ -18,7 +18,7 @@ Explain the demonstrated cause or narrow the uncertainty without changing the us
 1. Read repository guidance. Before the first write, run `solo packs --files <path>` for the suspect paths and read the rules that apply as `references/project-guidance.md` from the loaded plugin root says. Establish expected behavior, observed behavior, complete error text, first occurrence and affected environments.
 2. Reproduce the symptom with exact steps, frequency and captured output. If reproduction fails, gather evidence rather than guessing.
 3. Locate the failing layer by checking inputs and outputs at each boundary. Trace wrong values backward to where they first become wrong.
-4. Reduce the failure to its smallest useful case. Compare with a similar working path and the dependency documentation for the project's version.
+4. For delayed actions, competing writers or external behavior, follow `references/review-readiness.md` from the loaded plugin root even when the defect is local. Reduce the failure to its smallest useful case. Compare with a similar working path and the dependency documentation for the project's version.
 5. State competing explanations and choose an observation that separates them. Change one condition at a time in a disposable copy when necessary.
 6. Test timing, shared state and environmental differences directly. Measure performance instead of inferring it from code shape.
 7. After two failed explanations sharing an assumption, write that assumption down and test it before another attempt.

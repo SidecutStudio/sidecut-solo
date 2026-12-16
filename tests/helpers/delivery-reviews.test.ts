@@ -334,6 +334,7 @@ describe('saved reviews and stacked PRs', () => {
     expect(out.stdout).toContain('--no-verify');
     expect(out.stdout).toContain('solo automerge <pr>');
     expect(out.stdout).toContain('After 3 deep rounds');
+    expect(out.stdout).toContain('review-ready');
     expect(out.stdout).toContain('--owner-approved');
     expect(out.stdout).toContain('never after a fix-diff review that left them');
     expect(out.stdout).toContain("style of the repo's last 20 commit subjects");
@@ -382,6 +383,29 @@ describe('deep review rounds', () => {
     // And after that one, the fix diff alone is reviewed.
     fix(repo);
     expect(save(repo, 'deep', '0', 'fix-diff').code).toBe(0);
+  });
+
+  test.each(['0', '1'])('at the cap, stop before dispatch with %s findings', (count) => {
+    const { repo, tmp } = makeRepo();
+    git(repo, ['checkout', '-q', '-b', 'feature']);
+    writeFileSync(join(repo, '.git', 'info', 'exclude'), '.solo/config.local.toml\n');
+    writeFileSync(settingsPath(repo, 'config.local.toml'), 'deep_review_rounds = 1\n');
+    fix(repo);
+    const saved = save(repo, 'deep', count);
+    if (count === '1') expect(JSON.parse(saved.stdout).next).toContain('Stop before');
+    const preflight = () => {
+      const file = join(tmp, 'checks.json');
+      writeFileSync(
+        file,
+        JSON.stringify({ head: inventory(repo).head, checks: { focused: 'pass' }, risks: [] }),
+      );
+      return cli(['--repo', repo, 'review-ready', '--level', 'deep', '--checks', file]);
+    };
+    expect(preflight().stderr).toContain(count === '1' ? 'new commit' : 'saved review');
+    fix(repo);
+    const ready = preflight();
+    expect(ready.stderr).toContain('deep_review_rounds allows (1)');
+    expect(ready.code).toBe(2);
   });
 
   test('the cap comes from deep_review_rounds, and a bad value is refused', () => {

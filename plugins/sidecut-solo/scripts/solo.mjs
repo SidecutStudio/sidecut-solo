@@ -348,26 +348,26 @@ var require_directives = __commonJS({
        * @returns Resolved tag, which may also be the non-specific tag `'!'` or a
        *   `'!local'` tag, or `null` if unresolvable.
        */
-      tagName(source, onError) {
-        if (source === "!")
+      tagName(source2, onError) {
+        if (source2 === "!")
           return "!";
-        if (source[0] !== "!") {
-          onError(`Not a valid tag: ${source}`);
+        if (source2[0] !== "!") {
+          onError(`Not a valid tag: ${source2}`);
           return null;
         }
-        if (source[1] === "<") {
-          const verbatim = source.slice(2, -1);
+        if (source2[1] === "<") {
+          const verbatim = source2.slice(2, -1);
           if (verbatim === "!" || verbatim === "!!") {
-            onError(`Verbatim tags aren't resolved, so ${source} is invalid.`);
+            onError(`Verbatim tags aren't resolved, so ${source2} is invalid.`);
             return null;
           }
-          if (source[source.length - 1] !== ">")
+          if (source2[source2.length - 1] !== ">")
             onError("Verbatim tags must end with a >");
           return verbatim;
         }
-        const [, handle, suffix] = source.match(/^(.*!)([^!]*)$/s);
+        const [, handle, suffix] = source2.match(/^(.*!)([^!]*)$/s);
         if (!suffix)
-          onError(`The ${source} tag has no suffix`);
+          onError(`The ${source2} tag has no suffix`);
         const prefix = this.tags[handle];
         if (prefix) {
           try {
@@ -378,8 +378,8 @@ var require_directives = __commonJS({
           }
         }
         if (handle === "!")
-          return source;
-        onError(`Could not resolve tag: ${source}`);
+          return source2;
+        onError(`Could not resolve tag: ${source2}`);
         return null;
       }
       /**
@@ -457,8 +457,8 @@ var require_anchors = __commonJS({
       const sourceObjects = /* @__PURE__ */ new Map();
       let prevAnchors = null;
       return {
-        onAnchor: (source) => {
-          aliasObjects.push(source);
+        onAnchor: (source2) => {
+          aliasObjects.push(source2);
           prevAnchors ?? (prevAnchors = anchorNames(doc));
           const anchor = findNewAnchor(prefix, prevAnchors);
           prevAnchors.add(anchor);
@@ -470,13 +470,13 @@ var require_anchors = __commonJS({
          * the nodes have been created.
          */
         setAnchors: () => {
-          for (const source of aliasObjects) {
-            const ref = sourceObjects.get(source);
+          for (const source2 of aliasObjects) {
+            const ref = sourceObjects.get(source2);
             if (typeof ref === "object" && ref.anchor && (identity.isScalar(ref.node) || identity.isCollection(ref.node))) {
               ref.node.anchor = ref.anchor;
             } else {
               const error = new Error("Failed to resolve repeated object (this should not happen)");
-              error.source = source;
+              error.source = source2;
               throw error;
             }
           }
@@ -622,9 +622,9 @@ var require_Alias = __commonJS({
     var Node = require_Node();
     var toJS = require_toJS();
     var Alias = class extends Node.NodeBase {
-      constructor(source) {
+      constructor(source2) {
         super(identity.ALIAS);
-        this.source = source;
+        this.source = source2;
         Object.defineProperty(this, "tag", {
           set() {
             throw new Error("Alias nodes cannot have tags");
@@ -685,12 +685,12 @@ var require_Alias = __commonJS({
       toJSON(_arg, ctx) {
         if (!ctx)
           return { source: this.source };
-        const source = this.resolve(ctx.doc, ctx);
-        if (!source) {
+        const source2 = this.resolve(ctx.doc, ctx);
+        if (!source2) {
           const msg = `Unresolved alias (the anchor must be set before the alias): ${this.source}`;
           throw new ReferenceError(msg);
         }
-        return ctx.anchors.get(source).res;
+        return ctx.anchors.get(source2).res;
       }
       toString(ctx, _onComment, _onChompKeep) {
         const src = `*${this.source}`;
@@ -708,8 +708,8 @@ var require_Alias = __commonJS({
     };
     function getAliasCount(doc, node, anchors3) {
       if (identity.isAlias(node)) {
-        const source = node.resolve(doc);
-        const anchor = anchors3 && source && anchors3.get(source);
+        const source2 = node.resolve(doc);
+        const anchor = anchors3 && source2 && anchors3.get(source2);
         return anchor ? anchor.count * anchor.aliasCount : 0;
       } else if (identity.isCollection(node)) {
         let count = 0;
@@ -1712,21 +1712,21 @@ var require_merge = __commonJS({
     };
     var isMergeKey = (ctx, key) => (merge2.identify(key) || identity.isScalar(key) && (!key.type || key.type === Scalar.Scalar.PLAIN) && merge2.identify(key.value)) && ctx?.doc.schema.tags.some((tag) => tag.tag === merge2.tag && tag.default);
     function addMergeToJSMap(ctx, map, value) {
-      const source = resolveAliasValue(ctx, value);
-      if (identity.isSeq(source))
-        for (const it of source.items)
+      const source2 = resolveAliasValue(ctx, value);
+      if (identity.isSeq(source2))
+        for (const it of source2.items)
           mergeValue(ctx, map, it);
-      else if (Array.isArray(source))
-        for (const it of source)
+      else if (Array.isArray(source2))
+        for (const it of source2)
           mergeValue(ctx, map, it);
       else
-        mergeValue(ctx, map, source);
+        mergeValue(ctx, map, source2);
     }
     function mergeValue(ctx, map, value) {
-      const source = resolveAliasValue(ctx, value);
-      if (!identity.isMap(source))
+      const source2 = resolveAliasValue(ctx, value);
+      if (!identity.isMap(source2))
         throw new Error("Merge sources must be maps or map aliases");
-      const srcMap = source.toJSON(null, ctx, Map);
+      const srcMap = source2.toJSON(null, ctx, Map);
       for (const [key, value2] of srcMap) {
         if (map instanceof Map) {
           if (!map.has(key))
@@ -2343,7 +2343,7 @@ var require_null = __commonJS({
       tag: "tag:yaml.org,2002:null",
       test: /^(?:~|[Nn]ull|NULL)?$/,
       resolve: () => new Scalar.Scalar(null),
-      stringify: ({ source }, ctx) => typeof source === "string" && nullTag.test.test(source) ? source : ctx.options.nullStr
+      stringify: ({ source: source2 }, ctx) => typeof source2 === "string" && nullTag.test.test(source2) ? source2 : ctx.options.nullStr
     };
     exports.nullTag = nullTag;
   }
@@ -2360,11 +2360,11 @@ var require_bool = __commonJS({
       tag: "tag:yaml.org,2002:bool",
       test: /^(?:[Tt]rue|TRUE|[Ff]alse|FALSE)$/,
       resolve: (str) => new Scalar.Scalar(str[0] === "t" || str[0] === "T"),
-      stringify({ source, value }, ctx) {
-        if (source && boolTag.test.test(source)) {
-          const sv = source[0] === "t" || source[0] === "T";
+      stringify({ source: source2, value }, ctx) {
+        if (source2 && boolTag.test.test(source2)) {
+          const sv = source2[0] === "t" || source2[0] === "T";
           if (value === sv)
-            return source;
+            return source2;
         }
         return value ? ctx.options.trueStr : ctx.options.falseStr;
       }
@@ -2813,10 +2813,10 @@ var require_bool2 = __commonJS({
   "node_modules/yaml/dist/schema/yaml-1.1/bool.js"(exports) {
     "use strict";
     var Scalar = require_Scalar();
-    function boolStringify({ value, source }, ctx) {
+    function boolStringify({ value, source: source2 }, ctx) {
       const boolObj = value ? trueTag : falseTag;
-      if (source && boolObj.test.test(source))
-        return source;
+      if (source2 && boolObj.test.test(source2))
+        return source2;
       return value ? ctx.options.trueStr : ctx.options.falseStr;
     }
     var trueTag = {
@@ -4148,7 +4148,7 @@ var require_resolve_end = __commonJS({
         let hasSpace = false;
         let sep3 = "";
         for (const token of end) {
-          const { source, type } = token;
+          const { source: source2, type } = token;
           switch (type) {
             case "space":
               hasSpace = true;
@@ -4156,7 +4156,7 @@ var require_resolve_end = __commonJS({
             case "comment": {
               if (reqSpace && !hasSpace)
                 onError(token, "MISSING_CHAR", "Comments must be separated from other tokens by white space characters");
-              const cb = source.substring(1) || " ";
+              const cb = source2.substring(1) || " ";
               if (!comment)
                 comment = cb;
               else
@@ -4166,13 +4166,13 @@ var require_resolve_end = __commonJS({
             }
             case "newline":
               if (comment)
-                sep3 += source;
+                sep3 += source2;
               hasSpace = true;
               break;
             default:
               onError(token, "UNEXPECTED_TOKEN", `Unexpected ${type} at node end`);
           }
-          offset += source.length;
+          offset += source2.length;
         }
       }
       return { comment, offset };
@@ -4554,13 +4554,13 @@ var require_resolve_block_scalar = __commonJS({
         onError(props[0], "IMPOSSIBLE", "Block scalar header not found");
         return null;
       }
-      const { source } = props[0];
-      const mode = source[0];
+      const { source: source2 } = props[0];
+      const mode = source2[0];
       let indent = 0;
       let chomp = "";
       let error = -1;
-      for (let i = 1; i < source.length; ++i) {
-        const ch = source[i];
+      for (let i = 1; i < source2.length; ++i) {
+        const ch = source2[i];
         if (!chomp && (ch === "-" || ch === "+"))
           chomp = ch;
         else {
@@ -4572,10 +4572,10 @@ var require_resolve_block_scalar = __commonJS({
         }
       }
       if (error !== -1)
-        onError(error, "UNEXPECTED_TOKEN", `Block scalar header includes extra characters: ${source}`);
+        onError(error, "UNEXPECTED_TOKEN", `Block scalar header includes extra characters: ${source2}`);
       let hasSpace = false;
       let comment = "";
-      let length = source.length;
+      let length = source2.length;
       for (let i = 1; i < props.length; ++i) {
         const token = props[i];
         switch (token.type) {
@@ -4609,8 +4609,8 @@ var require_resolve_block_scalar = __commonJS({
       }
       return { mode, indent, chomp, comment, length };
     }
-    function splitLines(source) {
-      const split2 = source.split(/\n( *)/);
+    function splitLines(source2) {
+      const split2 = source2.split(/\n( *)/);
       const first = split2[0];
       const m = first.match(/^( *)/);
       const line0 = m?.[1] ? [m[1], first.slice(m[1].length)] : ["", first];
@@ -4630,22 +4630,22 @@ var require_resolve_flow_scalar = __commonJS({
     var Scalar = require_Scalar();
     var resolveEnd = require_resolve_end();
     function resolveFlowScalar(scalar, strict, onError) {
-      const { offset, type, source, end } = scalar;
+      const { offset, type, source: source2, end } = scalar;
       let _type;
       let value;
       const _onError = (rel, code, msg) => onError(offset + rel, code, msg);
       switch (type) {
         case "scalar":
           _type = Scalar.Scalar.PLAIN;
-          value = plainValue(source, _onError);
+          value = plainValue(source2, _onError);
           break;
         case "single-quoted-scalar":
           _type = Scalar.Scalar.QUOTE_SINGLE;
-          value = singleQuotedValue(source, _onError);
+          value = singleQuotedValue(source2, _onError);
           break;
         case "double-quoted-scalar":
           _type = Scalar.Scalar.QUOTE_DOUBLE;
-          value = doubleQuotedValue(source, _onError);
+          value = doubleQuotedValue(source2, _onError);
           break;
         /* istanbul ignore next should not happen */
         default:
@@ -4654,10 +4654,10 @@ var require_resolve_flow_scalar = __commonJS({
             value: "",
             type: null,
             comment: "",
-            range: [offset, offset + source.length, offset + source.length]
+            range: [offset, offset + source2.length, offset + source2.length]
           };
       }
-      const valueEnd = offset + source.length;
+      const valueEnd = offset + source2.length;
       const re = resolveEnd.resolveEnd(end, valueEnd, strict, onError);
       return {
         value,
@@ -4666,9 +4666,9 @@ var require_resolve_flow_scalar = __commonJS({
         range: [offset, valueEnd, re.offset]
       };
     }
-    function plainValue(source, onError) {
+    function plainValue(source2, onError) {
       let badChar = "";
-      switch (source[0]) {
+      switch (source2[0]) {
         /* istanbul ignore next should not happen */
         case "	":
           badChar = "a tab character";
@@ -4681,29 +4681,29 @@ var require_resolve_flow_scalar = __commonJS({
           break;
         case "|":
         case ">": {
-          badChar = `block scalar indicator ${source[0]}`;
+          badChar = `block scalar indicator ${source2[0]}`;
           break;
         }
         case "@":
         case "`": {
-          badChar = `reserved character ${source[0]}`;
+          badChar = `reserved character ${source2[0]}`;
           break;
         }
       }
       if (badChar)
         onError(0, "BAD_SCALAR_START", `Plain value cannot start with ${badChar}`);
-      return unfoldLines(source);
+      return unfoldLines(source2);
     }
-    function singleQuotedValue(source, onError) {
-      if (source[source.length - 1] !== "'" || source.length === 1)
-        onError(source.length, "MISSING_CHAR", "Missing closing 'quote");
-      return unfoldLines(source.slice(1, -1)).replace(/''/g, "'");
+    function singleQuotedValue(source2, onError) {
+      if (source2[source2.length - 1] !== "'" || source2.length === 1)
+        onError(source2.length, "MISSING_CHAR", "Missing closing 'quote");
+      return unfoldLines(source2.slice(1, -1)).replace(/''/g, "'");
     }
-    function unfoldLines(source) {
+    function unfoldLines(source2) {
       const line = /(.*?)\r?\n/sy;
-      let match = line.exec(source);
+      let match = line.exec(source2);
       if (!match)
-        return source;
+        return source2;
       let trimEnd, trimBoth;
       try {
         trimEnd = new RegExp("(?<![ 	])[ 	]+$");
@@ -4715,7 +4715,7 @@ var require_resolve_flow_scalar = __commonJS({
       let res = match[1].replace(trimEnd, "");
       let sep3 = " ";
       let pos = line.lastIndex;
-      while (match = line.exec(source)) {
+      while (match = line.exec(source2)) {
         const lm = match[1].replace(trimBoth, "");
         if (lm === "") {
           if (sep3 === "\n")
@@ -4730,66 +4730,66 @@ var require_resolve_flow_scalar = __commonJS({
       }
       const last = /[ \t]*(.*)/sy;
       last.lastIndex = pos;
-      match = last.exec(source);
+      match = last.exec(source2);
       return res + sep3 + (match?.[1] ?? "");
     }
-    function doubleQuotedValue(source, onError) {
+    function doubleQuotedValue(source2, onError) {
       let res = "";
-      for (let i = 1; i < source.length - 1; ++i) {
-        const ch = source[i];
-        if (ch === "\r" && source[i + 1] === "\n")
+      for (let i = 1; i < source2.length - 1; ++i) {
+        const ch = source2[i];
+        if (ch === "\r" && source2[i + 1] === "\n")
           continue;
         if (ch === "\n") {
-          const { fold, offset } = foldNewline(source, i);
+          const { fold, offset } = foldNewline(source2, i);
           res += fold;
           i = offset;
         } else if (ch === "\\") {
-          let next = source[++i];
+          let next = source2[++i];
           const cc = escapeCodes[next];
           if (cc)
             res += cc;
           else if (next === "\n") {
-            next = source[i + 1];
+            next = source2[i + 1];
             while (next === " " || next === "	")
-              next = source[++i + 1];
-          } else if (next === "\r" && source[i + 1] === "\n") {
-            next = source[++i + 1];
+              next = source2[++i + 1];
+          } else if (next === "\r" && source2[i + 1] === "\n") {
+            next = source2[++i + 1];
             while (next === " " || next === "	")
-              next = source[++i + 1];
+              next = source2[++i + 1];
           } else if (next === "x" || next === "u" || next === "U") {
             const length = next === "x" ? 2 : next === "u" ? 4 : 8;
-            res += parseCharCode(source, i + 1, length, onError);
+            res += parseCharCode(source2, i + 1, length, onError);
             i += length;
           } else {
-            const raw = source.substr(i - 1, 2);
+            const raw = source2.substr(i - 1, 2);
             onError(i - 1, "BAD_DQ_ESCAPE", `Invalid escape sequence ${raw}`);
             res += raw;
           }
         } else if (ch === " " || ch === "	") {
           const wsStart = i;
-          let next = source[i + 1];
+          let next = source2[i + 1];
           while (next === " " || next === "	")
-            next = source[++i + 1];
-          if (next !== "\n" && !(next === "\r" && source[i + 2] === "\n"))
-            res += i > wsStart ? source.slice(wsStart, i + 1) : ch;
+            next = source2[++i + 1];
+          if (next !== "\n" && !(next === "\r" && source2[i + 2] === "\n"))
+            res += i > wsStart ? source2.slice(wsStart, i + 1) : ch;
         } else {
           res += ch;
         }
       }
-      if (source[source.length - 1] !== '"' || source.length === 1)
-        onError(source.length, "MISSING_CHAR", 'Missing closing "quote');
+      if (source2[source2.length - 1] !== '"' || source2.length === 1)
+        onError(source2.length, "MISSING_CHAR", 'Missing closing "quote');
       return res;
     }
-    function foldNewline(source, offset) {
+    function foldNewline(source2, offset) {
       let fold = "";
-      let ch = source[offset + 1];
+      let ch = source2[offset + 1];
       while (ch === " " || ch === "	" || ch === "\n" || ch === "\r") {
-        if (ch === "\r" && source[offset + 2] !== "\n")
+        if (ch === "\r" && source2[offset + 2] !== "\n")
           break;
         if (ch === "\n")
           fold += "\n";
         offset += 1;
-        ch = source[offset + 1];
+        ch = source2[offset + 1];
       }
       if (!fold)
         fold = " ";
@@ -4828,14 +4828,14 @@ var require_resolve_flow_scalar = __commonJS({
       "\\": "\\",
       "	": "	"
     };
-    function parseCharCode(source, offset, length, onError) {
-      const cc = source.substr(offset, length);
+    function parseCharCode(source2, offset, length, onError) {
+      const cc = source2.substr(offset, length);
       const ok = cc.length === length && /^[0-9a-fA-F]+$/.test(cc);
       const code = ok ? parseInt(cc, 16) : NaN;
       try {
         return String.fromCodePoint(code);
       } catch {
-        const raw = source.substr(offset - 2, length + 2);
+        const raw = source2.substr(offset - 2, length + 2);
         onError(offset - 2, "BAD_DQ_ESCAPE", `Invalid escape sequence ${raw}`);
         return raw;
       }
@@ -5043,13 +5043,13 @@ var require_compose_node = __commonJS({
       }
       return node;
     }
-    function composeAlias({ options }, { offset, source, end }, onError) {
-      const alias = new Alias.Alias(source.substring(1));
+    function composeAlias({ options }, { offset, source: source2, end }, onError) {
+      const alias = new Alias.Alias(source2.substring(1));
       if (alias.source === "")
         onError(offset, "BAD_ALIAS", "Alias cannot be an empty string");
       if (alias.source.endsWith(":"))
-        onError(offset + source.length - 1, "BAD_ALIAS", "Alias ending in : is ambiguous", true);
-      const valueEnd = offset + source.length;
+        onError(offset + source2.length - 1, "BAD_ALIAS", "Alias ending in : is ambiguous", true);
+      const valueEnd = offset + source2.length;
       const re = resolveEnd.resolveEnd(end, valueEnd, options.strict, onError);
       alias.range = [offset, valueEnd, re.offset];
       if (re.comment)
@@ -5120,18 +5120,18 @@ var require_composer = __commonJS({
         return [src, src + 1];
       if (Array.isArray(src))
         return src.length === 2 ? src : [src[0], src[1]];
-      const { offset, source } = src;
-      return [offset, offset + (typeof source === "string" ? source.length : 1)];
+      const { offset, source: source2 } = src;
+      return [offset, offset + (typeof source2 === "string" ? source2.length : 1)];
     }
     function parsePrelude(prelude) {
       let comment = "";
       let atComment = false;
       let afterEmptyLine = false;
       for (let i = 0; i < prelude.length; ++i) {
-        const source = prelude[i];
-        switch (source[0]) {
+        const source2 = prelude[i];
+        switch (source2[0]) {
           case "#":
-            comment += (comment === "" ? "" : afterEmptyLine ? "\n\n" : "\n") + (source.substring(1) || " ");
+            comment += (comment === "" ? "" : afterEmptyLine ? "\n\n" : "\n") + (source2.substring(1) || " ");
             atComment = true;
             afterEmptyLine = false;
             break;
@@ -5155,8 +5155,8 @@ var require_composer = __commonJS({
         this.prelude = [];
         this.errors = [];
         this.warnings = [];
-        this.onError = (source, code, message, warning) => {
-          const pos = getErrorPos(source);
+        this.onError = (source2, code, message, warning) => {
+          const pos = getErrorPos(source2);
           if (warning)
             this.warnings.push(new errors.YAMLWarning(pos, code, message));
           else
@@ -5342,7 +5342,7 @@ var require_cst_scalar = __commonJS({
     }
     function createScalarToken(value, context) {
       const { implicitKey = false, indent, inFlow = false, offset = -1, type = "PLAIN" } = context;
-      const source = stringifyString.stringifyString({ type, value }, {
+      const source2 = stringifyString.stringifyString({ type, value }, {
         implicitKey,
         indent: indent > 0 ? " ".repeat(indent) : "",
         inFlow,
@@ -5351,12 +5351,12 @@ var require_cst_scalar = __commonJS({
       const end = context.end ?? [
         { type: "newline", offset: -1, indent, source: "\n" }
       ];
-      switch (source[0]) {
+      switch (source2[0]) {
         case "|":
         case ">": {
-          const he = source.indexOf("\n");
-          const head = source.substring(0, he);
-          const body = source.substring(he + 1) + "\n";
+          const he = source2.indexOf("\n");
+          const head = source2.substring(0, he);
+          const body = source2.substring(he + 1) + "\n";
           const props = [
             { type: "block-scalar-header", offset, indent, source: head }
           ];
@@ -5365,11 +5365,11 @@ var require_cst_scalar = __commonJS({
           return { type: "block-scalar", offset, indent, props, source: body };
         }
         case '"':
-          return { type: "double-quoted-scalar", offset, indent, source, end };
+          return { type: "double-quoted-scalar", offset, indent, source: source2, end };
         case "'":
-          return { type: "single-quoted-scalar", offset, indent, source, end };
+          return { type: "single-quoted-scalar", offset, indent, source: source2, end };
         default:
-          return { type: "scalar", offset, indent, source, end };
+          return { type: "scalar", offset, indent, source: source2, end };
       }
     }
     function setScalarValue(token, value, context = {}) {
@@ -5395,31 +5395,31 @@ var require_cst_scalar = __commonJS({
           default:
             type = "PLAIN";
         }
-      const source = stringifyString.stringifyString({ type, value }, {
+      const source2 = stringifyString.stringifyString({ type, value }, {
         implicitKey: implicitKey || indent === null,
         indent: indent !== null && indent > 0 ? " ".repeat(indent) : "",
         inFlow,
         options: { blockQuote: true, lineWidth: -1 }
       });
-      switch (source[0]) {
+      switch (source2[0]) {
         case "|":
         case ">":
-          setBlockScalarValue(token, source);
+          setBlockScalarValue(token, source2);
           break;
         case '"':
-          setFlowScalarValue(token, source, "double-quoted-scalar");
+          setFlowScalarValue(token, source2, "double-quoted-scalar");
           break;
         case "'":
-          setFlowScalarValue(token, source, "single-quoted-scalar");
+          setFlowScalarValue(token, source2, "single-quoted-scalar");
           break;
         default:
-          setFlowScalarValue(token, source, "scalar");
+          setFlowScalarValue(token, source2, "scalar");
       }
     }
-    function setBlockScalarValue(token, source) {
-      const he = source.indexOf("\n");
-      const head = source.substring(0, he);
-      const body = source.substring(he + 1) + "\n";
+    function setBlockScalarValue(token, source2) {
+      const he = source2.indexOf("\n");
+      const head = source2.substring(0, he);
+      const body = source2.substring(he + 1) + "\n";
       if (token.type === "block-scalar") {
         const header = token.props[0];
         if (header.type !== "block-scalar-header")
@@ -5454,31 +5454,31 @@ var require_cst_scalar = __commonJS({
           }
       return false;
     }
-    function setFlowScalarValue(token, source, type) {
+    function setFlowScalarValue(token, source2, type) {
       switch (token.type) {
         case "scalar":
         case "double-quoted-scalar":
         case "single-quoted-scalar":
           token.type = type;
-          token.source = source;
+          token.source = source2;
           break;
         case "block-scalar": {
           const end = token.props.slice(1);
-          let oa = source.length;
+          let oa = source2.length;
           if (token.props[0].type === "block-scalar-header")
             oa -= token.props[0].source.length;
           for (const tok of end)
             tok.offset += oa;
           delete token.props;
-          Object.assign(token, { type, source, end });
+          Object.assign(token, { type, source: source2, end });
           break;
         }
         case "block-map":
         case "block-seq": {
-          const offset = token.offset + source.length;
+          const offset = token.offset + source2.length;
           const nl = { type: "newline", offset, indent: token.indent, source: "\n" };
           delete token.items;
-          Object.assign(token, { type, source, end: [nl] });
+          Object.assign(token, { type, source: source2, end: [nl] });
           break;
         }
         default: {
@@ -5487,7 +5487,7 @@ var require_cst_scalar = __commonJS({
           for (const key of Object.keys(token))
             if (key !== "type" && key !== "offset")
               delete token[key];
-          Object.assign(token, { type, indent, source, end });
+          Object.assign(token, { type, indent, source: source2, end });
         }
       }
     }
@@ -5647,8 +5647,8 @@ var require_cst = __commonJS({
           return JSON.stringify(token);
       }
     }
-    function tokenType(source) {
-      switch (source) {
+    function tokenType(source2) {
+      switch (source2) {
         case BOM:
           return "byte-order-mark";
         case DOCUMENT:
@@ -5682,7 +5682,7 @@ var require_cst = __commonJS({
         case ",":
           return "comma";
       }
-      switch (source[0]) {
+      switch (source2[0]) {
         case " ":
         case "	":
           return "space";
@@ -5764,11 +5764,11 @@ var require_lexer = __commonJS({
        *
        * @returns A generator of lexical tokens
        */
-      *lex(source, incomplete = false) {
-        if (source) {
-          if (typeof source !== "string")
+      *lex(source2, incomplete = false) {
+        if (source2) {
+          if (typeof source2 !== "string")
             throw TypeError("source is not a string");
-          this.buffer = this.buffer ? this.buffer + source : source;
+          this.buffer = this.buffer ? this.buffer + source2 : source2;
           this.lineEndPos = null;
         }
         this.atEnd = !incomplete;
@@ -6413,12 +6413,12 @@ var require_parser = __commonJS({
       }
       return prev.splice(i, prev.length);
     }
-    function arrayPushArray(target, source) {
-      if (source.length < 1e5)
-        Array.prototype.push.apply(target, source);
+    function arrayPushArray(target, source2) {
+      if (source2.length < 1e5)
+        Array.prototype.push.apply(target, source2);
       else
-        for (let i = 0; i < source.length; ++i)
-          target.push(source[i]);
+        for (let i = 0; i < source2.length; ++i)
+          target.push(source2[i]);
     }
     function fixFlowSeqItems(fc) {
       if (fc.start.type === "flow-seq-start") {
@@ -6464,10 +6464,10 @@ var require_parser = __commonJS({
        *
        * @returns A generator of tokens representing each directive, document, and other structure.
        */
-      *parse(source, incomplete = false) {
+      *parse(source2, incomplete = false) {
         if (this.onNewLine && this.offset === 0)
           this.onNewLine(0);
-        for (const lexeme of this.lexer.lex(source, incomplete))
+        for (const lexeme of this.lexer.lex(source2, incomplete))
           yield* this.next(lexeme);
         if (!incomplete)
           yield* this.end();
@@ -6475,21 +6475,21 @@ var require_parser = __commonJS({
       /**
        * Advance the parser by the `source` of one lexical token.
        */
-      *next(source) {
-        this.source = source;
+      *next(source2) {
+        this.source = source2;
         if (node_process.env.LOG_TOKENS)
-          console.log("|", cst.prettyToken(source));
+          console.log("|", cst.prettyToken(source2));
         if (this.atScalar) {
           this.atScalar = false;
           yield* this.step();
-          this.offset += source.length;
+          this.offset += source2.length;
           return;
         }
-        const type = cst.tokenType(source);
+        const type = cst.tokenType(source2);
         if (!type) {
-          const message = `Not a YAML token: ${source}`;
-          yield* this.pop({ type: "error", offset: this.offset, message, source });
-          this.offset += source.length;
+          const message = `Not a YAML token: ${source2}`;
+          yield* this.pop({ type: "error", offset: this.offset, message, source: source2 });
+          this.offset += source2.length;
         } else if (type === "scalar") {
           this.atNewLine = false;
           this.atScalar = true;
@@ -6502,17 +6502,17 @@ var require_parser = __commonJS({
               this.atNewLine = true;
               this.indent = 0;
               if (this.onNewLine)
-                this.onNewLine(this.offset + source.length);
+                this.onNewLine(this.offset + source2.length);
               break;
             case "space":
-              if (this.atNewLine && source[0] === " ")
-                this.indent += source.length;
+              if (this.atNewLine && source2[0] === " ")
+                this.indent += source2.length;
               break;
             case "explicit-key-ind":
             case "map-value-ind":
             case "seq-item-ind":
               if (this.atNewLine)
-                this.indent += source.length;
+                this.indent += source2.length;
               break;
             case "doc-mode":
             case "flow-error-end":
@@ -6520,7 +6520,7 @@ var require_parser = __commonJS({
             default:
               this.atNewLine = false;
           }
-          this.offset += source.length;
+          this.offset += source2.length;
         }
       }
       /** Call at end of input to push out any remaining constructions */
@@ -7232,26 +7232,26 @@ var require_public_api = __commonJS({
       const lineCounter$1 = options.lineCounter || prettyErrors && new lineCounter.LineCounter() || null;
       return { lineCounter: lineCounter$1, prettyErrors };
     }
-    function parseAllDocuments(source, options = {}) {
+    function parseAllDocuments(source2, options = {}) {
       const { lineCounter: lineCounter2, prettyErrors } = parseOptions(options);
       const parser$1 = new parser.Parser(lineCounter2?.addNewLine);
       const composer$1 = new composer.Composer(options);
-      const docs = Array.from(composer$1.compose(parser$1.parse(source)));
+      const docs = Array.from(composer$1.compose(parser$1.parse(source2)));
       if (prettyErrors && lineCounter2)
         for (const doc of docs) {
-          doc.errors.forEach(errors.prettifyError(source, lineCounter2));
-          doc.warnings.forEach(errors.prettifyError(source, lineCounter2));
+          doc.errors.forEach(errors.prettifyError(source2, lineCounter2));
+          doc.warnings.forEach(errors.prettifyError(source2, lineCounter2));
         }
       if (docs.length > 0)
         return docs;
       return Object.assign([], { empty: true }, composer$1.streamInfo());
     }
-    function parseDocument(source, options = {}) {
+    function parseDocument(source2, options = {}) {
       const { lineCounter: lineCounter2, prettyErrors } = parseOptions(options);
       const parser$1 = new parser.Parser(lineCounter2?.addNewLine);
       const composer$1 = new composer.Composer(options);
       let doc = null;
-      for (const _doc of composer$1.compose(parser$1.parse(source), true, source.length)) {
+      for (const _doc of composer$1.compose(parser$1.parse(source2), true, source2.length)) {
         if (!doc)
           doc = _doc;
         else if (doc.options.logLevel !== "silent") {
@@ -7260,8 +7260,8 @@ var require_public_api = __commonJS({
         }
       }
       if (prettyErrors && lineCounter2) {
-        doc.errors.forEach(errors.prettifyError(source, lineCounter2));
-        doc.warnings.forEach(errors.prettifyError(source, lineCounter2));
+        doc.errors.forEach(errors.prettifyError(source2, lineCounter2));
+        doc.warnings.forEach(errors.prettifyError(source2, lineCounter2));
       }
       return doc;
     }
@@ -8740,6 +8740,35 @@ function mergeTreeFailure(stderr) {
     return `Branch classification couldn't write Git's temporary objects, so nothing was classified; the sandbox or file permissions refused it. Retry where Git can write to .git/objects: ${detail}`;
   return `Branch classification needs Git with merge-tree --write-tree support (Git 2.38 or newer): ${detail}`;
 }
+function documentStatus(repo, source2, base, paths) {
+  function entries(commit) {
+    if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(commit) || git(repo, ["rev-parse", "--verify", commit + "^{commit}"]) !== commit)
+      throw new WorkflowError("inventory: supply full source and base commit IDs");
+    const listing = git(
+      repo,
+      ["--literal-pathspecs", "ls-tree", "-z", commit, "--", ...paths],
+      false
+    );
+    const files2 = /* @__PURE__ */ new Map();
+    for (const line of listing.split("\0")) {
+      const tab = line.indexOf("	");
+      if (tab > 0) files2.set(line.slice(tab + 1), line.slice(0, tab));
+    }
+    return files2;
+  }
+  if (!paths.length || paths.some((path) => path.split("/").some((part) => !part || part === "." || part === "..")))
+    throw new WorkflowError("inventory: give --document a repository-relative file path");
+  const requested = entries(source2);
+  const destination = entries(base);
+  const files = paths.map((path) => {
+    const entry = requested.get(path);
+    if (!entry?.startsWith("100"))
+      throw new WorkflowError("inventory: no regular file at source: " + path);
+    const found = destination.get(path);
+    return { path, status: !found ? "missing" : found === entry ? "matches" : "different" };
+  });
+  return { source: source2, base, files };
+}
 
 // src/helper/project/models.ts
 var HOSTS = ["claude", "codex", "agy"];
@@ -9286,8 +9315,8 @@ var CHOICES = {
   detail: DETAIL_LEVELS,
   commit_style: COMMIT_STYLES
 };
-function isGitSource(source) {
-  return /^(https?|ssh|git|file):\/\//.test(source) || /^[\w.-]+@[\w.-]+:/.test(source) || /\.git\/?$/.test(source);
+function isGitSource(source2) {
+  return /^(https?|ssh|git|file):\/\//.test(source2) || /^[\w.-]+@[\w.-]+:/.test(source2) || /\.git\/?$/.test(source2);
 }
 function packProblem(entry) {
   if (kindOf(entry) !== "table") return "must be a table";
@@ -9692,11 +9721,11 @@ function ownerMarker(worktree) {
   const found = OWNER_MARKERS.map((name) => join4(admin, name)).find((path) => existsSync4(path));
   return found ? { path: found, token: readFileSync3(found, "ascii") } : { path: join4(admin, OWNER_MARKERS[0]), token: null };
 }
-function owns(record) {
-  const stat = lstatSync3(record.path, { throwIfNoEntry: false });
-  if (!record.creation_token || !stat || stat.isSymbolicLink() || !stat.isDirectory()) return false;
+function owns(record2) {
+  const stat = lstatSync3(record2.path, { throwIfNoEntry: false });
+  if (!record2.creation_token || !stat || stat.isSymbolicLink() || !stat.isDirectory()) return false;
   try {
-    return ownerMarker(record.path).token === record.creation_token;
+    return ownerMarker(record2.path).token === record2.creation_token;
   } catch {
     return false;
   }
@@ -9737,6 +9766,18 @@ function finished(data) {
 }
 function unstartedMerge(data) {
   return (data.auto_started || /^Merge PR \S+$/.test(data.goal)) && !data.merge_intent && !data.merge_history?.length && Object.keys(data.actions).length === 0 && data.increments.length === 0 && data.evidence.length === 0;
+}
+function adoptionComplete(data) {
+  return !!data.adoption_only && !!data.auto_started && unstartedMerge(data) && data.owned_worktrees.length > 0 && data.owned_worktrees.every(
+    (item) => item.adopted && (item.status === "removed" || item.status === "superseded")
+  );
+}
+function reopenCleanup(data) {
+  if (data.end_state === "cleaned_up") data.end_state = "in_progress";
+  if (data.phase === "finish" && !data.increments.length) {
+    data.phase = "investigate";
+    data.next_action = "Choose one bounded increment";
+  }
 }
 var Store = class {
   repo;
@@ -9925,6 +9966,15 @@ var Store = class {
     return data;
   }
   save(data) {
+    if (data.adoption_only) {
+      if (!adoptionComplete(data)) reopenCleanup(data);
+      else if (data.end_state === "in_progress") {
+        data.phase = "finish";
+        data.end_state = "cleaned_up";
+        data.next_action = "Cleanup complete";
+        data.updated_at = now();
+      }
+    }
     atomicJson(this.path, data);
   }
   start(goal, constraints, budget, auto = false) {
@@ -9941,7 +9991,8 @@ var Store = class {
             `Task exists; use resume instead of overwriting${kept2 ? `. It keeps merge permission answers given at ${kept2.at} for "${kept2.goal}" until ${kept2.until}: use another task name for other work` : ""}`
           );
         }
-        const { auto_started: _, ...kept } = prior;
+        const { auto_started: _, adoption_only: _adoption, ...kept } = prior;
+        if (prior.adoption_only) reopenCleanup(kept);
         const data2 = {
           ...kept,
           goal,
@@ -9979,7 +10030,8 @@ var Store = class {
         owned_worktrees: [],
         reconciliations: [],
         end_state: "in_progress",
-        ...auto ? { auto_started: true } : {}
+        ...auto ? { auto_started: true } : {},
+        ...auto === "adopt" ? { adoption_only: true } : {}
       };
       this.save(data);
       return data;
@@ -10345,8 +10397,8 @@ function levelRefusals(repo, head, review, target, records, policy, saving = fal
     });
   const deepArea = needed.areas.find((area) => area.level === "deep");
   if (saving && stated === "deep" && deepArea && !/\bat deep\b/i.test(review.notes ?? "")) {
-    const named = deepArea.files.map((file) => `${file.path} (${file.reason})`);
-    const list2 = named.length > 5 ? [...named.slice(0, 5), `${named.length - 5} more`] : named;
+    const named2 = deepArea.files.map((file) => `${file.path} (${file.reason})`);
+    const list2 = named2.length > 5 ? [...named2.slice(0, 5), `${named2.length - 5} more`] : named2;
     out.push({
       reason: `a deep review's notes say which areas each reviewer covered at which level, and that every deep area was covered at deep: ${list2.join(", ")}. Save it again with notes such as "<files> covered at deep by <reviewer>; <files> at standard by <reviewer>". ${APPROVE}`,
       overrode: `a deep review whose notes don't say its deep areas were covered at deep`
@@ -10379,6 +10431,24 @@ function fixDiffLevel(repo, from, target, head, policy) {
     return userFacing(repo, from, head, policy).review;
   }
   return userFacing(repo, replayed, head, policy, { direct: true }).review;
+}
+function wholeRounds(records) {
+  return records.filter(
+    ({ review }) => review.level === "deep" && (review.scope ?? "whole") === "whole"
+  ).length;
+}
+function checkReviewPlan(repo, head, level, scope, cap, base, policy) {
+  const { saved, fatal, refusals } = judge(repo, head, { level, scope }, cap, base, policy);
+  if (saved && leftFindings(saved))
+    throw new WorkflowError(
+      "This head has unresolved review findings. Fix them in a new commit before dispatch."
+    );
+  if (saved?.level === "deep" && (saved.scope ?? "whole") === "whole" && (saved.deep_round ?? 0) >= cap && level === "deep" && scope === "whole")
+    throw new WorkflowError(
+      "This head already has a clean deep review at the round limit. Use the saved review."
+    );
+  const problems = [...fatal, ...refusals.map((item) => item.reason)];
+  if (problems.length) throw new WorkflowError(problems.join(" "));
 }
 function judge(repo, head, review, cap, base, policy, saving = false) {
   const scope = review.scope ?? "whole";
@@ -10420,9 +10490,7 @@ function judge(repo, head, review, cap, base, policy, saving = false) {
   refusals.push(...levelRefusals(repo, head, review, target, linked, policy, saving));
   let round;
   if (level === "deep" && scope === "whole") {
-    const done = linked.filter(
-      (item) => item.review.level === "deep" && (item.review.scope ?? "whole") === "whole"
-    ).length;
+    const done = wholeRounds(linked);
     if (done >= cap)
       refusals.push({
         reason: `this change has had ${done} deep review rounds, the most deep_review_rounds allows (${cap}). Stop and ask the owner to choose: rethink the design, accept the remaining minor findings, a review of just the fixes, or one more full round. Record a review or round the helper refuses with --owner-approved "<their words>"; never raise deep_review_rounds to get past this`,
@@ -10513,7 +10581,7 @@ function saveReview(repo, review, cap = 3, base, asked = true, approved, policy)
   const branch = checkedOut(repo);
   const approval = words2 ? { words: words2, at: now(), decision } : void 0;
   const history = saved ? approvals(saved) : [];
-  const record = {
+  const record2 = {
     head,
     reviewer: review.reviewer,
     blocking_findings: review.blocking_findings,
@@ -10526,14 +10594,14 @@ function saveReview(repo, review, cap = 3, base, asked = true, approved, policy)
     ...history.length ? { earlier_approvals: history } : {},
     at: now()
   };
-  atomicJson(path, record);
+  atomicJson(path, record2);
   const linked = judged?.linked ?? [];
   return {
     status: "saved",
     path,
-    review: record,
-    next: nextReview(record, linked),
-    ...record.reviewer === "independent" ? { covers: covers(repo, head, linked, base) } : {},
+    review: record2,
+    next: nextReview(record2, linked, cap),
+    ...record2.reviewer === "independent" ? { covers: covers(repo, head, linked, base) } : {},
     ...judged?.round ? { deep_rounds: { used: judged.round, cap } } : {},
     ...words2 ? { owner_approval: { words: words2, overrode: decision } } : {},
     ...judged && !judged.target ? { note: NO_TARGET } : {}
@@ -10544,16 +10612,18 @@ function placeholder(notes) {
   const letters = (notes.match(new RegExp("\\p{L}", "gu")) ?? []).length;
   return letters + dense < 6;
 }
-function nextReview(record, linked) {
-  const count = findings(record);
+function nextReview(record2, linked, cap) {
+  const count = findings(record2);
   if (count === 0)
-    return `This head can merge while it is still the PR's head and every required check passes on it: run solo checks <pr> --reviewed-head ${record.head}. A later commit needs its own review.`;
+    return `This head can merge while it is still the PR's head and every required check passes on it: run solo checks <pr> --reviewed-head ${record2.head}. A later commit needs its own review.`;
   const found = `This review left ${String(count)} blocker or major findings`;
+  if ((record2.deep_round ?? wholeRounds(linked)) >= cap)
+    return `${found}. Fix them and run targeted checks. Stop before another whole deep review. The limit is ${cap}. Ask the owner before spending another round.`;
   const deep = linked.filter((item) => item.review.level === "deep").at(-1);
-  if (record.level === "deep" || deep && leftFindings(deep.review))
+  if (record2.level === "deep" || deep && leftFindings(deep.review))
     return `${found}: fix them in a new commit, then review the whole change again at deep (--level deep --scope whole).`;
-  if ((record.scope ?? "whole") === "fix-diff") {
-    const own = [...linked.map((item) => item.review), record].reduce(
+  if ((record2.scope ?? "whole") === "fix-diff") {
+    const own = [...linked.map((item) => item.review), record2].reduce(
       (top, item) => Math.max(top, RANK2[item.level ?? ""] ?? 0),
       0
     );
@@ -10720,8 +10790,8 @@ function prSource(repo, prRepo, fallback) {
 function restoreCommand(repo, row, fallback, recreate) {
   if (row.status !== "in-merged-pr" || !row.pr) return recreate(row.tip);
   const sha = row.pr_commit ?? row.tip;
-  const source = prSource(repo, row.pr_repo, fallback);
-  return `{ git cat-file -e '${sha}^{commit}' 2>/dev/null || git fetch ${quote(source)} pull/${row.pr}/head; } && ${recreate(sha)}`;
+  const source2 = prSource(repo, row.pr_repo, fallback);
+  return `{ git cat-file -e '${sha}^{commit}' 2>/dev/null || git fetch ${quote(source2)} pull/${row.pr}/head; } && ${recreate(sha)}`;
 }
 var BUCKETS = {
   success: "pass",
@@ -10932,8 +11002,8 @@ function nothingDeleted(kept) {
 function deleteMerged(repo, into, names) {
   if (!names.length) throw new WorkflowError("Name the branches to delete");
   const requested = new Set(names);
-  const named = branches(repo).filter((row) => requested.has(row.branch));
-  const result = markPrMerged(repo, mergedBranches(repo, into, named));
+  const named2 = branches(repo).filter((row) => requested.has(row.branch));
+  const result = markPrMerged(repo, mergedBranches(repo, into, named2));
   const rows = new Map(result.branches.map((row) => [row.branch, row]));
   const checkedOut2 = new Set(
     worktrees(repo).map((tree) => tree.branch).filter(Boolean)
@@ -11874,8 +11944,8 @@ function proxyRefusal(output) {
       [...output.matchAll(/\bhttps?:\/\/([a-z0-9.-]+\.[a-z]{2,})(?=[:/\s'"]|$)/gi)].map((match) => (match[1] ?? "").toLowerCase()).filter((host) => !["127.0.0.1", "localhost"].includes(host))
     )
   ].slice(0, 5);
-  const named = hosts.length ? ` (${hosts.join(", ")})` : "";
-  return `the output shows the session's network proxy refusing a host${named}, so a hook or the push couldn't reach it. Allow that host in the session's network settings (or ask the user to), then run solo push again; never skip or turn off the hook.`;
+  const named2 = hosts.length ? ` (${hosts.join(", ")})` : "";
+  return `the output shows the session's network proxy refusing a host${named2}, so a hook or the push couldn't reach it. Allow that host in the session's network settings (or ask the user to), then run solo push again; never skip or turn off the hook.`;
 }
 function worktreeStart(repo, ref) {
   const found = gitRun(repo, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
@@ -11908,23 +11978,23 @@ function createWorktree(store, destination, ref) {
   const oid = worktreeStart(store.repo, ref);
   return store.writer(() => {
     const data = store.load();
-    const record = {
+    const record2 = {
       path,
       created_from: oid,
       status: "creating",
       at: now(),
       creation_token: crypto.randomUUID().replaceAll("-", "")
     };
-    data.owned_worktrees.push(record);
+    data.owned_worktrees.push(record2);
     store.save(data);
     git(store.repo, ["worktree", "add", "--detach", path, oid]);
-    record.path = realpathSync4.native(path);
-    const admin = git(record.path, ["rev-parse", "--path-format=absolute", "--git-dir"]);
-    writeFileSync(join7(admin, "solo-workflow-owner"), record.creation_token, "ascii");
-    record.status = "created";
-    Object.assign(data, { snapshot: inventory(record.path), updated_at: now() });
+    record2.path = realpathSync4.native(path);
+    const admin = git(record2.path, ["rev-parse", "--path-format=absolute", "--git-dir"]);
+    writeFileSync(join7(admin, "solo-workflow-owner"), record2.creation_token, "ascii");
+    record2.status = "created";
+    Object.assign(data, { snapshot: inventory(record2.path), updated_at: now() });
     store.save(data);
-    return record;
+    return record2;
   });
 }
 function soloCommand(argv, task) {
@@ -12043,7 +12113,7 @@ function adoptWorktree(store, destination) {
     const data = store.load();
     const supersede = (current) => {
       for (const item of data.owned_worktrees)
-        if (item !== current && item.path === path && item.status === "created")
+        if (item !== current && item.path === path && (item.status === "created" || item.status === "adopting"))
           item.status = "superseded";
     };
     const rows = worktrees(store.repo);
@@ -12114,7 +12184,7 @@ function adoptWorktree(store, destination) {
       store.save(data);
       return pending;
     }
-    const record = {
+    const record2 = {
       path,
       created_from: row.head ?? git(path, ["rev-parse", "HEAD"]),
       status: "adopting",
@@ -12122,14 +12192,14 @@ function adoptWorktree(store, destination) {
       creation_token: crypto.randomUUID().replaceAll("-", ""),
       adopted: true
     };
-    data.owned_worktrees.push(record);
-    supersede(record);
+    data.owned_worktrees.push(record2);
+    supersede(record2);
     store.save(data);
-    writeFileSync(marker.path, record.creation_token, { encoding: "ascii", flag: "wx" });
-    record.status = "created";
+    writeFileSync(marker.path, record2.creation_token, { encoding: "ascii", flag: "wx" });
+    record2.status = "created";
     data.updated_at = now();
     store.save(data);
-    return record;
+    return record2;
   });
 }
 
@@ -12345,10 +12415,10 @@ async function waitMerge(repo, pr, require2, timeoutS, intervalS, io = {}) {
     }
   } finally {
     if (existsSync7(path)) {
-      const record = read(path);
-      if (record.waiter?.pid === process.pid) {
-        delete record.waiter;
-        atomicJson(path, record);
+      const record2 = read(path);
+      if (record2.waiter?.pid === process.pid) {
+        delete record2.waiter;
+        atomicJson(path, record2);
       }
     }
   }
@@ -12626,15 +12696,15 @@ function real(path) {
     return void 0;
   }
 }
-function waiting(record) {
-  const pid = record.waiter?.pid;
+function waiting(record2) {
+  const pid = record2.waiter?.pid;
   if (!pid || pid === process.pid) return false;
   try {
     process.kill(pid, 0);
   } catch (error) {
     if (error.code !== "EPERM") return false;
   }
-  const until = Date.parse(record.waiter?.until ?? "");
+  const until = Date.parse(record2.waiter?.until ?? "");
   return Number.isNaN(until) || until > Date.now();
 }
 function handOff(repo, pr, to, worktree) {
@@ -12650,14 +12720,14 @@ function handOff(repo, pr, to, worktree) {
     throw new WorkflowError(
       `handoff: PR ${number} isn't handed to automerge from this repository (no solo-handoffs/pr-${number}.json): hand it off with solo automerge first`
     );
-  const record = read(path);
-  if (record.outside_solo || !record.head)
+  const record2 = read(path);
+  if (record2.outside_solo || !record2.head)
     throw new WorkflowError(
       `handoff: PR ${number} was set to merge outside Solo, so its reviewed-head gate never ran: run solo automerge ${number} first, then hand it off`
     );
-  if (waiting(record))
+  if (waiting(record2))
     throw new WorkflowError(
-      `handoff: solo wait-merge ${number} (process ${record.waiter?.pid}) already waits on PR ${number}: let it finish or stop it before handing the wait to another session`
+      `handoff: solo wait-merge ${number} (process ${record2.waiter?.pid}) already waits on PR ${number}: let it finish or stop it before handing the wait to another session`
     );
   let moved;
   if (worktree !== void 0) {
@@ -12670,14 +12740,14 @@ function handOff(repo, pr, to, worktree) {
         `handoff: ${moved} has no .solo/config.toml checked out, so its turn guard would never hold PR ${number}: check out a branch with Solo's settings there first`
       );
   }
-  const { waiter: _waiter, blocks: _blocks, ...kept } = record;
+  const { waiter: _waiter, blocks: _blocks, ...kept } = record2;
   atomicJson(path, {
     ...kept,
     ...moved ? { worktree: moved } : {},
     handed_to: {
       session,
       at: now(),
-      from: record.worktree,
+      from: record2.worktree,
       ...moved ? { worktree: moved } : {}
     },
     blocks: 0
@@ -12943,10 +13013,10 @@ async function waitRuns(repo, commit, timeoutS, intervalS, settleS, stop) {
   } finally {
     for (const path of paths) {
       if (!existsSync9(path)) continue;
-      const record = read2(path);
-      if (record.waiter?.pid === process.pid) {
-        delete record.waiter;
-        atomicJson(path, record);
+      const record2 = read2(path);
+      if (record2.waiter?.pid === process.pid) {
+        delete record2.waiter;
+        atomicJson(path, record2);
       }
     }
   }
@@ -13512,8 +13582,12 @@ function docsCheck(repo, options = {}) {
           }
         }
       }
-      for (const [, , name] of raw.matchAll(/\b(npm|pnpm|yarn|bun) run ([\w:.@/-]+)/g)) {
-        const script = name.replace(/[.,;:]$/, "");
+      const runs = /\b(?:(npm|pnpm|yarn)|bun(?:\s+(?:--bun|-b|--silent))*)\s+run\s+/g;
+      for (const match of raw.matchAll(runs)) {
+        const args = raw.slice(match.index + match[0].length);
+        const command2 = match[1] ? args : args.replace(/^(?:(?:--bun|-b|--silent)(?=\s|`|$)\s*)+/, "");
+        const script = /^[\w:.@/-]+/.exec(command2)?.[0].replace(/[.,;:]$/, "");
+        if (!script) continue;
         if (!scripts || /[/]|\.\w+$/.test(script)) continue;
         if (!scripts.has(script) && !namesOtherRepo(raw, self, owner)) {
           problems.push({
@@ -13789,20 +13863,20 @@ function blockForm(parts, data) {
     parts.tables.set(key, { key, above: [...entry.above, ...notes], lines });
   }
 }
-function rebuild(source, known, fresh = false, kept = /* @__PURE__ */ new Set()) {
+function rebuild(source2, known, fresh = false, kept = /* @__PURE__ */ new Set()) {
   let data;
   try {
-    data = parse(source);
+    data = parse(source2);
   } catch (error) {
     throw new WorkflowError(`can't read the settings: ${error.message}`);
   }
-  const version = versionOf(source);
+  const version = versionOf(source2);
   if (version !== void 0 && version > TEMPLATE_VERSION) {
     throw new WorkflowError(
       `the settings were written on template version ${version}, newer than this Solo's ${TEMPLATE_VERSION}; update Solo first`
     );
   }
-  const parts = split(source);
+  const parts = split(source2);
   blockForm(parts, data);
   const rename = (lines2) => lines2.map((line) => isComment(line) ? renameInComment(line) : line);
   const out = [];
@@ -13937,11 +14011,11 @@ function initial(answers, known) {
       throw new WorkflowError(`--set ${answer}: unknown key '${key}'`);
     } else top.push(line);
   }
-  const source = [
+  const source2 = [
     ...top,
     ...[...tables].flatMap(([name, entries]) => [`[${name}]`, ...entries])
   ].join("\n");
-  return rebuild(`${source}
+  return rebuild(`${source2}
 `, known, true);
 }
 function diffOf(root, changes) {
@@ -14510,8 +14584,8 @@ function readRefs(file) {
     return {};
   }
 }
-function fetchGit(root, source, ref, offline = false) {
-  const url = /^(https?|ssh|git|file):\/\//.test(source) || /^[\w.-]+@[\w.-]+:/.test(source) ? source : source.startsWith("~/") ? join15(homedir4(), source.slice(2)) : resolve7(root, source);
+function fetchGit(root, source2, ref, offline = false) {
+  const url = /^(https?|ssh|git|file):\/\//.test(source2) || /^[\w.-]+@[\w.-]+:/.test(source2) ? source2 : source2.startsWith("~/") ? join15(homedir4(), source2.slice(2)) : resolve7(root, source2);
   const dir = join15(cacheRoot(root), createHash3("sha256").update(url).digest("hex").slice(0, 16));
   const bare = join15(dir, "repo.git");
   const refsFile = join15(dir, "refs.json");
@@ -14550,7 +14624,7 @@ ${ref}`;
       const now2 = upstreamSeen.get(memo);
       if (now2 && known && now2 !== known)
         warnings.push(
-          `${source}: tag ${ref} now points at ${now2.slice(0, 12)} upstream; still reading ${known.slice(0, 12)}. Pin the new commit or tag on purpose.`
+          `${source2}: tag ${ref} now points at ${now2.slice(0, 12)} upstream; still reading ${known.slice(0, 12)}. Pin the new commit or tag on purpose.`
         );
     } catch {
     }
@@ -14567,7 +14641,7 @@ ${ref}`;
   let got;
   try {
     mkdirSync3(dirname5(dir), { recursive: true });
-    got = locked(dir, () => fill(dir, bare, refsFile, url, source, ref, tree));
+    got = locked(dir, () => fill(dir, bare, refsFile, url, source2, ref, tree));
   } catch (error) {
     return {
       skip: `can't write Solo's pack cache (${why(error)})`,
@@ -14579,7 +14653,7 @@ ${ref}`;
     next: `Run solo packs again once the other run finishes. If none is running, delete ${got.busy}.`
   } : got;
 }
-function fill(dir, bare, refsFile, url, source, ref, tree) {
+function fill(dir, bare, refsFile, url, source2, ref, tree) {
   const warnings = [];
   const has = (commit2) => {
     try {
@@ -14619,7 +14693,7 @@ function fill(dir, bare, refsFile, url, source, ref, tree) {
   try {
     commit = FULL_SHA2.test(ref) ? run(["--git-dir", bare, "rev-parse", "--verify", `${ref}^{commit}`]) : run(["--git-dir", bare, "rev-parse", "--verify", `refs/tags/${ref}^{commit}`]);
   } catch {
-    return { error: `ref '${ref}' is neither a tag nor a full commit sha in ${source}` };
+    return { error: `ref '${ref}' is neither a tag nor a full commit sha in ${source2}` };
   }
   if (!existsSync13(tree(commit))) {
     const scratch = `${tree(commit)}.partial`;
@@ -14888,11 +14962,11 @@ function globPattern(glob2) {
   return new RegExp(`(^|/)${body}$`);
 }
 function pathMatches(token, changed) {
-  const named = token.replace(/^\.\//, "");
+  const named2 = token.replace(/^\.\//, "");
   const file = changed.replaceAll("\\", "/").replace(/^\.\//, "");
-  if (named.endsWith("/")) return file.startsWith(named) || file.includes(`/${named}`);
-  if (named.includes("*")) return globPattern(named).test(file);
-  return file === named || file.endsWith(`/${named}`) || file.startsWith(`${named}/`);
+  if (named2.endsWith("/")) return file.startsWith(named2) || file.includes(`/${named2}`);
+  if (named2.includes("*")) return globPattern(named2).test(file);
+  return file === named2 || file.endsWith(`/${named2}`) || file.startsWith(`${named2}/`);
 }
 function ruleMatch(appliesWhen, files, have) {
   const why2 = [];
@@ -15000,10 +15074,10 @@ function schemaErrors(schema2, value, at = "$") {
       });
   }
   if (typeMatches("object", value) && (schema2.properties || schema2.required)) {
-    const record = value;
+    const record2 = value;
     for (const key of schema2.required ?? [])
-      if (!(key in record)) errors.push(`${at}.${key}: required`);
-    for (const [key, item] of Object.entries(record)) {
+      if (!(key in record2)) errors.push(`${at}.${key}: required`);
+    for (const [key, item] of Object.entries(record2)) {
       const property = schema2.properties?.[key];
       if (property) errors.push(...schemaErrors(property, item, `${at}.${key}`));
       else if (schema2.additionalProperties === false) errors.push(`${at}.${key}: not allowed`);
@@ -15167,6 +15241,45 @@ function qaCommand(command2, paths, json2 = false) {
     for (const note of runNotes(first)) console.log(note);
   }
   return 0;
+}
+
+// src/helper/review/readiness.ts
+function record(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function named(value) {
+  return typeof value === "string" && value.trim().length > 0;
+}
+function source(value) {
+  if (!named(value) || !URL.canParse(value)) return false;
+  const url = new URL(value);
+  return ["https:", "http:", "file:"].includes(url.protocol) && !url.username && !url.password && url.pathname.length > 1;
+}
+function explanation(value) {
+  return named(value) && !placeholder(value);
+}
+function reviewReady(repo, input) {
+  const { head, status } = inventory(repo);
+  if (!record(input) || input.head !== head || head === "(unborn)")
+    throw new WorkflowError("Use the full tested head. Rerun affected checks if it moved.");
+  if (status.length) throw new WorkflowError("Review needs a clean checkout of the tested commit.");
+  const { checks, risks, research } = input;
+  if (!Array.isArray(risks) || !risks.every(named))
+    throw new WorkflowError("List operation risks, or use [] for routine local work.");
+  if (risks.length) {
+    if (!record(research) || !Array.isArray(research.sources) || !research.sources.length || !research.sources.every(source) || !explanation(research.comparison) || !explanation(research.decision))
+      throw new WorkflowError(
+        "Use solo-research for missing versioned sources, implementation comparison and decision."
+      );
+  }
+  if (!record(checks) || !Object.keys(checks).length || !Object.keys(checks).every(named))
+    throw new WorkflowError("Supply named targeted checks.");
+  const pending = [.../* @__PURE__ */ new Set([...risks, ...Object.keys(checks)])].filter(
+    (name) => !Object.hasOwn(checks, name) || checks[name] !== "pass"
+  );
+  if (pending.length)
+    throw new WorkflowError("Resolve and rerun before review: " + pending.join(", "));
+  return { ready: true, head, checks: Object.keys(checks), risks };
 }
 
 // src/helper/task/execution.ts
@@ -15398,6 +15511,14 @@ var COMMANDS = {
     positionals: ["[paths...]"]
   },
   inventory: {
+    options: {
+      source: { kind: "string", about: "full commit ID holding the requested documents" },
+      base: { kind: "string", about: "full destination commit ID to compare with the source" },
+      document: {
+        kind: "list",
+        about: "repository-relative file to compare (repeat for each requested document)"
+      }
+    },
     help: "Branch, head, uncommitted files, worktrees and branches, with a warning for each worktree Git cannot read; no fetch"
   },
   "remote-state": {
@@ -15491,6 +15612,18 @@ var COMMANDS = {
       ...REQUIRE
     },
     positionals: ["pr"]
+  },
+  "review-ready": {
+    help: "Check targeted results and operation risks before starting a delivery review",
+    options: {
+      level: { kind: "string", required: true, choices: REVIEW_LEVELS },
+      scope: { kind: "string", choices: REVIEW_SCOPES },
+      checks: {
+        kind: "string",
+        required: true,
+        about: "JSON file with head, checks, risks and any research"
+      }
+    }
   },
   gate: {
     help: "Check merge readiness only; does not merge",
@@ -15859,11 +15992,11 @@ function reviewFrom(args, repo, base, cap, policy) {
     return unsaved(json(args.review));
   }
   if (inline.length === 1 && inline[0] === "reviewed-head") {
-    const named = args["reviewed-head"];
-    const saved2 = loadReview(repo, named);
+    const named2 = args["reviewed-head"];
+    const saved2 = loadReview(repo, named2);
     if (saved2) return checkedSaved(saved2);
     throw new WorkflowError(
-      `merge: no review is saved for ${named}: save it with \`solo review --reviewed-head ${named} --reviewer <kind> --level <level> --review-notes <text> --blocking-findings <n>\`, or give those three on merge too`
+      `merge: no review is saved for ${named2}: save it with \`solo review --reviewed-head ${named2} --reviewer <kind> --level <level> --review-notes <text> --blocking-findings <n>\`, or give those three on merge too`
     );
   }
   if (inline.length) return unsaved(inlineReview(args));
@@ -15881,7 +16014,7 @@ function brief(repo, settings) {
   const policy = settings.merge ?? DEFAULTS.merge;
   return [
     `Deliver through the Sidecut Solo helper, \`${solo}\` (add \`--repo <worktree>\` when running elsewhere), never a raw gh merge, auto-merge or merge label: in this repo the merge guard refuses gh merges and the turn guard catches a handoff made outside it. That path is where the plugin is installed now; if it's gone when you run it, the plugin was updated or moved: stop and ask your parent for a fresh \`solo brief\` rather than searching for another copy.`,
-    `Push with \`solo push\`, then record the review of that head with \`solo review --reviewed-head <full sha> --reviewer same-agent|independent|user --level light|standard|deep --review-notes <text> --blocking-findings <n> --model <the model and effort it ran on>\` (start a reviewer on the model \`solo models\` resolves for your host, never a name from memory; \`--scope fix-diff\` for a review of only the fix, after a light or standard review of the whole change or any review with no blocker or major findings; never after a fix-diff review that left them, when the next whole review is at least the change's strongest level, and never while a deep review that left them isn't cleared by a later deep one: until then every review is a deep review of the whole change). Any commit after it, a fix included, needs its own review first. After ${settings.deep_review_rounds ?? DEFAULTS.deep_review_rounds} deep rounds the helper refuses another: stop and report to your parent, who asks the owner. Never pass \`--owner-approved\` yourself: its words must be the owner's own reply to that decision, quoted exactly. Never raise deep_review_rounds to get past it.`,
+    `Before dispatch, run solo review-ready --level <level> --scope <scope> --checks FILE per solo-review-code and stop on refusal. Push with \`solo push\`, then record the review of that head with \`solo review --reviewed-head <full sha> --reviewer same-agent|independent|user --level light|standard|deep --review-notes <text> --blocking-findings <n> --model <the model and effort it ran on>\` (start a reviewer on the model \`solo models\` resolves for your host, never a name from memory; \`--scope fix-diff\` for a review of only the fix, after a light or standard review of the whole change or any review with no blocker or major findings; never after a fix-diff review that left them, when the next whole review is at least the change's strongest level, and never while a deep review that left them isn't cleared by a later deep one: until then every review is a deep review of the whole change). Any commit after it, a fix included, needs its own review first. After ${settings.deep_review_rounds ?? DEFAULTS.deep_review_rounds} deep rounds the helper refuses another whole deep round: stop before starting one and report to your parent, who asks the owner. Never pass \`--owner-approved\` yourself: its words must be the owner's own reply to that decision, quoted exactly. Never raise deep_review_rounds to get past it.`,
     `Run \`solo checks <pr> --reviewed-head <full sha>\`: every required check (${checks}) must pass on that exact head, and missing, queued, skipped, cancelled or failed are not passes.`,
     `Merge with \`solo merge <pr>\`, or hand it to automerge with \`solo automerge <pr>\` (merge policy: ${policy}; merge refuses a stacked PR until the one below it merges). After a merge or release, wait until the provider confirms it before reporting or going idle.`,
     (settings.commit_style ?? DEFAULTS.commit_style) === "conventional" ? "Write every commit subject and pull request title as a Conventional Commit, `type(scope): summary`, with the version in parentheses on a release; a squash merge takes the title as the subject on main." : "Write commit subjects and pull request titles in the style of the repo's last 20 commit subjects.",
@@ -16077,7 +16210,15 @@ async function main(argv) {
     case "inventory": {
       const state = inventory(repo);
       for (const warning of state.warnings) console.error(`Warning: ${warning}`);
-      result = state;
+      result = args.source !== void 0 || args.base !== void 0 || args.document !== void 0 ? {
+        ...state,
+        documents: documentStatus(
+          state.root,
+          String(args.source ?? ""),
+          String(args.base ?? ""),
+          args.document ?? []
+        )
+      } : state;
       break;
     }
     case "remote-state": {
@@ -16111,9 +16252,9 @@ async function main(argv) {
       });
       break;
     case "user-facing": {
-      const named = settings.base_branch;
-      const remote = named && gitRun(repo, ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${named}`]);
-      const base = args.base ?? (remote && !remote.code ? `origin/${named}` : named);
+      const named2 = settings.base_branch;
+      const remote = named2 && gitRun(repo, ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${named2}`]);
+      const base = args.base ?? (remote && !remote.code ? `origin/${named2}` : named2);
       if (!base) throw new WorkflowError("user-facing: pass --base, or set base_branch");
       result = userFacing(
         repo,
@@ -16149,12 +16290,12 @@ async function main(argv) {
       process.stdout.write(textReport(json(positional(0))));
       return 0;
     case "qa-check": {
-      const named = [args.scenario, args.run].filter((v) => v !== void 0).length;
-      if (named && args._.length)
+      const named2 = [args.scenario, args.run].filter((v) => v !== void 0).length;
+      if (named2 && args._.length)
         throw new WorkflowError(
           "qa-check: give the files as <scenario> <run> or with --scenario and --run, not both"
         );
-      const [scenario, run3] = named ? [args.scenario, args.run] : [positional(0), positional(1)];
+      const [scenario, run3] = named2 ? [args.scenario, args.run] : [positional(0), positional(1)];
       if (!scenario || !run3)
         throw new WorkflowError(
           "qa-check: expects <scenario> <run>, or --scenario <file> --run <file>"
@@ -16169,6 +16310,20 @@ async function main(argv) {
     case "retired-names":
       result = retiredNames(repo);
       break;
+    case "review-ready": {
+      const candidate = reviewReady(repo, json(args.checks));
+      checkReviewPlan(
+        repo,
+        candidate.head,
+        args.level,
+        args.scope ?? "whole",
+        settings.deep_review_rounds ?? DEFAULTS.deep_review_rounds,
+        settings.base_branch,
+        settings.review
+      );
+      result = candidate;
+      break;
+    }
     case "review":
       result = saveReview(
         repo,
@@ -16288,7 +16443,12 @@ async function main(argv) {
           throw new WorkflowError(
             `Task ${open.map((name) => `'${name}'`).join(", ")} still has uncertain work; resume and reconcile it before ${before} under a new task record`
           );
-        store.start(goal, [], void 0, true);
+        store.start(
+          goal,
+          [],
+          void 0,
+          command2 === "worktree" && args.adopt && args.goal === void 0 ? "adopt" : true
+        );
         console.error(`Started task record '${task}' for ${purpose}.`);
       };
       if (command2 === "start") {

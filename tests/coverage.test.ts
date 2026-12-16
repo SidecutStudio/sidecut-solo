@@ -78,3 +78,21 @@ test('architecture decisions linked in the body apply to the named requirement',
   );
   expect(report.requirements[0]).toMatchObject({ decisionLinked: true, missingDecisions: [] });
 });
+
+test('custom tables and headings need manual outcome checks even with a matching plan', () => {
+  for (const spec of ['| Target | Goal |\n| --- | --- |\n| X1 | Save |', '### X2 Restore']) {
+    expect(specCoverage(spec, spec)).toMatchObject({
+      recognized: false,
+      requirements: [],
+      manualMapping: {
+        completion: 'unknown',
+        fields: ['target', 'check', 'revision', 'observed outcome', 'delivery status'],
+      },
+    });
+  }
+  expect(specCoverage('#### R-1 Save', 'R-1')).toMatchObject({
+    recognized: true,
+    manualMapping: null,
+    requirements: [{ id: 'R-1', planned: true }],
+  });
+});

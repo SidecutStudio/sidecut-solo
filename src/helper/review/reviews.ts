@@ -194,6 +194,40 @@ function fixDiffLevel(
   return userFacing(repo, replayed, head, policy, { direct: true }).review;
 }
 
+function wholeRounds(records: Saved[]) {
+  return records.filter(
+    ({ review }) => review.level === 'deep' && (review.scope ?? 'whole') === 'whole',
+  ).length;
+}
+
+export function checkReviewPlan(
+  repo: string,
+  head: string,
+  level: string,
+  scope: string,
+  cap: number,
+  base?: string,
+  policy?: ReviewPolicy,
+) {
+  const { saved, fatal, refusals } = judge(repo, head, { level, scope }, cap, base, policy);
+  if (saved && leftFindings(saved))
+    throw new WorkflowError(
+      'This head has unresolved review findings. Fix them in a new commit before dispatch.',
+    );
+  if (
+    saved?.level === 'deep' &&
+    (saved.scope ?? 'whole') === 'whole' &&
+    (saved.deep_round ?? 0) >= cap &&
+    level === 'deep' &&
+    scope === 'whole'
+  )
+    throw new WorkflowError(
+      'This head already has a clean deep review at the round limit. Use the saved review.',
+    );
+  const problems = [...fatal, ...refusals.map((item) => item.reason)];
+  if (problems.length) throw new WorkflowError(problems.join(' '));
+}
+
 /**
  * What stops `review` of `head`, judged against the saved records of the same change. `fatal`
  * reasons stand whatever the owner says; `refusals` lift with the owner's approval. `round` is
@@ -259,9 +293,7 @@ function judge(
   refusals.push(...levelRefusals(repo, head, review, target, linked, policy, saving));
   let round: number | undefined;
   if (level === 'deep' && scope === 'whole') {
-    const done = linked.filter(
-      (item) => item.review.level === 'deep' && (item.review.scope ?? 'whole') === 'whole',
-    ).length;
+    const done = wholeRounds(linked);
     if (done >= cap)
       refusals.push({
         reason: `this change has had ${done} deep review rounds, the most deep_review_rounds allows (${cap}). Stop and ask the owner to choose: rethink the design, accept the remaining minor findings, a review of just the fixes, or one more full round. Record a review or round the helper refuses with --owner-approved "<their words>"; never raise deep_review_rounds to get past this`,
@@ -409,7 +441,7 @@ export function saveReview(
     status: 'saved' as const,
     path,
     review: record,
-    next: nextReview(record, linked),
+    next: nextReview(record, linked, cap),
     ...(record.reviewer === 'independent' ? { covers: covers(repo, head, linked, base) } : {}),
     ...(judged?.round ? { deep_rounds: { used: judged.round, cap } } : {}),
     ...(words ? { owner_approval: { words, overrode: decision } } : {}),
@@ -421,7 +453,7 @@ export function saveReview(
  * Notes too short to say what was read: under six letters, with each Han, kana or Hangul character
  * counting twice, since those scripts say in one character what others spell out.
  */
-function placeholder(notes: string): boolean {
+export function placeholder(notes: string): boolean {
   const dense = (
     notes.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu) ?? []
   ).length;
@@ -434,11 +466,13 @@ function placeholder(notes: string): boolean {
  * fix-diff review or a deep review that left blockers or majors, the whole change is reviewed
  * again, so the agent learns it now rather than from the next refusal.
  */
-function nextReview(record: Review, linked: Saved[]): string {
+function nextReview(record: Review, linked: Saved[], cap: number): string {
   const count = findings(record);
   if (count === 0)
     return `This head can merge while it is still the PR's head and every required check passes on it: run solo checks <pr> --reviewed-head ${record.head}. A later commit needs its own review.`;
   const found = `This review left ${String(count)} blocker or major findings`;
+  if ((record.deep_round ?? wholeRounds(linked)) >= cap)
+    return `${found}. Fix them and run targeted checks. Stop before another whole deep review. The limit is ${cap}. Ask the owner before spending another round.`;
   // A deep review that left findings, with no later deep review of the whole change clearing it,
   // makes every later review a deep one of the whole change.
   const deep = linked.filter((item) => item.review.level === 'deep').at(-1);

@@ -30,7 +30,7 @@ A quick check of one skill goes straight to [Try it in a fresh session](#try-it-
 2. Record skill activations from the transcript: name, installed version and explicit, automatic or unknown invocation. Include other plugins that materially contributed. List helper commands, MCP tools or hooks that ran without a skill under `tools`, never as skills.
 3. Treat optional usage exports as supporting evidence. A desktop slash command can appear proactive; the transcript decides how it started.
 4. Record each check's status, observation and evidence. Note helpful steps, unused guidance, user interventions, friction and all limitations.
-5. Use the installed templates under `assets/qa`. Save one scenario and run record per tested plugin in the source repository's existing dogfood location.
+5. Use the installed templates under `assets/qa`. Save one scenario and run record per tested plugin in the record location set by the user or project.
 6. Use `kind: "session"` for retrospective observations. Validate with the helper's `solo qa-check`; schema validity does not establish success or attribution.
 7. For plugin-presence comparisons, freeze the same subject, prompt, host, model, tools and starting files. Run fresh with-plugin and without-plugin sessions. The same tools means both arms can load skills the host's way (in Claude Code, the Skill tool) and neither has connector tools unless the task needs them, then the same ones; compare the two tool lists before running.
 8. Confirm the plugin is absent from the without-plugin session. Record `kind: "dogfood"`, matching pair identifiers and the actual comparison arms.
@@ -74,5 +74,6 @@ Use throwaway fixtures for repeated runs. Do not replay production writes, payme
 
 ## Done when
 
+- [ ] Saved runs followed `references/record-delivery.md` from the loaded plugin root through the authorized step.
 - [ ] Validated records and retained logs show which skills ran, what helped and what was skipped.
 - [ ] The report identifies sample counts, controls, costs and limits accurately.
