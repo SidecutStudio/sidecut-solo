@@ -216,6 +216,15 @@ export type Worktree = {
   [flag: string]: unknown;
 };
 
+/** Read the primary checkout without running status in any sibling. */
+export function primaryCheckout(root: string): string | undefined {
+  if (!lstatSync(join(root, '.git'), { throwIfNoEntry: false })?.isFile()) return;
+  const first = worktreeBlocks(root)[0];
+  if (!first || first.includes('bare')) return;
+  const path = first[0]?.slice('worktree '.length);
+  if (path && realpath(path) !== realpath(root)) return path;
+}
+
 /** Every worktree with its branch and counts. --no-optional-locks never rewrites another index. */
 export function worktrees(root: string): Worktree[] {
   const rows: Worktree[] = [];
