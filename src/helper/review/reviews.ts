@@ -417,7 +417,8 @@ export function saveReview(
       "review: --owner-approved: nothing here needs the owner's approval, so record the review without it",
     );
   const extra = (judged?.round ?? 0) > cap;
-  const reason = review.round_reason?.trim();
+  const reason =
+    extra && typeof review.round_reason === 'string' ? review.round_reason.trim() : undefined;
   if (
     extra &&
     (!reason || placeholder(reason) || /^<[^>]*>$/.test(reason) || sameWords(reason, words ?? ''))

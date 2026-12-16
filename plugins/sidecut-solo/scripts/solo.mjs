@@ -10596,7 +10596,7 @@ function saveReview(repo, review, cap = 3, base, asked = true, approved, policy)
       "review: --owner-approved: nothing here needs the owner's approval, so record the review without it"
     );
   const extra = (judged?.round ?? 0) > cap;
-  const reason = review.round_reason?.trim();
+  const reason = extra && typeof review.round_reason === "string" ? review.round_reason.trim() : void 0;
   if (extra && (!reason || placeholder(reason) || /^<[^>]*>$/.test(reason) || sameWords(reason, words2 ?? "")))
     throw new WorkflowError(
       "review: --round-reason must explain why checking only the fixes would miss a risk"

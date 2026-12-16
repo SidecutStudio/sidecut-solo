@@ -201,6 +201,7 @@ describe('saved reviews and stacked PRs', () => {
       file,
       JSON.stringify({
         ...{ head, reviewer: 'user', notes: 'x', blocking_findings: 0, level: 'standard' },
+        round_reason: 42,
         owner_approval: { words: 'Ship it', at: '2026-01-01T00:00:00Z', decision: 'anything' },
       }),
     );
