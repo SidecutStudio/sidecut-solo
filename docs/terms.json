@@ -1,0 +1,23 @@
+{
+  "glossary": "docs/domain.md",
+  "rules": [
+    {
+      "id": "reviewer-model-role",
+      "avoid": ["model"],
+      "prefer": "model tier",
+      "when": "the word names the reviewer's role or quality level such as fast, standard or deep",
+      "allowed_senses": [
+        "model: a concrete model name, family or provider selection",
+        "model: the concrete host model selected by a tier, pin or parent",
+        "model: an application's domain or data design",
+        "model: model-based technology, usage or a test input",
+        "model: part of the glossary term model tier"
+      ],
+      "relationships": [
+        "Review tier settings name model tiers; separate pin settings may name specific host models.",
+        "A model tier selects a host-specific model and effort. A pin can replace the standard review selection. An unavailable model list leaves a configured pin in use with an unverified warning where it cannot be checked."
+      ],
+      "source": "docs/domain.md:12-15"
+    }
+  ]
+}

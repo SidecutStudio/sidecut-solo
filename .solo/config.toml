@@ -31,8 +31,8 @@ review_tier = "standard"           # fast | standard | deep: the reviewer model 
 deep_review_tier = "deep"          # fast | standard | deep: the reviewer model for deep reviews
 # review_effort = "medium"         # low | medium | high: reasoning effort for standard reviews on every host
 # review_model = ""                # pin a Claude Code model in place of review_tier; "" lets the tier pick
-# codex_review_model = ""          # pin a Codex model in place of review_tier, used only while `codex debug models` lists it
-agy_review_model = ""              # pin an Antigravity model in place of review_tier, used only while `agy models` lists it
+# codex_review_model = ""          # pin a Codex model in place of review_tier, kept unverified if the model list is unavailable
+agy_review_model = ""              # pin an Antigravity model in place of review_tier, kept unverified if the model list is unavailable
 # deep_review_rounds = 3           # deep reviews of one change before solo review refuses another
 
 # --- Writing ---

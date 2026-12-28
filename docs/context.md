@@ -5,7 +5,8 @@ Start here when changing this plugin. [AGENTS.md](../AGENTS.md) owns commands an
 | Area | Source of truth |
 | --- | --- |
 | Public use and settings | [README](../README.md), [usage](usage.md) |
-| Domain and terminology | [Domain](domain.md) |
+| Domain and terminology | [Domain](domain.md), [approved terminology rules](terms.json) |
+| Repository architecture | [Module map](module-map.md) |
 | Rules selected by changed files | [Context packs](context-packs/README.md) |
 | Installed skills and references | [Plugin directory](../plugins/sidecut-solo/) |
 | Package and version | [Release process](../RELEASING.md), [package.json](../package.json) |
