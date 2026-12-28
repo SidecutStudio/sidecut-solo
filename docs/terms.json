@@ -17,7 +17,7 @@
         "Review tier settings name model tiers; separate pin settings may name specific host models.",
         "A model tier selects a host-specific model and effort. A pin can replace the standard review selection. An unavailable model list leaves a configured pin in use with an unverified warning where it cannot be checked."
       ],
-      "source": "docs/domain.md:12-14"
+      "source": "docs/domain.md:12-15"
     }
   ]
 }
