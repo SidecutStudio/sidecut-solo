@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.68.5] - 2026-12-28
+
+Clarify how review tiers and host model pins work, and document the production repository map.
+
 ## [0.68.4] - 2026-12-16
 
 Solo now gives fresh reviewers a pinned range instead of a long conversation. Reviewers report gaps that affect the decision and leave unrelated checks out.

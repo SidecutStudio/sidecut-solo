@@ -58,7 +58,7 @@ Only the repository's generator changes protected paths. Invalid settings block 
 
 `worktrees` chooses always, when-overlapping or never. Under never, overlapping edits need a safe decision rather than a hidden alternate worktree.
 
-`review` chooses auto, deep or light. The reviewer's model comes from a tier, not a name: `review_tier` for standard reviews and `deep_review_tier` for deep ones (fast, standard or deep). `solo models` maps the tier to each host, reading Codex's and Antigravity's live model lists, and a pin (`review_model`, `codex_review_model`, `agy_review_model`) wins only while its host lists it. solo-review-code explains how to pass them.
+`review` chooses auto, deep or light. `review_tier` selects the standard reviewer model and `deep_review_tier` selects the deep reviewer model (fast, standard or deep). `solo models` maps the tier to each host, reading Codex's and Antigravity's live model lists. A pin (`review_model`, `codex_review_model`, `agy_review_model`) can replace the tier-selected model; Codex and Antigravity use a pin only while the host lists it, while Solo uses a Claude Code pin unchecked because Solo has no live model list for that host. solo-review-code explains how to pass them.
 
 ## Agents
 
