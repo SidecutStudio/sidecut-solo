@@ -32,12 +32,14 @@ Sidecut Solo is a TypeScript plugin repository. Its source tree owns the helper,
 - [`scripts/stage-cli.ts`](../scripts/stage-cli.ts) stages the optional standalone CLI in a new directory.
 - [`src/cli.ts`](../src/cli.ts) starts the standalone read-only CLI.
 - [`plugins/sidecut-solo/scripts/solo`](../plugins/sidecut-solo/scripts/solo) is the installed shell launcher for the bundled helper.
+- [`plugins/sidecut-solo/scripts/capture-styles.cjs`](../plugins/sidecut-solo/scripts/capture-styles.cjs) takes screenshots for the design skills.
+- [`plugins/sidecut-solo/scripts/workflows/review-change.js`](../plugins/sidecut-solo/scripts/workflows/review-change.js) is the installed Claude Code workflow for multi-agent review.
 - [`plugins/sidecut-solo/hooks.json`](../plugins/sidecut-solo/hooks.json), [`hooks/hooks.json`](../plugins/sidecut-solo/hooks/hooks.json) and [`hooks/codex-hooks.json`](../plugins/sidecut-solo/hooks/codex-hooks.json) register host lifecycle events that invoke installed hook scripts.
 
 ## Main flows
 
-- The standalone CLI formats helper inventory into a status summary: `src` → `src/helper` ([`src/summary.ts`](../src/summary.ts)).
-- The MCP server and local work view read helper state: `src/server` → `src/helper` ([`src/server/page.ts`](../src/server/page.ts)).
-- The capture command calls the design-capture engine: `src/capture` → `src/engines` ([`src/capture/capture-styles.ts`](../src/capture/capture-styles.ts)).
+- The [standalone CLI](../src/cli.ts) starts the staged `solo.mjs` helper as a subprocess. The [status summary](../src/summary.ts) formats its inventory output and imports the inventory type from `src/helper`.
+- The [MCP server](../src/server/index.ts) starts the installed helper with a fixed argument array. The [local HTTP work view](../src/server/page.ts) imports readers directly from `src/helper`.
+- The [capture command](../src/capture/capture-styles.ts) imports the design-capture engine from `src/engines`.
 
-The map describes in-repository imports; packaged files referenced by path and external runtime behavior are documented in the specification and release guide.
+The [specification](specification.md) and [release guide](../RELEASING.md) describe the installed package and release workflow.
